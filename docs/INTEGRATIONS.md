@@ -421,7 +421,35 @@ $env:AXIOM_DKG_URL = "http://127.0.0.1:9200"
 
 DKG is not on the per-flow firewall path. If the node is offline, the local firewall keeps working.
 
-Official documentation: <https://docs.origintrail.io/>
+### DKG_HOME discovery & log resolution
+
+Axiom resolves local DKG v10 Edge Node homes in priority order across Windows, Linux, and macOS:
+
+1. `AXIOM_DKG_HOME` / `DKG_HOME` environment variable
+2. `dkg_home` in Hermes `config.yaml` (`%LOCALAPPDATA%\hermes\config.yaml` or `~/.hermes/config.yaml`)
+3. Bundled Blackbox homes (`Axiom\modules\blackbox\agent-blackbox\.dkg`, `hermes\blackbox\dkg`, `~/.local/share/hermes/blackbox/dkg`, `~/.hermes/blackbox/dkg`, and `hermes\blackbox\node\.dkg` for `daemon.log` diagnostics)
+4. Standalone Axiom DKG homes (`Axiom\modules\dkg-home`, `Axiom\modules\dkg`, or `~/.local/share/Axiom/modules/dkg-home`)
+5. Default DKG v10 home `~/.dkg` (`%USERPROFILE%\.dkg` on Windows)
+
+From the resolved home, Axiom reads `api.port` (defaulting to `9200`; bundled Blackbox nodes commonly listen on `9320`) and the loopback bearer `auth.token` without importing internal DKG packages or bypassing the node's HTTP API.
+
+### Working Memory (WM), Shared Working Memory (SWM) & MCP tools
+
+`Axiom.McpServer` exposes four cross-platform stdio MCP tools backed by `DkgMemoryClient` over loopback HTTP (`http://127.0.0.1:<api.port>` with `Authorization: Bearer <auth.token>`):
+
+| MCP Tool | Layer / Access | Action |
+|---|---|---|
+| `axiom_dkg_status` | Loopback HTTP `GET` | Probes local node identity (`GET /api/agent/identity`) and lists bound Context Graphs (`GET /api/context-graph`). |
+| `axiom_record_threat_memory_wm` | WM (opt-in write) | Ensures a local Context Graph, builds privacy-scrubbed PROV-O/RDF quads (redacting local home paths, Bearer/API tokens, PEM keys), writes & finalizes a WM asset (`POST /api/knowledge-assets`, `wm/finalize`). |
+| `axiom_share_threat_memory_swm` | SWM (opt-in promote) | Explicitly promotes a finalized WM Knowledge Asset into Shared Working Memory (`POST /api/knowledge-assets/{name}/swm/share`). |
+| `axiom_query_threat_memory` | WM / SWM (read-only) | Queries sanitized threat findings via `POST /api/query` (`shared-working-memory` or `working-memory`) with `enforcesBlock: false`. |
+
+AI Analyst (`Agents` / `AI Analyst`) keeps all WM/SWM promotions strictly opt-in, executes zero on-chain Verifiable Memory writes, and never auto-creates firewall block rules.
+
+- Design brief & promotion path: [DESIGN.md](../DESIGN.md)
+- Live verification walkthrough: [DKG v10 Demo Guide](DKG_V10_DEMO.md)
+- Registry entry manifest: [axiom.json](dkg-integrations/axiom.json)
+- Official DKG documentation: <https://docs.origintrail.io/>
 
 ## Blackbox
 

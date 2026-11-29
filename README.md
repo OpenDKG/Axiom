@@ -335,6 +335,8 @@ is not a firewall engine and is not required for local monitoring or enforcement
 - The local DKG node and Blackbox dashboard are optional: the default Windows Setup (Complete) installs and starts them, and otherwise you can install/start them explicitly. The dashboard exposes a locally synchronized verified graph and can request incremental sync; offline cached data is last-known evidence, not a fresh consensus check.
 - Axiom does not yet perform general verified/community graph lookups on every connection or automatically turn graph sightings into Windows Firewall rules.
 - The user may explicitly submit normalized threat reports through Blackbox, but Axiom does not directly publish paid VM assets or assume TRAC/gas costs. See [Threat intelligence](docs/THREAT_INTELLIGENCE.md).
+- For agent memory continuity across Claude Code, Codex, Cursor, OpenClaw, and Hermes, Axiom includes an opt-in loopback DKG v10 HTTP client (`DkgMemoryClient`) and 4 cross-platform stdio MCP tools in `Axiom.McpServer` (`axiom_dkg_status`, `axiom_record_threat_memory_wm`, `axiom_share_threat_memory_swm`, `axiom_query_threat_memory`).
+- All Working Memory (WM) writes and Shared Working Memory (SWM) shares scrub home paths, tokens, and private keys before generating PROV-O/RDF quads, perform zero on-chain Verifiable Memory writes, and remain strictly advisory (`EnforcesBlock = false`). See [DESIGN.md](DESIGN.md) and [DKG v10 Demo Guide](docs/DKG_V10_DEMO.md).
 - DKG is never on the per-flow Windows Firewall enforcement path.
 - Signed data is evidence, not automatic truth. Publishing to a test network is a separate,
   explicit action with its own budget and approval.

@@ -30,8 +30,7 @@
     "Curator"
   ],
   "publicInterfacesUsed": [
-    "http-api",
-    "mcp"
+    "http-api"
   ],
   "targetAgents": [
     "OpenClaw",
@@ -49,7 +48,6 @@
   },
   "security": {
     "networkEgress": [
-      "127.0.0.1 (local DKG v10 HTTP API and optional local Blackbox/LLM endpoints)",
       "api.github.com and github.com (optional release checks and signed package installs)",
       "Operator-configured AI analyst provider endpoints (opt-in only; zero telemetry)"
     ],
@@ -61,14 +59,13 @@
       "POST /api/knowledge-assets/{name}/swm/share"
     ],
     "credentialsHandled": [
-      "Local DKG auth.token (Bearer, loopback-only)",
       "Optional operator AI provider API key (OS credential store)"
     ],
     "notes": "Loopback-only HTTP client rejects non-loopback URIs. User home paths, Bearer/API tokens, and PEM keys are redacted before RDF quad generation. All WM writes and SWM shares are explicitly opt-in, execute zero on-chain Verifiable Memory writes, and never trigger automatic firewall blocking (EnforcesBlock=false)."
   },
   "trustTier": "community",
   "designBrief": "https://github.com/OpenDKG/Axiom/blob/main/DESIGN.md",
-  "demo": "https://github.com/OpenDKG/Axiom/blob/main/docs/DKG_V10_DEMO.md",
+  "demo": "https://github.com/OpenDKG/Axiom/releases/download/v1.5.6/Axiom-DKG-V10-Demo.mp4",
   "promotionPath": "Round 1 writes sanitized threat sightings to private Working Memory and shares explicitly selected findings to Shared Working Memory within bound Context Graphs. Round 2 will promote multi-agent corroborated, curator-reviewed SWM findings to Verifiable Memory context oracles while preserving advisory firewall boundaries.",
   "fitNotes": "Bridges host network observability and agent command-guard alerts into an agent-first shared security memory across OpenClaw, Hermes, Claude Code, Claude Desktop, and Cursor on Windows, Linux, and macOS."
 }
