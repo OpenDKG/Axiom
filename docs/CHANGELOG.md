@@ -1,3 +1,11 @@
+## What's in 1.5.6
+
+- **Cross-platform DKG daemon log lookup:** Added `DkgHomeResolver.CandidateLogPaths` and updated both Avalonia and WPF **View DKG log** dialogs to check `DKG_HOME`, Hermes `config.yaml` `dkg_home`, Blackbox node homes (including `hermes/blackbox/node/.dkg`), standalone `Axiom/modules/dkg-home`, `Axiom/modules/dkg`, and `~/.dkg` (`daemon.log`, `logs/daemon.log`, `dkg-daemon.log`), with live connection diagnostics when no disk log file exists.
+- **DKG v10 query & timeout hardening:** Raised `DkgMemoryClient` request timeout to 60 seconds and added support for DKG v10 direct `result.bindings` / `result.quads` JSON responses and RDF literal strings in SPARQL query results.
+- **AI Analyst visible results without maximizing:** Wrapped `AiAnalystView.axaml` in a page-level `PageScroll` `ScrollViewer` with a fixed minimum height on `ResultsGrid` so saved findings and results are no longer collapsed on standard desktop window sizes.
+- **Top-anchored Agent views & live activity feed:** Disabled `AutoScrollToSelectedItem` and focus `BringIntoViewOnFocusChange` across `AgentStatsView`, `AgentDashboardView`, `AgentsView`, and `AgentHealthView`, pinned opening scroll offsets to the top, increased the dashboard `AgentActivityList` height to `260`, and kept incoming newest events visible at the top when scrolled near row 0.
+- **DKG v10 documentation updates:** Expanded `docs/INTEGRATIONS.md` and `README.md` with `DKG_HOME` discovery and `Axiom.McpServer` tool documentation, reconciled Node.js runtime versions in `docs/DKG_V10_DEMO.md`, and aligned `docs/dkg-integrations/axiom.json` declarations.
+
 ## What's in 1.5.5
 
 - **Local OpenCode Go AI Scan fix (`opencode-go/*`):** Removed the `XDG_CONFIG_HOME` and `OPENCODE_DB=:memory:` overrides in `OpenCodeAnalystLaunch` so OpenCode v2.2+ preserves the user's configured provider routes and local sign-in while still enforcing `--standalone`, deny-all `axiom-analyst` permissions, deny-all tool/MCP/plugin/skill policies, `OPENCODE_DISABLE_PROJECT_CONFIG=true`, and consumer OAuth environment scrubbing.
