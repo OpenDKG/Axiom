@@ -82,7 +82,7 @@ public sealed partial class DkgMemoryClient : IDisposable
         _ownsHttpClient = httpClient is null;
         _http = httpClient ?? new HttpClient(new HttpClientHandler { UseProxy = false }, disposeHandler: true)
         {
-            Timeout = TimeSpan.FromSeconds(15),
+            Timeout = TimeSpan.FromSeconds(60),
         };
     }
 
@@ -723,6 +723,20 @@ public sealed partial class DkgMemoryClient : IDisposable
             return ParseSparqlBindings(bindingsProp);
         }
 
+        if (resultElement.ValueKind == JsonValueKind.Object &&
+            TryGetPropertyIgnoreCase(resultElement, "bindings", out var directBindingsProp) &&
+            directBindingsProp.ValueKind == JsonValueKind.Array)
+        {
+            return ParseSparqlBindings(directBindingsProp);
+        }
+
+        if (resultElement.ValueKind == JsonValueKind.Object &&
+            TryGetPropertyIgnoreCase(resultElement, "quads", out var directQuadsProp) &&
+            directQuadsProp.ValueKind == JsonValueKind.Array)
+        {
+            return ParseQuadArray(directQuadsProp);
+        }
+
         if (resultElement.ValueKind == JsonValueKind.Array)
         {
             return ParseQuadArray(resultElement);
@@ -966,12 +980,17 @@ public sealed partial class DkgMemoryClient : IDisposable
 
     private static string? ReadSparqlBindingValue(JsonElement row, string variable)
     {
-        if (!TryGetPropertyIgnoreCase(row, variable, out var binding) || binding.ValueKind != JsonValueKind.Object)
+        if (!TryGetPropertyIgnoreCase(row, variable, out var binding))
         {
             return null;
         }
 
-        return ReadOptionalString(binding, "value");
+        return binding.ValueKind switch
+        {
+            JsonValueKind.String => UnquoteRdfTerm(binding.GetString() ?? string.Empty),
+            JsonValueKind.Object => ReadOptionalString(binding, "value"),
+            _ => null,
+        };
     }
 
     private static string? ReadOptionalString(JsonElement obj, string property)

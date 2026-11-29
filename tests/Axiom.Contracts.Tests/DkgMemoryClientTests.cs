@@ -296,4 +296,41 @@ public sealed class DkgMemoryClientTests
         Assert.Equal(0, offline.StatusCode);
         Assert.Empty(offline.Matches);
     }
+
+    [Fact]
+    public async Task QueryThreatMemoryAsync_ParsesDkgV10DirectBindingsWithRdfLiterals()
+    {
+        using var handler = new StubHttpMessageHandler((_, _) =>
+            JsonResponse(HttpStatusCode.OK, """
+                {
+                  "result": {
+                    "type": "bindings",
+                    "bindings": [
+                      {
+                        "subject": "https://axiom.opendkg.org/ns/threat#finding/f1",
+                        "indicator": "\"c2-v10.example\"",
+                        "indicatorType": "\"domain\"",
+                        "category": "\"c2-beaconing\"",
+                        "severity": "\"high\"",
+                        "summary": "\"Blocked outbound C2\"",
+                        "sourceComponent": "\"Axiom.McpServer\"",
+                        "actionTaken": "\"blocked\"",
+                        "observedUtc": "\"2026-11-29T17:00:00.0000000Z\"^^<http://www.w3.org/2001/XMLSchema#dateTime>"
+                      }
+                    ]
+                  }
+                }
+                """));
+        using var http = new HttpClient(handler);
+        using var client = new DkgMemoryClient(new Uri("http://127.0.0.1:9200"), "tok", http);
+
+        var swm = await client.QueryThreatMemoryAsync("axiom-cg");
+
+        Assert.True(swm.Success);
+        Assert.Single(swm.Matches);
+        Assert.Equal("c2-v10.example", swm.Matches[0].Indicator);
+        Assert.Equal("c2-beaconing", swm.Matches[0].Category);
+        Assert.Equal("blocked", swm.Matches[0].ActionTaken);
+        Assert.NotNull(swm.Matches[0].ObservedUtc);
+    }
 }
