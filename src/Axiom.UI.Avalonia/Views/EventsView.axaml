@@ -3,7 +3,7 @@
              xmlns:controls="using:Axiom.UI.Avalonia.Controls"
              x:Class="Axiom.UI.Avalonia.Views.EventsView">
   <Grid RowDefinitions="Auto,Auto,*" Margin="24,18,24,24">
-    <Border Grid.Row="0" Classes="card" Padding="14">
+    <Border Grid.Row="0" Classes="card" Padding="12,10">
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="Auto,14,Auto,14,*,14,Auto,10,Auto,10,Auto">
           <StackPanel Grid.Column="0" Spacing="5">
@@ -53,7 +53,7 @@
           </Grid>
         </Border>
 
-        <Border Grid.Row="1" Padding="16,10" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,0,0,1">
+        <Border Grid.Row="1" Padding="14,8" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,0,0,1">
           <StackPanel Spacing="6">
             <WrapPanel Orientation="Horizontal">
               <Button Content="Inspect event" Command="{Binding InspectEventCommand}"
@@ -85,7 +85,7 @@
           </StackPanel>
         </Border>
 
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="2" MinHeight="340">
           <Grid IsVisible="{Binding !IsGroupedByApp}" RowDefinitions="Auto,*">
             <Grid Grid.Row="0" ColumnDefinitions="72,1.2*,58,58,1.1*,1.2*,44,86,80,130,130" Margin="16,10,16,6">
               <controls:AxiomSelectableTextBlock Grid.Column="0" Text="TYPE" Classes="table-header" />
@@ -184,7 +184,7 @@
                       <ListBox Classes="data-list" ItemsSource="{Binding Events}"
                                controls:DataListSelection.SharedSelectedItem="{Binding $parent[UserControl].DataContext.SelectedEvent, Mode=TwoWay}"
                                Background="Transparent" BorderThickness="0"
-                               MaxHeight="280" Margin="0,8,0,0">
+                               MaxHeight="440" Margin="0,8,0,0">
                         <ListBox.ItemTemplate>
                           <DataTemplate>
                             <Grid ColumnDefinitions="58,58,1.1*,1.2*,44,86,80,130,130" Margin="0,2"
