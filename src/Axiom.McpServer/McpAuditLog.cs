@@ -12,13 +12,18 @@ internal static class McpAuditLog
     private const long MaxBytes = 512 * 1024;
     private const int KeepLines = 500;
     private static readonly Lock WriteLock = new();
+    private static readonly AsyncLocal<Func<string?>?> AsyncAuditPathResolver = new();
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = false,
     };
 
-    internal static Func<string?> AuditPathResolver { get; set; } = DefaultAuditPath;
+    internal static Func<string?> AuditPathResolver
+    {
+        get => AsyncAuditPathResolver.Value ?? DefaultAuditPath;
+        set => AsyncAuditPathResolver.Value = value;
+    }
 
     internal static string? DefaultAuditPath()
     {

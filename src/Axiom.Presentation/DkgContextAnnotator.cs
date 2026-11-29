@@ -2,6 +2,7 @@
 using System.IO;
 using System.Text.Json;
 using Axiom.Contracts.Blackbox;
+using Axiom.Contracts.Dkg;
 
 namespace Axiom.Presentation;
 
@@ -193,6 +194,115 @@ public sealed class DkgContextAnnotator
         }
 
         return results;
+    }
+
+    /// <summary>
+    /// Queries live DKG v10 Working Memory / Shared Working Memory via <see cref="DkgMemoryClient"/>
+    /// for annotations matching <paramref name="indicators"/>, respecting local false-positive overrides
+    /// and never throwing when the DKG node is unreachable or uninitialized.
+    /// </summary>
+    public async Task<Dictionary<string, DkgContextAnnotation>> QueryLiveContextAsync(
+        DkgMemoryClient client,
+        string contextGraphId,
+        IEnumerable<string> indicators,
+        string view = DkgMemoryClient.SharedWorkingMemoryView,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        ArgumentNullException.ThrowIfNull(indicators);
+
+        var requested = new List<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var indicator in indicators)
+        {
+            if (!string.IsNullOrWhiteSpace(indicator))
+            {
+                var trimmed = indicator.Trim();
+                if (seen.Add(trimmed))
+                {
+                    requested.Add(trimmed);
+                }
+            }
+        }
+
+        var map = new Dictionary<string, DkgContextAnnotation>(StringComparer.OrdinalIgnoreCase);
+        if (requested.Count == 0 || string.IsNullOrWhiteSpace(contextGraphId))
+        {
+            return map;
+        }
+
+        try
+        {
+            var result = await client.QueryThreatMemoryAsync(
+                    contextGraphId.Trim(),
+                    indicatorFilter: null,
+                    view: view,
+                    limit: 200,
+                    cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            if (!result.Success || result.Matches.Count == 0)
+            {
+                return map;
+            }
+
+            var matchByIndicator = new Dictionary<string, DkgMemoryQueryMatch>(StringComparer.OrdinalIgnoreCase);
+            foreach (var match in result.Matches)
+            {
+                if (!string.IsNullOrWhiteSpace(match.Indicator))
+                {
+                    matchByIndicator.TryAdd(match.Indicator.Trim(), match);
+                }
+            }
+
+            foreach (var indicator in requested)
+            {
+                string? localNote;
+                var hasLocalFp = false;
+                lock (_gate)
+                {
+                    hasLocalFp = _falsePositives.TryGetValue(indicator, out localNote);
+                }
+
+                if (hasLocalFp)
+                {
+                    map[indicator] = new DkgContextAnnotation
+                    {
+                        Indicator = indicator,
+                        Tier = DkgContextTier.LocalFalsePositive,
+                        BadgeLabel = "Marked false positive (local)",
+                        LocalNote = localNote,
+                    };
+                    continue;
+                }
+
+                if (!matchByIndicator.TryGetValue(indicator, out var liveMatch))
+                {
+                    continue;
+                }
+
+                map[indicator] = new DkgContextAnnotation
+                {
+                    Indicator = indicator,
+                    Tier = DkgContextTier.Community,
+                    BadgeLabel = "Shared DKG sighting",
+                    Category = liveMatch.Category,
+                    Severity = liveMatch.Severity,
+                    KnowledgeAssetUal = liveMatch.AssertionUri,
+                    Publisher = string.IsNullOrWhiteSpace(liveMatch.Publisher)
+                        ? liveMatch.SourceComponent
+                        : liveMatch.Publisher,
+                    ObservedUtc = liveMatch.ObservedUtc,
+                    DistinctReporters = 1,
+                    IsStaleCache = false,
+                };
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or HttpRequestException or TaskCanceledException)
+        {
+            return new Dictionary<string, DkgContextAnnotation>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        return map;
     }
 
     public void MarkLocalFalsePositive(string indicator, string? note = null)

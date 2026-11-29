@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Net;
+using System.Net.Http;
+using System.Text;
 using Axiom.Contracts.Blackbox;
+using Axiom.Contracts.Dkg;
 using Axiom.Presentation;
 using Xunit;
 
@@ -77,5 +81,90 @@ public sealed class DkgContextAnnotatorTests
         Assert.Equal(2, batch.Count);
         Assert.Equal(DkgContextTier.Verified, batch[0].Tier);
         Assert.Equal(DkgContextTier.Unknown, batch[1].Tier);
+    }
+
+    [Fact]
+    public async Task QueryLiveContextAsync_PopulatesAssertionUriRespectsFpAndHandlesOffline()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"axiom-live-ctx-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        var fpPath = Path.Combine(tempDir, "fp.json");
+
+        try
+        {
+            var annotator = new DkgContextAnnotator(falsePositivesPath: fpPath);
+            annotator.MarkLocalFalsePositive("ignored.example", "Operator override");
+
+            using var handler = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    """
+                    {
+                      "result": {
+                        "results": {
+                          "bindings": [
+                            {
+                              "subject": { "value": "urn:t1" },
+                              "indicator": { "value": "beacon.example" },
+                              "indicatorType": { "value": "domain" },
+                              "category": { "value": "c2" },
+                              "severity": { "value": "high" },
+                              "summary": { "value": "Confirmed C2 beacon" },
+                              "assertionUri": { "value": "urn:dkg:swm:1" },
+                              "publisher": { "value": "did:dkg:node:1" }
+                            },
+                            {
+                              "subject": { "value": "urn:t2" },
+                              "indicator": { "value": "ignored.example" },
+                              "indicatorType": { "value": "domain" },
+                              "category": { "value": "noise" },
+                              "severity": { "value": "low" },
+                              "summary": { "value": "Benign" }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                    """,
+                    Encoding.UTF8,
+                    "application/json"),
+            });
+            using var http = new HttpClient(handler);
+            using var client = new DkgMemoryClient(new Uri("http://127.0.0.1:9200"), "tok", http);
+
+            var result = await annotator.QueryLiveContextAsync(
+                client,
+                "axiom-cg",
+                ["beacon.example", "ignored.example", "missing.example"]);
+
+            Assert.Equal(2, result.Count);
+            Assert.Equal(DkgContextTier.Community, result["beacon.example"].Tier);
+            Assert.Equal("urn:dkg:swm:1", result["beacon.example"].KnowledgeAssetUal);
+            Assert.Equal("did:dkg:node:1", result["beacon.example"].Publisher);
+            Assert.False(result["beacon.example"].EnforcesBlock);
+            Assert.Equal(DkgContextTier.LocalFalsePositive, result["ignored.example"].Tier);
+            Assert.False(result.ContainsKey("missing.example"));
+
+            using var failingHandler = new StubHandler(_ => throw new HttpRequestException("offline"));
+            using var failingHttp = new HttpClient(failingHandler);
+            using var failingClient = new DkgMemoryClient(new Uri("http://127.0.0.1:9200"), "tok", failingHttp);
+            var offline = await annotator.QueryLiveContextAsync(failingClient, "axiom-cg", ["beacon.example"]);
+            Assert.Empty(offline);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
     }
 }
