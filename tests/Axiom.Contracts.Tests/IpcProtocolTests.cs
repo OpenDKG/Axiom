@@ -39,7 +39,7 @@ public sealed class IpcProtocolTests
     [Fact]
     public async Task Pipe_client_wraps_oversized_response_as_ipc_client_exception()
     {
-        var pipeName = $"Axiom.Contracts.Test.{Guid.NewGuid():N}";
+        var pipeName = $"ax-ipc-{Guid.NewGuid():N}"[..15];
         using var server = new NamedPipeServerStream(
             pipeName,
             PipeDirection.InOut,

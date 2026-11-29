@@ -33,7 +33,8 @@ public static class StorageSafety
             while (!string.IsNullOrEmpty(current))
             {
                 if ((File.Exists(current) || Directory.Exists(current)) &&
-                    (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0 &&
+                    !IsMacOsSystemSymlink(current))
                 {
                     return true;
                 }
@@ -55,6 +56,30 @@ public static class StorageSafety
         {
             return true;
         }
+    }
+
+    private static bool IsMacOsSystemSymlink(string path)
+    {
+        if (!OperatingSystem.IsMacOS())
+        {
+            return false;
+        }
+
+        string? expectedTarget = path switch
+        {
+            "/var" => "private/var",
+            "/tmp" => "private/tmp",
+            "/etc" => "private/etc",
+            _ => null,
+        };
+        if (expectedTarget is null)
+        {
+            return false;
+        }
+
+        var target = new DirectoryInfo(path).LinkTarget;
+        return string.Equals(target, expectedTarget, StringComparison.Ordinal) ||
+               string.Equals(target, "/" + expectedTarget, StringComparison.Ordinal);
     }
 
     public static string? BackupFile(string path)

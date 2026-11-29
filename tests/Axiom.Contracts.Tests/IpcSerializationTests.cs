@@ -88,7 +88,7 @@ public sealed class IpcSerializationTests
     [Fact]
     public async Task Malformed_service_response_is_reported_as_ipc_error()
     {
-        var pipeName = "axiom-contract-test-" + Guid.NewGuid().ToString("N");
+        var pipeName = $"ax-ser-{Guid.NewGuid():N}"[..15];
         await using var server = new NamedPipeServerStream(
             pipeName,
             PipeDirection.InOut,
