@@ -110,3 +110,16 @@ was stopped after the check.
 - It does not add VirusTotal, DKG or Blackbox calls to MCP.
 - It does not change the Agents page, hook installation, protected junctions or existing databases.
 - It does not merge or release itself.
+
+## 8. Cross-platform & DKG v10 Memory Extensions
+
+`Axiom.McpServer` works across Windows (Named Pipe `Axiom.Service.v1`), Linux, and macOS (Unix domain socket `/var/run/axiom/axiom.sock` or `AXIOM_IPC_SOCKET`) and exposes four local DKG v10 Edge Node Working Memory (WM) and Shared Working Memory (SWM) tools via `DkgMemoryTools`:
+
+| Tool | Purpose | Security boundary |
+|---|---|---|
+| `axiom_dkg_status` | Local DKG v10 node connectivity, agent DID/address & Context Graphs | Loopback HTTP (`127.0.0.1`) + local `auth.token` only |
+| `axiom_query_threat_memory` | Query sanitized findings in `working-memory` or `shared-working-memory` | Read-only SPARQL query (`enforcesBlock: false`) |
+| `axiom_record_threat_memory_wm` | Write & finalize scrubbed PROV-O finding into private WM | Auto-redacts user paths, Bearer/API tokens & PEM blocks; opt-in only |
+| `axiom_share_threat_memory_swm` | Share finalized WM asset into SWM of a bound Context Graph | Never executes on-chain Verifiable Memory writes |
+
+See [DESIGN.md](../DESIGN.md) and [DKG v10 Demo Guide](DKG_V10_DEMO.md) for setup and live verification instructions.

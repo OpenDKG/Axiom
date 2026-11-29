@@ -126,4 +126,4 @@ Local history (including network metadata, blocked DNS events, AI findings and a
 
 The URL sharing path discards userinfo, query strings and fragments; it also rejects private, loopback and local destinations. A URL with any non-root path is rejected by default, because paths can contain account, document or session identifiers; only a domain or root URL is shareable, and no path opt-in ships yet. External optional integrations may still make network requests when enabled. The DKG node itself can communicate with peers; localhost-only Axiom status/API calls are **not** proof that the whole integration is offline or network-silent.
 
-See [Security model](SECURITY_MODEL.md), [Privacy Shield](PRIVACY_SHIELD.md) and [Integrations](INTEGRATIONS.md).
+See [Security model](SECURITY_MODEL.md), [Privacy Shield](PRIVACY_SHIELD.md), [Integrations](INTEGRATIONS.md), [DKG v10 Design Brief](../DESIGN.md), and [DKG v10 Demo Guide](DKG_V10_DEMO.md).

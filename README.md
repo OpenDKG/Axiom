@@ -427,6 +427,7 @@ For installation and recovery details, see [Installing Axiom](docs/INSTALL.md). 
 - [Privacy Shield and DNS filtering](docs/PRIVACY_SHIELD.md)
 - [Blackbox, DKG and optional integrations](docs/INTEGRATIONS.md)
 - [Threat sharing, SWM and VM](docs/THREAT_INTELLIGENCE.md)
+- [DKG v10 design brief](DESIGN.md) and [live WM/SWM demo guide](docs/DKG_V10_DEMO.md)
 - [Security and privacy](docs/SECURITY_MODEL.md)
 - [Firewall recovery](docs/FIREWALL_RECOVERY.md)
 - [AI Analyst](docs/AI_ANALYST.md)
