@@ -1,3 +1,9 @@
+## What's in 1.5.4
+
+- **OriginTrail DKG v10 Working Memory & Shared Working Memory integration:** Added `DkgMemoryClient` and privacy-redacted PROV-O / RDF quad generation (`DkgThreatQuadBuilder`) over loopback HTTP (`api.port` + `auth.token`), live context-graph annotation lookup in `DkgContextAnnotator` (`EnforcesBlock = false`), opt-in AI Analyst finding save/share actions (`AiAnalystPageViewModel.Dkg.cs`), [`DESIGN.md`](../DESIGN.md), integration manifest [`docs/dkg-integrations/axiom.json`](dkg-integrations/axiom.json), and gated live DKG integration tests (`scripts/test-dkg-live.ps1` / `scripts/test-dkg-live.sh`).
+- **Cross-platform MCP DKG memory tools:** Extended `Axiom.McpServer` across Windows (Named Pipe) and Linux/macOS (Unix domain socket + `~/.dkg` / `DKG_HOME` discovery) with `axiom_dkg_status`, `axiom_query_threat_memory`, `axiom_record_threat_memory_wm`, and `axiom_share_threat_memory_swm`, plus `AsyncLocal` audit logging (`McpAuditLog`).
+- **Deterministic DKG install, Node LTS checks & port split-brain fix (#69):** Fixed silent `dkg init` EOF exits on Node 26+ by validating Node.js LTS (`20`/`22`/`24`), adding deterministic `config.json` bootstrap and startup assertions on Windows and Unix installers, reconciling installed versions (`10.1.2`) during Setup and Repair, separating standalone (`9200`) from Blackbox-bundled (`9320`) probing, and unifying Hermes config/DKG home discovery across Windows, Linux, and macOS.
+
 ## What's in 1.5.3
 
 - **Hardened AI Agent Guard & shared command-line sanitisation:** Added POSIX shell comment, here-document, and ANSI-C quoting inspection, local command checks for `ssh`/`scp`/`sftp`/`git` settings and 30+ launcher utilities, protected-path write, permission, `rsync`, and service-stop checks, plus shared cross-platform `CommandLineSanitizer` with a safe timeout placeholder and fast-path plain-shell handling.

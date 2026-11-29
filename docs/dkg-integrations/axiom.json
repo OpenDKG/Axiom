@@ -15,7 +15,7 @@
     "name": "51-50"
   },
   "repo": "https://github.com/OpenDKG/Axiom",
-  "commit": "8980d61271ffda264515c5245d9d0f71c6d26fb3",
+  "commit": "ff17d94914536d1d8a0335c913fadc377969d4d9",
   "license": "GPL-3.0-or-later",
   "requiresDkgNodeVersion": ">=10.1.2",
   "memoryLayers": [
