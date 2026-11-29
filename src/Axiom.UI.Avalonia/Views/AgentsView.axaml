@@ -59,7 +59,8 @@
       <Setter Property="BorderThickness" Value="1" />
     </Style>
   </UserControl.Styles>
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <ScrollViewer x:Name="PageScroll" BringIntoViewOnFocusChange="False"
+                VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="24,18,24,24" Spacing="14">
 
       <Border Classes="card" Padding="14"
@@ -445,6 +446,8 @@
           <Grid ColumnDefinitions="*,12,320">
             <ListBox Grid.Column="0" Classes="data-list" ItemsSource="{Binding VerifiedGraphThreats}"
                      SelectedItem="{Binding SelectedThreat}" MaxHeight="200"
+                     AutoScrollToSelectedItem="False"
+                     ScrollViewer.BringIntoViewOnFocusChange="False"
                      Background="Transparent" BorderThickness="0"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>

@@ -13,7 +13,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Axiom.Warning}" />
     </Style>
   </UserControl.Styles>
-  <ScrollViewer VerticalScrollBarVisibility="Auto">
+  <ScrollViewer x:Name="PageScroll" BringIntoViewOnFocusChange="False" VerticalScrollBarVisibility="Auto">
     <StackPanel Margin="26,20,26,26" Spacing="16">
       <Grid ColumnDefinitions="*,14,*,14,*,14,*">
         <Border Grid.Column="0" Classes="card" Padding="14,8">
@@ -126,8 +126,10 @@
                 <controls:AxiomSelectableTextBlock Grid.Column="4" Text="SECURITY" Classes="table-header" />
                 <controls:AxiomSelectableTextBlock Grid.Column="5" Text="SEVERITY" Classes="table-header" />
               </Grid>
-              <ListBox Classes="data-list" ItemsSource="{Binding AgentActivity.Activity}"
-                       SelectedItem="{Binding AgentActivity.SelectedActivity, Mode=TwoWay}" Height="196"
+              <ListBox Classes="data-list" x:Name="AgentActivityList"
+                       AutoScrollToSelectedItem="False" ScrollViewer.BringIntoViewOnFocusChange="False"
+                       ItemsSource="{Binding AgentActivity.Activity}"
+                       SelectedItem="{Binding AgentActivity.SelectedActivity, Mode=TwoWay}" Height="260"
                        Background="Transparent" BorderThickness="0"
                        controls:DataListSelection.SelectOnPointerPress="True"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -165,7 +167,7 @@
             </StackPanel>
 
             <Border Grid.Column="2" Background="{DynamicResource Axiom.SurfaceAlt}" BorderBrush="{DynamicResource Axiom.Border}"
-                    BorderThickness="1" CornerRadius="8" Padding="12" Height="220">
+                    BorderThickness="1" CornerRadius="8" Padding="12" Height="260">
               <Border.ContextMenu>
                 <ContextMenu>
                   <MenuItem Header="Copy event" Command="{Binding AgentActivity.CopyActivityEventCommand}" />
@@ -230,6 +232,7 @@
                     <controls:AxiomSelectableTextBlock Grid.Column="5" Text="SECURITY" Classes="table-header" />
                   </Grid>
                   <ListBox Classes="data-list" ItemsSource="{Binding AgentActivity.Findings}"
+                           AutoScrollToSelectedItem="False" ScrollViewer.BringIntoViewOnFocusChange="False"
                            SelectedItem="{Binding AgentActivity.SelectedFinding, Mode=TwoWay}" Height="134"
                            Background="Transparent" BorderThickness="0"
                            controls:DataListSelection.SelectOnPointerPress="True"

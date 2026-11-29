@@ -11,7 +11,7 @@
       <Setter Property="Foreground" Value="{DynamicResource Axiom.Critical}" />
     </Style>
   </UserControl.Styles>
-  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+  <ScrollViewer x:Name="PageScroll" BringIntoViewOnFocusChange="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="24,18,24,24" Spacing="14">
 
       <Grid ColumnDefinitions="*,10,*,10,*,10,*,10,*,10,*">
@@ -93,9 +93,11 @@
           </StackPanel>
           <controls:AxiomSelectableTextBlock Text="{Binding ActivityStatusText}" FontSize="10" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
           <Grid ColumnDefinitions="1.4*,10,*">
-            <ListBox Grid.Column="0" Classes="data-list" ItemsSource="{Binding Activity}"
+            <ListBox x:Name="ActivityList" Grid.Column="0" Classes="data-list" ItemsSource="{Binding Activity}"
                      SelectedItem="{Binding SelectedActivity, Mode=TwoWay}"
                      MaxHeight="320" Background="Transparent" BorderThickness="0"
+                     AutoScrollToSelectedItem="False"
+                     ScrollViewer.BringIntoViewOnFocusChange="False"
                      controls:DataListSelection.SelectOnPointerPress="True"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ContextMenu>
@@ -210,6 +212,8 @@
             <ListBox Grid.Column="0" Classes="data-list" ItemsSource="{Binding HookEvidence}"
                      SelectedItem="{Binding SelectedHookEvidence, Mode=TwoWay}"
                      MaxHeight="260" Background="Transparent" BorderThickness="0"
+                     AutoScrollToSelectedItem="False"
+                     ScrollViewer.BringIntoViewOnFocusChange="False"
                      controls:DataListSelection.SelectOnPointerPress="True"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ContextMenu>
@@ -271,6 +275,8 @@
           <ListBox Classes="data-list" ItemsSource="{Binding Findings}"
                    SelectedItem="{Binding SelectedFinding, Mode=TwoWay}"
                    MaxHeight="220" Background="Transparent" BorderThickness="0"
+                   AutoScrollToSelectedItem="False"
+                   ScrollViewer.BringIntoViewOnFocusChange="False"
                    controls:DataListSelection.SelectOnPointerPress="True"
                    ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.ContextMenu>
