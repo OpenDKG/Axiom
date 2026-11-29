@@ -131,10 +131,11 @@ public static class OpenCodeAnalystLaunch
         start.Environment["OPENCODE_DISABLE_PROJECT_CONFIG"] = "true";
         start.Environment["OPENCODE_DISABLE_CLAUDE_CODE"] = "true";
         start.Environment["OPENCODE_DISABLE_AUTOUPDATE"] = "true";
-        // Keep the existing provider sign-in in the OpenCode data directory. Use a separate
-        // configuration directory and keep analyst sessions out of the shared session database.
-        start.Environment["XDG_CONFIG_HOME"] = Path.Combine(workingDirectory, "config");
-        start.Environment["OPENCODE_DB"] = ":memory:";
+        // Keep the user's OpenCode config and local SQLite state so OpenCode v2.2+ preserves
+        // configured provider routes (such as opencode-go/*) and stored API sign-in while
+        // OPENCODE_CONFIG_CONTENT and OPENCODE_DISABLE_PROJECT_CONFIG enforce deny-all tool isolation.
+        start.Environment.Remove("XDG_CONFIG_HOME");
+        start.Environment.Remove("OPENCODE_DB");
         start.Environment["NO_COLOR"] = "1";
         return start;
     }

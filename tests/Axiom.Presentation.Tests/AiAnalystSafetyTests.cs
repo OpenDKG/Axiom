@@ -19,8 +19,8 @@ public sealed class AiAnalystSafetyTests
             start.ArgumentList);
         Assert.False(start.UseShellExecute);
         Assert.True(start.RedirectStandardInput);
-        Assert.Equal(Path.Combine(workingDirectory, "config"), start.Environment["XDG_CONFIG_HOME"]);
-        Assert.Equal(":memory:", start.Environment["OPENCODE_DB"]);
+        Assert.False(start.Environment.ContainsKey("XDG_CONFIG_HOME"));
+        Assert.False(start.Environment.ContainsKey("OPENCODE_DB"));
         Assert.Equal("true", start.Environment["OPENCODE_DISABLE_PROJECT_CONFIG"]);
         Assert.False(start.Environment.ContainsKey("OPENCODE_CONFIG_DIR"));
         Assert.False(start.Environment.ContainsKey("OPENCODE_CONFIG"));
