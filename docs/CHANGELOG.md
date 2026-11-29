@@ -1,3 +1,8 @@
+## What's in 1.5.5
+
+- **Local OpenCode Go AI Scan fix (`opencode-go/*`):** Removed the `XDG_CONFIG_HOME` and `OPENCODE_DB=:memory:` overrides in `OpenCodeAnalystLaunch` so OpenCode v2.2+ preserves the user's configured provider routes and local sign-in while still enforcing `--standalone`, deny-all `axiom-analyst` permissions, deny-all tool/MCP/plugin/skill policies, `OPENCODE_DISABLE_PROJECT_CONFIG=true`, and consumer OAuth environment scrubbing.
+- **Expanded Network Dashboard Event Timeline:** Increased the Network Dashboard monitoring tabs height in `OverviewView.axaml` (`760`, `MinHeight="680"`), added `MinHeight="340"` on the `Event timeline` rows grid, compacted filter/toolbar spacing, and raised grouped-by-application inner event list `MaxHeight` to `440` in `EventsView.axaml`.
+
 ## What's in 1.5.4
 
 - **OriginTrail DKG v10 Working Memory & Shared Working Memory integration:** Added `DkgMemoryClient` and privacy-redacted PROV-O / RDF quad generation (`DkgThreatQuadBuilder`) over loopback HTTP (`api.port` + `auth.token`), live context-graph annotation lookup in `DkgContextAnnotator` (`EnforcesBlock = false`), opt-in AI Analyst finding save/share actions (`AiAnalystPageViewModel.Dkg.cs`), [`DESIGN.md`](../DESIGN.md), integration manifest [`docs/dkg-integrations/axiom.json`](dkg-integrations/axiom.json), and gated live DKG integration tests (`scripts/test-dkg-live.ps1` / `scripts/test-dkg-live.sh`).
