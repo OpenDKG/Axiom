@@ -939,21 +939,11 @@ public sealed partial class AgentsViewModel : PageViewModel, IActivatablePage, I
     [RelayCommand]
     private void ViewDkgLog()
     {
-        var candidates = new[]
-        {
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Axiom",
-                "modules",
-                "dkg-home",
-                "daemon.log"),
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "hermes",
-                "blackbox",
-                "dkg",
-                "daemon.log"),
-        };
+        var candidates = DkgHomeResolver.CandidateLogPaths(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetEnvironmentVariable("DKG_HOME"),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            path => File.Exists(path) ? File.ReadAllText(path) : null);
 
         var path = candidates.FirstOrDefault(File.Exists);
         var text = path is null

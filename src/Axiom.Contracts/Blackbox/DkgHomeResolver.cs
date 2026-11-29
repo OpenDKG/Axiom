@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 
@@ -75,6 +76,76 @@ public static class DkgHomeResolver
         homes.Add(StandaloneHome(localAppData));
         homes.Add(AxiomManagedHome(localAppData));
         return homes;
+    }
+
+    /// <summary>
+    /// Every candidate log file across all known DKG homes, most specific first. Homes and paths
+    /// are deduplicated with a platform-appropriate comparer so Windows casing differences do not
+    /// emit duplicate diagnostics.
+    /// </summary>
+    public static IReadOnlyList<string> CandidateLogPaths(
+        string localAppData,
+        string? dkgHomeEnv,
+        string? userProfile,
+        Func<string, string?> readConfig)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var homes = new List<string>();
+        var seenHomes = new HashSet<string>(comparer);
+
+        void AddHome(string? home)
+        {
+            if (string.IsNullOrWhiteSpace(home))
+            {
+                return;
+            }
+
+            var trimmed = home.Trim();
+            if (seenHomes.Add(trimmed))
+            {
+                homes.Add(trimmed);
+            }
+        }
+
+        AddHome(dkgHomeEnv);
+
+        var configured = ReadConfiguredHome(ReadConfigSafe(localAppData, readConfig) ?? string.Empty);
+        AddHome(configured);
+
+        foreach (var home in CandidateHomes(localAppData))
+        {
+            AddHome(home);
+        }
+
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            AddHome(Path.Combine(localAppData, "hermes", "blackbox", "node", ".dkg"));
+        }
+
+        if (!string.IsNullOrWhiteSpace(userProfile))
+        {
+            AddHome(Path.Combine(userProfile, ".dkg"));
+        }
+
+        var paths = new List<string>();
+        var seenPaths = new HashSet<string>(comparer);
+
+        void AddPath(string path)
+        {
+            if (seenPaths.Add(path))
+            {
+                paths.Add(path);
+            }
+        }
+
+        foreach (var home in homes)
+        {
+            AddPath(Path.Combine(home, "daemon.log"));
+            AddPath(Path.Combine(home, "logs", "daemon.log"));
+            AddPath(Path.Combine(home, "dkg-daemon.log"));
+        }
+
+        return paths;
     }
 
     /// <summary>True when the DKG home contains the node's <c>config.json</c>.</summary>

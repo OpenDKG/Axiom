@@ -1970,26 +1970,21 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     [RelayCommand]
     private async Task ViewDkgLogAsync()
     {
-        var candidates = new[]
-        {
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Axiom",
-                "modules",
-                "dkg-home",
-                "daemon.log"),
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "hermes",
-                "blackbox",
-                "dkg",
-                "daemon.log"),
-        };
+        var candidates = DkgHomeResolver.CandidateLogPaths(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            Environment.GetEnvironmentVariable("DKG_HOME"),
+            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            path => File.Exists(path) ? File.ReadAllText(path) : null);
 
         var path = candidates.FirstOrDefault(File.Exists);
         var text = path is null
             ? "No DKG daemon.log was found at:\n" + string.Join("\n", candidates)
             : ReadBoundedLog(path);
+        if (path is null && Security.DkgConnected)
+        {
+            text += "\n\nLive DKG status: " + Security.DkgHealthLabel +
+                    " (the running node may have been started in foreground/supervisor mode without writing daemon.log to disk).";
+        }
 
         await _dialogs.ShowLogAsync("DKG daemon log", text, CancellationToken.None).ConfigureAwait(true);
     }
