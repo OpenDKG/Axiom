@@ -2,6 +2,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace Axiom.UI.Avalonia.Views;
 
@@ -56,9 +57,47 @@ public partial class AiAnalystView : UserControl
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (string.Equals(e.PropertyName, nameof(AiAnalystPageViewModel.SelectedFinding), StringComparison.Ordinal))
+        if (!string.Equals(e.PropertyName, nameof(AiAnalystPageViewModel.SelectedFinding), StringComparison.Ordinal))
         {
-            ResultScroll.Offset = default;
+            return;
         }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!_attached)
+            {
+                return;
+            }
+
+            if (ResultScroll is not null)
+            {
+                ResultScroll.Offset = default;
+            }
+
+            if ((DataContext as AiAnalystPageViewModel)?.SelectedFinding is null ||
+                PageScroll is null ||
+                ResultsGrid is null ||
+                PageScroll.Viewport.Height <= 0)
+            {
+                return;
+            }
+
+            var topLeft = ResultsGrid.TranslatePoint(default, PageScroll);
+            if (topLeft is not { } origin)
+            {
+                return;
+            }
+
+            var resultsBottomInViewport = origin.Y + ResultsGrid.Bounds.Height;
+            if (resultsBottomInViewport > PageScroll.Viewport.Height)
+            {
+                var maxOffset = Math.Max(0, PageScroll.Extent.Height - PageScroll.Viewport.Height);
+                var targetY = Math.Clamp(
+                    PageScroll.Offset.Y + (resultsBottomInViewport - PageScroll.Viewport.Height),
+                    0,
+                    maxOffset);
+                PageScroll.Offset = new Vector(PageScroll.Offset.X, targetY);
+            }
+        }, DispatcherPriority.Loaded);
     }
 }
