@@ -40,16 +40,29 @@ public sealed class ModulePrerequisiteReport
 {
     public ModulePrerequisiteReport(
         IReadOnlyList<ModuleToolStatus> tools,
-        IReadOnlyList<string>? rejectedPythonVersions = null)
+        IReadOnlyList<string>? rejectedPythonVersions = null,
+        string? nodeCompatibilityWarning = null,
+        Version? nodeVersion = null)
     {
         Tools = tools;
         RejectedPythonVersions = rejectedPythonVersions ?? [];
+        NodeCompatibilityWarning = nodeCompatibilityWarning;
+        NodeVersion = nodeVersion;
     }
 
     public IReadOnlyList<ModuleToolStatus> Tools { get; }
 
     /// <summary>Python versions that were found but are outside Blackbox's 3.11-3.13 window.</summary>
     public IReadOnlyList<string> RejectedPythonVersions { get; }
+
+    /// <summary>Actionable warning when the detected Node.js runtime is outside the supported LTS window.</summary>
+    public string? NodeCompatibilityWarning { get; }
+
+    /// <summary>
+    /// The detected Node.js runtime version (for example <c>22.11.0</c>), or null when it could not
+    /// be determined. Never throws; reporting the numerical version keeps the warning actionable.
+    /// </summary>
+    public Version? NodeVersion { get; init; }
 
     public IReadOnlyList<ModuleToolStatus> Missing =>
         Tools.Where(tool => !tool.IsAvailable).ToArray();
@@ -149,7 +162,7 @@ public static class ModulePrerequisites
 
     /// <summary>Probes the current process environment.</summary>
     public static ModulePrerequisiteReport Probe() =>
-        Probe(Environment.GetEnvironmentVariable("PATH"), File.Exists, ReadPythonVersion);
+        Probe(Environment.GetEnvironmentVariable("PATH"), File.Exists, ReadPythonVersion, ReadNodeVersion);
 
     /// <summary>
     /// Probes the given PATH plus the well-known per-user and per-machine install folders.
@@ -160,12 +173,15 @@ public static class ModulePrerequisites
     public static ModulePrerequisiteReport Probe(
         string? pathValue,
         Func<string, bool> fileExists,
-        Func<string, string?>? readPythonVersion = null)
+        Func<string, string?>? readPythonVersion = null,
+        Func<string, Version?>? readNodeVersion = null)
     {
         ArgumentNullException.ThrowIfNull(fileExists);
         var searchDirectories = BuildSearchDirectories(pathValue);
         var readVersion = readPythonVersion ?? (_ => null);
         var rejected = new List<string>();
+        string? nodeCompatibilityWarning = null;
+        Version? nodeVersion = null;
 
         var statuses = Definitions.Select(definition =>
         {
@@ -181,6 +197,18 @@ public static class ModulePrerequisites
 
                     if (definition.Tool != ModuleTool.Python)
                     {
+                        if (definition.Tool == ModuleTool.Node && readNodeVersion is not null)
+                        {
+                            nodeVersion = readNodeVersion(candidate);
+                            nodeCompatibilityWarning = ValidateNodeCompatibility(nodeVersion);
+                            return new ModuleToolStatus(
+                                definition.Tool,
+                                definition.DisplayName,
+                                directory,
+                                candidate,
+                                nodeVersion?.ToString());
+                        }
+
                         return new ModuleToolStatus(definition.Tool, definition.DisplayName, directory, candidate);
                     }
 
@@ -204,7 +232,7 @@ public static class ModulePrerequisites
             return new ModuleToolStatus(definition.Tool, definition.DisplayName, null, null);
         }).ToArray();
 
-        return new ModulePrerequisiteReport(statuses, rejected);
+        return new ModulePrerequisiteReport(statuses, rejected, nodeCompatibilityWarning, nodeVersion);
     }
 
     public static bool IsSupportedPython(string? version)
@@ -265,6 +293,98 @@ public static class ModulePrerequisites
         {
             return null;
         }
+    }
+
+    /// <summary>Parses the output of <c>node --version</c> (for example <c>v22.11.0</c>).</summary>
+    public static Version? ParseNodeVersion(string? versionOutput)
+    {
+        if (string.IsNullOrWhiteSpace(versionOutput))
+        {
+            return null;
+        }
+
+        var trimmed = versionOutput.Trim();
+        if (trimmed.Length > 0 && (trimmed[0] == 'v' || trimmed[0] == 'V'))
+        {
+            trimmed = trimmed[1..];
+        }
+
+        return Version.TryParse(trimmed, out var version) ? version : null;
+    }
+
+    /// <summary>
+    /// Runs one candidate Node.js executable (<c>node --version</c>) and returns its parsed version.
+    /// Returns null when the path is empty, the file is missing, the process fails or times out, or
+    /// the output cannot be parsed as <c>v&lt;major&gt;.&lt;minor&gt;.&lt;patch&gt;</c>.
+    /// </summary>
+    public static Version? ReadNodeVersion(string nodePath)
+    {
+        if (string.IsNullOrWhiteSpace(nodePath) || !File.Exists(nodePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var startInfo = new ProcessStartInfo(nodePath, "--version")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
+            };
+            using var process = Process.Start(startInfo);
+            if (process is null)
+            {
+                return null;
+            }
+
+            var stdoutTask = process.StandardOutput.ReadToEndAsync();
+            var stderrTask = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(4000))
+            {
+                try
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+                catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
+                {
+                }
+
+                return null;
+            }
+
+            Task.WaitAll([stdoutTask, stderrTask], 500);
+            var output = stdoutTask.IsCompletedSuccessfully ? stdoutTask.Result : null;
+            return process.ExitCode == 0 ? ParseNodeVersion(output) : null;
+        }
+        catch (Exception exception) when (exception is
+                     Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>DKG v10.1.2 supports the Node.js LTS majors 20, 22 and 24.</summary>
+    public static bool IsNodeLtsVersion(Version? version) =>
+        version is not null && version.Major is 20 or 22 or 24;
+
+    /// <summary>
+    /// Returns an actionable warning when the detected Node.js runtime is outside DKG's supported
+    /// LTS window, or null when it is compatible.
+    /// </summary>
+    public static string? ValidateNodeCompatibility(Version? version)
+    {
+        if (version is null || IsNodeLtsVersion(version))
+        {
+            return null;
+        }
+
+        // Any non-LTS major is outside the window DKG v10.1.2 is tested against: the odd releases
+        // (21/23/25), the too-new 26+ line, and anything older than 20. DKG's own init script
+        // hangs or exits 0 on readline EOF under those runtimes, leaving config.json unwritten.
+        return $"Node.js v{version.Major}.x detected; DKG v10.1.2 requires Node.js LTS (20, 22, or 24)";
     }
 
     /// <summary>

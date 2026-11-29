@@ -96,11 +96,36 @@ public sealed class OptionalModuleProbe : IDisposable
                        ?? DefaultBlackboxUrl;
     }
 
-    public async Task<OptionalModuleStatus> ProbeDkgAsync(CancellationToken cancellationToken)
+    /// <summary>
+    /// Probes the configured DKG endpoint and the known fallbacks. Kept as a one-argument overload so
+    /// existing callers stay source- and binary-compatible.
+    /// </summary>
+    public Task<OptionalModuleStatus> ProbeDkgAsync(CancellationToken cancellationToken) =>
+        ProbeDkgAsync(preferredPort: null, cancellationToken);
+
+    /// <summary>
+    /// Probes <paramref name="preferredPort"/> first when the host knows the port its local node was
+    /// configured with, so a node answering on 9320 is never reported as the 9200 standalone endpoint
+    /// or vice versa. The reported detail and endpoint always name the port that actually answered.
+    /// </summary>
+    public async Task<OptionalModuleStatus> ProbeDkgAsync(int? preferredPort, CancellationToken cancellationToken)
     {
         if (!TryCreateLoopbackUri(_dkgUrl, out var baseUri, out var error))
         {
             return Unavailable(error);
+        }
+
+        if (preferredPort is { } port)
+        {
+            var portError = "Port must be between 1 and 65535.";
+            if (port is <= 0 or > 65535 ||
+                !TryCreateLoopbackUri($"http://127.0.0.1:{port}", out var preferredUri, out portError))
+            {
+                return Unavailable($"Invalid DKG port {port}: {portError}");
+            }
+
+            return await ProbeDkgAtAsync(preferredUri, fromBlackbox: port == 9320, cancellationToken)
+                .ConfigureAwait(false);
         }
 
         var primary = await ProbeDkgAtAsync(baseUri, fromBlackbox: false, cancellationToken)
@@ -178,7 +203,8 @@ public sealed class OptionalModuleProbe : IDisposable
             return new OptionalModuleStatus
             {
                 Status = "CONNECTED",
-                Detail = $"{(fromBlackbox ? "DKG node reported by Blackbox" : "Local DKG node")}: {identity}. " +
+                Detail = $"{(fromBlackbox ? "DKG node reported by Blackbox" : "Local DKG node")}: {identity} " +
+                         $"at {baseUri.Host}:{baseUri.Port}. " +
                          IdentitySentence(endpointIdentity),
                 IsConnected = true,
                 Endpoint = baseUri.ToString(),

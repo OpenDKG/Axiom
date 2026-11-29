@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using Xunit;
 
 namespace Axiom.Presentation.Tests;
@@ -120,6 +122,50 @@ public sealed class LocalModuleRuntimeTests
         Assert.False(gate.Start(() => false, () => false));
         Assert.True(gate.Start(() => false, () => true));
         Assert.True(gate.Start(() => true, () => throw new InvalidOperationException()));
+    }
+
+    [Fact]
+    public void IsDkgPortListening_returns_true_for_a_bound_loopback_port()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            Assert.True(LocalModuleRuntime.IsDkgPortListening(port));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public void IsDkgPortListening_returns_false_for_a_closed_loopback_port()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        Assert.False(LocalModuleRuntime.IsDkgPortListening(port, timeoutMilliseconds: 250));
+    }
+
+    [Fact]
+    public void IsDkgPortListening_respects_the_timeout_when_a_port_is_unreachable()
+    {
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        var elapsed = Stopwatch.StartNew();
+        _ = LocalModuleRuntime.IsDkgPortListening(port, timeoutMilliseconds: 50);
+        elapsed.Stop();
+
+        Assert.True(
+            elapsed.Elapsed < TimeSpan.FromSeconds(2),
+            $"Port probe returned after {elapsed.Elapsed}.");
     }
 
     private sealed class ManualTimeProvider : TimeProvider

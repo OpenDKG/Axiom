@@ -293,6 +293,135 @@ public sealed class OptionalModuleProbeTests
         Assert.False(result.CanReceivePrivilegedSettings);
     }
 
+    [Fact]
+    public async Task Preferred_port_9320_reports_the_actual_endpoint_and_detail()
+    {
+        var handler = new StubHandler(request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.Port == 9200)
+            {
+                throw new HttpRequestException("refused");
+            }
+
+            if (uri.Port == 9320 && uri.AbsolutePath == "/api/status")
+            {
+                return Json(HttpStatusCode.OK, """
+                    {"version":"10.1.0","peerId":"12D3KooExample","nodeRole":"edge","networkName":"DKG V10 Base Testnet","networkId":"7449c543ff04a550b2dafa999fe8ee577a00b212023bb4d4244e8d58a4792c7b"}
+                    """);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        using var probe = new OptionalModuleProbe(http, DkgUrl, BlackboxUrl);
+
+        var result = await probe.ProbeDkgAsync(9320, CancellationToken.None);
+
+        Assert.True(result.IsConnected);
+        Assert.Equal("CONNECTED", result.Status);
+        Assert.Contains("9320", result.Endpoint, StringComparison.Ordinal);
+        Assert.DoesNotContain("9200", result.Endpoint, StringComparison.Ordinal);
+        Assert.Contains("127.0.0.1:9320", result.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Preferred_port_is_a_target_and_is_not_backfilled_from_another_port()
+    {
+        var handler = new StubHandler(request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.Port == 9200)
+            {
+                throw new HttpRequestException("refused");
+            }
+
+            if (uri.Port == 9320 && uri.AbsolutePath == "/api/status")
+            {
+                return Json(HttpStatusCode.OK, """
+                    {"version":"10.1.0","peerId":"12D3KooExample","nodeRole":"edge","networkName":"DKG V10 Base Testnet","networkId":"7449c543ff04a550b2dafa999fe8ee577a00b212023bb4d4244e8d58a4792c7b"}
+                    """);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        using var probe = new OptionalModuleProbe(http, DkgUrl, BlackboxUrl);
+
+        var result = await probe.ProbeDkgAsync(9200, CancellationToken.None);
+
+        Assert.False(result.IsConnected);
+        Assert.Equal("NOT RUNNING", result.Status);
+        Assert.Contains("9200", result.Endpoint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Null_preferred_port_delegates_to_the_configured_endpoint()
+    {
+        var handler = new StubHandler(request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.Port == 9200 && uri.AbsolutePath == "/api/status")
+            {
+                return Json(HttpStatusCode.OK, """
+                    {"version":"10.1.0","peerId":"12D3KooExample","nodeRole":"edge","networkName":"DKG V10 Base Testnet","networkId":"7449c543ff04a550b2dafa999fe8ee577a00b212023bb4d4244e8d58a4792c7b"}
+                    """);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        using var probe = new OptionalModuleProbe(http, DkgUrl, BlackboxUrl);
+
+        var oneArgument = await probe.ProbeDkgAsync(CancellationToken.None);
+        var withNull = await probe.ProbeDkgAsync(null, CancellationToken.None);
+
+        Assert.True(withNull.IsConnected);
+        Assert.Equal(oneArgument.Status, withNull.Status);
+        Assert.Equal(oneArgument.IsConnected, withNull.IsConnected);
+        Assert.Equal(oneArgument.Endpoint, withNull.Endpoint);
+        Assert.Contains("127.0.0.1:9200", withNull.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Connected_result_reports_the_answering_port_instead_of_the_default_9200_url()
+    {
+        var handler = new StubHandler(request =>
+        {
+            var uri = request.RequestUri!;
+            if (uri.Port == 9200)
+            {
+                throw new HttpRequestException("refused");
+            }
+
+            if (uri.Port == 9700 && uri.AbsolutePath == "/api/graph-status")
+            {
+                return Json(HttpStatusCode.OK, """
+                    {"mode":"block","node_reachable":true,"dkg_url":"http://127.0.0.1:9320","sync_progress":{}}
+                    """);
+            }
+
+            if (uri.Port == 9320 && uri.AbsolutePath == "/api/status")
+            {
+                return Json(HttpStatusCode.OK, """
+                    {"version":"10.1.0","peerId":"12D3KooExample","nodeRole":"edge","networkName":"DKG V10 Base Testnet","networkId":"7449c543ff04a550b2dafa999fe8ee577a00b212023bb4d4244e8d58a4792c7b"}
+                    """);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        using var http = new HttpClient(handler);
+        using var probe = new OptionalModuleProbe(http, DkgUrl, BlackboxUrl);
+
+        var result = await probe.ProbeDkgAsync(CancellationToken.None);
+
+        Assert.True(result.IsConnected);
+        Assert.Contains("9320", result.Endpoint, StringComparison.Ordinal);
+        Assert.DoesNotContain("9200", result.Endpoint, StringComparison.Ordinal);
+        Assert.Contains("9320", result.Detail, StringComparison.Ordinal);
+        Assert.DoesNotContain("127.0.0.1:9200", result.Detail, StringComparison.Ordinal);
+    }
+
     private static HttpResponseMessage Json(HttpStatusCode status, string json) => new(status)
     {
         Content = new StringContent(json, Encoding.UTF8, "application/json"),

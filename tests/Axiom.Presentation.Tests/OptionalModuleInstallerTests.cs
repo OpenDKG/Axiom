@@ -293,4 +293,191 @@ public sealed class OptionalModuleInstallerTests
             }
         }
     }
+
+    [Fact]
+    public void Dkg_scripts_pipe_twenty_four_blank_answers_to_init()
+    {
+        var (windows, unix) = BuildDkgScripts();
+
+        Assert.Contains("1..24", windows, StringComparison.Ordinal);
+
+        var printfLine = unix.Split('\n')
+            .FirstOrDefault(line => line.TrimStart().StartsWith("printf", StringComparison.Ordinal));
+        Assert.NotNull(printfLine);
+        Assert.Equal(24, CountOccurrences(printfLine, "\\n"));
+    }
+
+    [Fact]
+    public void Dkg_scripts_write_portable_fallback_config_and_guard_existence()
+    {
+        var (windows, unix) = BuildDkgScripts();
+
+        foreach (var script in new[] { windows, unix })
+        {
+            Assert.Contains("axiom-edge-node", script, StringComparison.Ordinal);
+            Assert.Contains("networkConfig", script, StringComparison.Ordinal);
+            Assert.Contains("apiPort", script, StringComparison.Ordinal);
+            Assert.Contains("9200", script, StringComparison.Ordinal);
+            Assert.Contains("contextGraphs", script, StringComparison.Ordinal);
+            Assert.Contains("auth", script, StringComparison.Ordinal);
+        }
+
+        Assert.Contains("Test-Path $configPath", windows, StringComparison.Ordinal);
+        Assert.Contains("[ ! -f \"$configPath\" ]", unix, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Dkg_scripts_validate_config_json_before_starting_node()
+    {
+        var (windows, unix) = BuildDkgScripts();
+
+        var winInit = windows.IndexOf(" init --network", StringComparison.Ordinal);
+        Assert.True(winInit >= 0, "Windows DKG script must run 'dkg init'.");
+        var winJson = windows.IndexOf("ConvertFrom-Json", winInit, StringComparison.Ordinal);
+        var winExit = windows.IndexOf("exit 1", winInit, StringComparison.Ordinal);
+        var winStart = windows.IndexOf("Start-Process", StringComparison.Ordinal);
+        Assert.True(winJson > winInit, "Windows script must validate config.json with ConvertFrom-Json after init.");
+        Assert.True(winExit > winJson, "Windows script must exit non-zero when config.json is missing or invalid.");
+        Assert.True(winExit < winStart, "Windows script must validate config.json before Start-Process.");
+
+        var unixInit = unix.IndexOf(" init --network", StringComparison.Ordinal);
+        Assert.True(unixInit >= 0, "Unix DKG script must run 'dkg init'.");
+        var unixJson = unix.IndexOf("JSON.parse", unixInit, StringComparison.Ordinal);
+        var unixExit = unix.IndexOf("exit 1", unixInit, StringComparison.Ordinal);
+        var unixStart = unix.IndexOf("nohup \"$dkg\" start", StringComparison.Ordinal);
+        Assert.True(unixJson > unixInit, "Unix script must validate config.json with JSON.parse after init.");
+        Assert.True(unixExit > unixJson, "Unix script must exit non-zero when config.json is missing or invalid.");
+        Assert.True(unixExit < unixStart, "Unix script must validate config.json before starting the node.");
+    }
+
+    [Fact]
+    public void IsPinnedDkgVersionInstalledAt_compares_installed_package_version_to_pin()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "axiom-dkg-version-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var packageDir = Path.Combine(tempDir, "node_modules", "@origintrail-official", "dkg");
+            Directory.CreateDirectory(packageDir);
+            var packageJson = Path.Combine(packageDir, "package.json");
+
+            File.WriteAllText(packageJson, "{\"version\":\"10.1.2\"}");
+            Assert.True(InvokeIsPinnedDkgVersionInstalledAt(tempDir, "10.1.2"));
+
+            File.WriteAllText(packageJson, "{\"version\":\"10.1.0\"}");
+            Assert.False(InvokeIsPinnedDkgVersionInstalledAt(tempDir, "10.1.2"));
+
+            File.Delete(packageJson);
+            Assert.False(InvokeIsPinnedDkgVersionInstalledAt(tempDir, "10.1.2"));
+
+            File.WriteAllText(packageJson, "{not-json");
+            Assert.False(InvokeIsPinnedDkgVersionInstalledAt(tempDir, "10.1.2"));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public void LaunchDkg_requires_config_before_start_and_stop_markers_include_dkg_paths()
+    {
+        var source = ReadOptionalModuleInstallerSource();
+
+        var launchIndex = source.IndexOf("private bool LaunchDkg()", StringComparison.Ordinal);
+        Assert.True(launchIndex >= 0, "OptionalModuleInstaller must declare LaunchDkg.");
+        var startIndex = source.IndexOf("Process.Start(startInfo)", launchIndex, StringComparison.Ordinal);
+        var configCheckIndex = source.IndexOf("DkgHomeResolver.HasConfigFile(effectiveHome)", launchIndex, StringComparison.Ordinal);
+        Assert.True(configCheckIndex > launchIndex, "LaunchDkg must check DkgHomeResolver.HasConfigFile(effectiveHome).");
+        Assert.True(configCheckIndex < startIndex, "LaunchDkg must check config.json before Process.Start.");
+
+        var stopIndex = source.IndexOf("public bool StopModuleProcesses", StringComparison.Ordinal);
+        Assert.True(stopIndex >= 0, "OptionalModuleInstaller must declare StopModuleProcesses.");
+        var repairIndex = source.IndexOf("public bool RepairLocalModules", stopIndex, StringComparison.Ordinal);
+        var stopBody = repairIndex > stopIndex ? source[stopIndex..repairIndex] : source[stopIndex..];
+        Assert.Contains("dkg-cli", stopBody, StringComparison.Ordinal);
+        Assert.Contains("ResolveConfiguredDkg", stopBody, StringComparison.Ordinal);
+    }
+
+    private static (string Windows, string Unix) BuildDkgScripts()
+    {
+        var installer = new OptionalModuleInstaller();
+        var buildWindows = typeof(OptionalModuleInstaller).GetMethod(
+            "BuildDkgScript",
+            BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var buildUnix = typeof(OptionalModuleInstaller).GetMethod(
+            "BuildUnixDkgScript",
+            BindingFlags.NonPublic | BindingFlags.Instance)!;
+
+        var windows = ((string)buildWindows.Invoke(installer, null)!)
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        var unix = ((string)buildUnix.Invoke(installer, null)!)
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        return (windows, unix);
+    }
+
+    private static int CountOccurrences(string text, string value)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = text.IndexOf(value, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += value.Length;
+        }
+
+        return count;
+    }
+
+    private static bool InvokeIsPinnedDkgVersionInstalledAt(string dkgRoot, string pinnedVersion)
+    {
+        var method = typeof(OptionalModuleInstaller).GetMethod(
+            "IsPinnedDkgVersionInstalledAt",
+            BindingFlags.NonPublic | BindingFlags.Static);
+        Assert.NotNull(method);
+
+        var parameters = method.GetParameters();
+        object?[] args;
+        if (parameters.Length == 1)
+        {
+            args = new object?[] { dkgRoot };
+        }
+        else if (parameters.Length == 2)
+        {
+            var firstIsVersion = parameters[0].Name?.Contains("version", StringComparison.OrdinalIgnoreCase) == true;
+            args = firstIsVersion
+                ? new object?[] { pinnedVersion, dkgRoot }
+                : new object?[] { dkgRoot, pinnedVersion };
+        }
+        else
+        {
+            throw new InvalidOperationException(
+                $"Unexpected IsPinnedDkgVersionInstalledAt signature with {parameters.Length} parameters.");
+        }
+
+        return (bool)method.Invoke(null, args)!;
+    }
+
+    private static string ReadOptionalModuleInstallerSource()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "PRIVACY.md")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        return File.ReadAllText(Path.Combine(
+            directory.FullName,
+            "src",
+            "Axiom.Presentation",
+            "OptionalModuleInstaller.cs"));
+    }
 }

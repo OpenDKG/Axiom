@@ -113,4 +113,128 @@ public sealed class DkgHomeResolverTests
 
         Assert.Equal(standalone, resolved);
     }
+
+    [Fact]
+    public void HasConfigFile_detects_a_config_json_in_the_home()
+    {
+        var temp = Path.Combine(Path.GetTempPath(), "axiom-dkg-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(temp);
+
+            Assert.False(DkgHomeResolver.HasConfigFile(temp));
+
+            File.WriteAllText(Path.Combine(temp, "config.json"), "{\"name\":\"axiom-edge-node\"}");
+
+            Assert.True(DkgHomeResolver.HasConfigFile(temp));
+        }
+        finally
+        {
+            if (Directory.Exists(temp))
+            {
+                Directory.Delete(temp, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void HasConfigFile_rejects_null_or_whitespace()
+    {
+        Assert.False(DkgHomeResolver.HasConfigFile(null));
+        Assert.False(DkgHomeResolver.HasConfigFile(string.Empty));
+        Assert.False(DkgHomeResolver.HasConfigFile("   "));
+    }
+
+    [Fact]
+    public void HermesBlackboxHome_points_at_the_hermes_blackbox_dkg_folder()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var local = Path.Combine("C:", "Users", "lab", "AppData", "Local");
+
+        Assert.Equal(
+            Path.Combine(local, "hermes", "blackbox", "dkg"),
+            DkgHomeResolver.HermesBlackboxHome(local));
+    }
+
+    [Fact]
+    public void CandidateHomes_lists_bundled_first_then_hermes_blackbox_then_standalone_then_managed()
+    {
+        var local = Path.Combine("C:", "Users", "lab", "AppData", "Local");
+        var homes = DkgHomeResolver.CandidateHomes(local);
+
+        Assert.Equal(DkgHomeResolver.BundledBlackboxHome(local), homes[0]);
+        Assert.Contains(DkgHomeResolver.HermesBlackboxHome(local), homes);
+
+        var standalone = DkgHomeResolver.StandaloneHome(local);
+        var managed = DkgHomeResolver.AxiomManagedHome(local);
+        var standaloneIndex = -1;
+        var managedIndex = -1;
+        for (var i = 0; i < homes.Count; i++)
+        {
+            if (homes[i] == standalone)
+            {
+                standaloneIndex = i;
+            }
+
+            if (homes[i] == managed)
+            {
+                managedIndex = i;
+            }
+        }
+
+        Assert.True(standaloneIndex >= 0, "StandaloneHome must be a candidate home.");
+        Assert.True(managedIndex >= 0, "AxiomManagedHome must be a candidate home.");
+        Assert.True(standaloneIndex < managedIndex, "StandaloneHome must come before AxiomManagedHome.");
+    }
+
+    [Fact]
+    public void CandidateHomes_includes_the_unix_hermes_blackbox_homes()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var local = Path.Combine(profile, ".local", "share");
+        var homes = DkgHomeResolver.CandidateHomes(local);
+
+        Assert.Contains(Path.Combine(profile, ".local", "share", "hermes", "blackbox", "dkg"), homes);
+        Assert.Contains(Path.Combine(profile, ".hermes", "blackbox", "dkg"), homes);
+    }
+
+    [Fact]
+    public void Resolve_reads_the_unix_hermes_config_discovery_path()
+    {
+        var local = Path.Combine("C:", "Users", "lab", "AppData", "Local");
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var unixConfig = Path.Combine(userProfile, ".hermes", "config.yaml");
+        var configured = Path.Combine("C:", "lab", ".dkg");
+
+        var resolved = DkgHomeResolver.Resolve(
+            local,
+            path => path == unixConfig ? "    dkg_home: " + configured : null);
+
+        Assert.Equal(configured, resolved);
+    }
+
+    [Fact]
+    public void ResolveEffective_prefers_an_existing_configured_home_from_the_unix_config_path()
+    {
+        var local = Path.Combine("C:", "Users", "lab", "AppData", "Local");
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var unixConfig = Path.Combine(userProfile, ".hermes", "config.yaml");
+        var configured = Path.Combine("C:", "lab", ".dkg");
+
+        var resolved = DkgHomeResolver.ResolveEffective(
+            local,
+            path => path == unixConfig ? "    dkg_home: " + configured : null,
+            path => path == configured);
+
+        Assert.Equal(configured, resolved);
+    }
 }

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Json;
 using Axiom.Contracts;
 using Axiom.Contracts.Blackbox;
 using Axiom.Contracts.Modules;
@@ -104,6 +105,59 @@ public sealed class OptionalModuleInstaller
             }
 
             return ResolveDkgCommand().Command is not null;
+        }
+    }
+
+    /// <summary>True when the effective DKG home contains a readable config.json.</summary>
+    public bool IsDkgInitialized()
+    {
+        var home = DkgHomeResolver.ResolveEffective(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            ReadTextOrNull,
+            Directory.Exists);
+        return DkgHomeResolver.HasConfigFile(home);
+    }
+
+    /// <summary>True when the package under Axiom's DKG root is the pinned release.</summary>
+    public bool IsPinnedDkgVersionInstalled() =>
+        IsPinnedDkgVersionInstalledAt(DkgRoot, DkgRelease.PinnedVersion);
+
+    internal static bool IsPinnedDkgVersionInstalledAt(string dkgRoot, string pinnedVersion)
+    {
+        try
+        {
+            var packagePath = Path.Combine(
+                dkgRoot,
+                "node_modules",
+                "@origintrail-official",
+                "dkg",
+                "package.json");
+            if (!File.Exists(packagePath))
+            {
+                return false;
+            }
+
+            using var document = JsonDocument.Parse(File.ReadAllText(packagePath));
+            return document.RootElement.TryGetProperty("version", out var version) &&
+                   version.ValueKind == JsonValueKind.String &&
+                   string.Equals(version.GetString(), pinnedVersion, StringComparison.Ordinal);
+        }
+        catch (Exception exception) when (exception is
+                     IOException or UnauthorizedAccessException or JsonException or ArgumentException or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static string? ReadTextOrNull(string path)
+    {
+        try
+        {
+            return File.Exists(path) ? File.ReadAllText(path) : null;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
         }
     }
 
@@ -284,10 +338,24 @@ public sealed class OptionalModuleInstaller
             if ($LASTEXITCODE -ne 0) { throw "better-sqlite3 rebuild failed with exit code $LASTEXITCODE" }
             $env:DKG_HOME = $dkgHome
             Write-Host 'Running non-interactive DKG setup with defaults...' -ForegroundColor Cyan
-            $answers = 1..14 | ForEach-Object { '' }
+            $answers = 1..24 | ForEach-Object { '' }
             $answers | & $dkg init --network {{DkgRelease.Network}} --role edge --store oxigraph -y
+            $configPath = Join-Path $dkgHome 'config.json'
             if ($LASTEXITCODE -eq 0) {
-              $configPath = Join-Path $dkgHome 'config.json'
+              if (-not (Test-Path $configPath)) {
+                Write-Host 'DKG init did not write config.json; writing the pinned Axiom edge configuration.' -ForegroundColor Yellow
+                $fallbackConfig = @'
+            {
+              "name": "axiom-edge-node",
+              "networkConfig": "testnet",
+              "nodeRole": "edge",
+              "apiPort": 9200,
+              "contextGraphs": [],
+              "auth": { "enabled": true }
+            }
+            '@
+                [System.IO.File]::WriteAllText($configPath, $fallbackConfig, (New-Object System.Text.UTF8Encoding($false)))
+              }
               if (Test-Path $configPath) {
                 try {
                   $config = Get-Content $configPath -Raw | ConvertFrom-Json
@@ -311,6 +379,16 @@ public sealed class OptionalModuleInstaller
                 }
               }
               Write-Host 'Starting the DKG node in the background...' -ForegroundColor Cyan
+              if (-not (Test-Path $configPath)) {
+                Write-Host "DKG config.json is missing at $configPath; cannot start the node. Run Repair." -ForegroundColor Red
+                exit 1
+              }
+              try {
+                $null = Get-Content $configPath -Raw | ConvertFrom-Json
+              } catch {
+                Write-Host "DKG config.json is not valid JSON at $configPath. Run Repair before starting the node." -ForegroundColor Red
+                exit 1
+              }
               Start-Process -FilePath $dkg -WorkingDirectory $dkgRoot -WindowStyle Hidden -ArgumentList @('start')
             }
             Write-Host 'DKG setup finished. Return to Axiom and click Check again.' -ForegroundColor Green
@@ -719,7 +797,14 @@ public sealed class OptionalModuleInstaller
             WorkingDirectory = Path.GetDirectoryName(command) ?? DkgRoot,
         };
 
-        var effectiveHome = useOwnHome ? DkgHome : configuredHome;
+        var effectiveHome = !string.IsNullOrWhiteSpace(configuredHome)
+            ? configuredHome
+            : (useOwnHome ? DkgHome : configuredHome);
+        if (!DkgHomeResolver.HasConfigFile(effectiveHome))
+        {
+            return false;
+        }
+
         if (!string.IsNullOrWhiteSpace(effectiveHome))
         {
             startInfo.Environment["DKG_HOME"] = effectiveHome;
@@ -911,6 +996,23 @@ public sealed class OptionalModuleInstaller
             markers.Add(HermesBlackboxNode);
             markers.Add(DkgRoot);
             markers.Add(DkgHome);
+            var (configuredBin, configuredHome) = ResolveConfiguredDkg();
+            if (!string.IsNullOrWhiteSpace(configuredBin))
+            {
+                markers.Add(configuredBin);
+            }
+
+            if (!string.IsNullOrWhiteSpace(configuredHome))
+            {
+                markers.Add(configuredHome);
+            }
+
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            markers.Add(Path.Combine(localAppData, "hermes", "blackbox", "dkg"));
+            markers.Add(Path.Combine(userProfile, ".hermes", "blackbox", "dkg"));
+            markers.Add(Path.Combine(userProfile, ".local", "share", "hermes", "blackbox", "dkg"));
+            markers.Add("dkg-cli");
         }
 
         bool Stop() => LocalModuleRuntime.StopProcesses(markers, log);
@@ -1469,8 +1571,21 @@ public sealed class OptionalModuleInstaller
             npm rebuild better-sqlite3 --prefix "$dkgRoot"
             export DKG_HOME="$dkgHome"
             echo "Running non-interactive DKG setup with defaults..."
-            printf '\n\n\n\n\n\n\n\n\n\n\n\n\n\n' | "$dkg" init --network {{DkgRelease.Network}} --role edge --store oxigraph -y
+            printf '\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n' | "$dkg" init --network {{DkgRelease.Network}} --role edge --store oxigraph -y
             configPath="$dkgHome/config.json"
+            if [ ! -f "$configPath" ]; then
+              echo "DKG init did not write config.json; writing the pinned Axiom edge configuration."
+              cat > "$configPath" <<'AXIOM_DKG_CONFIG_EOF'
+            {
+              "name": "axiom-edge-node",
+              "networkConfig": "testnet",
+              "nodeRole": "edge",
+              "apiPort": 9200,
+              "contextGraphs": [],
+              "auth": { "enabled": true }
+            }
+            AXIOM_DKG_CONFIG_EOF
+            fi
             if [ -f "$configPath" ] && command -v node >/dev/null 2>&1; then
               node -e '
                 const fs = require("fs");
@@ -1485,6 +1600,11 @@ public sealed class OptionalModuleInstaller
                 fs.writeFileSync(p, JSON.stringify(cfg, null, 2));
               ' "$configPath" "{{ModuleStorageMaintenance.DefaultOxigraphWalRestartThresholdBytes}}" || true
             fi
+            if [ ! -f "$configPath" ]; then
+              echo "DKG config.json is missing at $configPath; cannot start the node." >&2
+              exit 1
+            fi
+            node -e 'JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))' "$configPath" 2>/dev/null || { echo "DKG config.json is not valid JSON." >&2; exit 1; }
             echo "Starting the DKG node in the background..."
             nohup "$dkg" start </dev/null >/dev/null 2>&1 &
             echo "DKG setup finished. Return to Axiom and click Check again."

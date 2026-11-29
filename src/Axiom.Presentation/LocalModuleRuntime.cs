@@ -2,6 +2,7 @@
 using System.Diagnostics;
 using System.Net.Sockets;
 using System.Text;
+using Axiom.Contracts.Blackbox;
 
 namespace Axiom.Presentation;
 
@@ -31,6 +32,11 @@ public static class LocalModuleRuntime
             var task = client.ConnectAsync("127.0.0.1", port);
             if (!task.Wait(timeoutMilliseconds))
             {
+                _ = task.ContinueWith(
+                    static t => _ = t.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default);
                 return false;
             }
 
@@ -44,7 +50,87 @@ public static class LocalModuleRuntime
     }
 
     public static bool AnyDkgPortListening =>
-        IsPortListening(BlackboxDkgPort) || IsPortListening(StandaloneDkgPort);
+        IsBlackboxDkgPortListening || IsStandaloneDkgPortListening;
+
+    /// <summary>
+    /// True when something is listening on the given DKG API port. DKG lifecycle checks use this so
+    /// that Blackbox's bundled node on 9320 is never mistaken for the standalone node on 9200 (or
+    /// the reverse) when the configured target port differs from the default.
+    /// </summary>
+    public static bool IsDkgPortListening(int port, int timeoutMilliseconds = 500)
+    {
+        if (port is <= 0 or > 65535 || timeoutMilliseconds < 0)
+        {
+            return false;
+        }
+
+        return IsPortListening(port, timeoutMilliseconds);
+    }
+
+    /// <summary>
+    /// True when the standalone DKG node's effective API port is accepting connections. The port is
+    /// read from the effective DKG config so a configured non-default port is never mistaken for
+    /// Blackbox's bundled node on 9320 (or the reverse).
+    /// </summary>
+    public static bool IsStandaloneDkgPortListening =>
+        IsDkgPortListening(ResolveStandaloneDkgPort());
+
+    private static int ResolveStandaloneDkgPort()
+    {
+        foreach (var home in StandaloneDkgHomeCandidates())
+        {
+            if (!Directory.Exists(home))
+            {
+                continue;
+            }
+
+            var apiPortFile = Path.Combine(home, "api.port");
+            if (!File.Exists(apiPortFile))
+            {
+                continue;
+            }
+
+            try
+            {
+                var port = DkgHomeResolver.ReadApiPort(File.ReadAllText(apiPortFile));
+                if (port is not null)
+                {
+                    return port.Value;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return StandaloneDkgPort;
+    }
+
+    private static IEnumerable<string> StandaloneDkgHomeCandidates()
+    {
+        var configured = Environment.GetEnvironmentVariable("AXIOM_DKG_HOME");
+        if (!string.IsNullOrWhiteSpace(configured))
+        {
+            yield return configured;
+        }
+
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(userProfile))
+        {
+            yield return Path.Combine(userProfile, ".dkg");
+            yield return Path.Combine(userProfile, ".config", "axiom", "dkg");
+        }
+
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        if (!string.IsNullOrWhiteSpace(localAppData))
+        {
+            yield return Path.Combine(localAppData, "Axiom", "dkg");
+            yield return Path.Combine(localAppData, "axiom", "dkg");
+        }
+    }
+
+    /// <summary>True when the Blackbox-bundled DKG node's default API port (9320) is accepting connections.</summary>
+    public static bool IsBlackboxDkgPortListening => IsDkgPortListening(BlackboxDkgPort);
 
     internal static bool StopBlackboxDashboard(string launcher)
     {

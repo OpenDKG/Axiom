@@ -338,14 +338,45 @@ internal static class SetupInstaller
                         else
                         {
                             // If the Hermes config already names a DKG home, start that node instead of
-                            // initializing a second home the guard would never read (#307).
-                            if (moduleInstaller.StartDkg())
+                            // initializing a second home the guard would never read (#307). Starting is
+                            // only enough when the home is initialized and the CLI is the pinned release;
+                            // otherwise the pinned installer upgrades and initializes the same home.
+                            // #69: a running `dkg` process is not proof that this home is usable. Only
+                            // skip the pinned installer when the home actually has a config.json, the
+                            // installed CLI is the pinned release and the node really starts; otherwise
+                            // InstallDkgAndWait() upgrades (10.1.0 -> 10.1.2) and initializes the same
+                            // home instead of pretending a stale or uninitialized node is healthy.
+                            var dkgInitialized = moduleInstaller.IsDkgInitialized();
+                            var pinnedDkgInstalled = moduleInstaller.IsPinnedDkgVersionInstalled();
+                            var startedNamedDkg = dkgInitialized &&
+                                                  pinnedDkgInstalled &&
+                                                  moduleInstaller.StartDkg();
+                            if (startedNamedDkg)
                             {
                                 Report("Started the DKG node the Hermes config names; no second home was created.");
                                 dkgStepSucceeded = true;
                             }
                             else
                             {
+                                var reportedInstallReason = false;
+                                if (!pinnedDkgInstalled)
+                                {
+                                    Report("Upgrading the installed DKG CLI to the pinned " +
+                                           DkgRelease.PinnedVersion + " before starting the node.");
+                                    reportedInstallReason = true;
+                                }
+
+                                if (!dkgInitialized)
+                                {
+                                    Report("The DKG home has no config.json; running the pinned installer to initialize it.");
+                                    reportedInstallReason = true;
+                                }
+
+                                if (!reportedInstallReason)
+                                {
+                                    Report("The DKG node named by the Hermes config did not start; running the pinned installer to repair it.");
+                                }
+
                                 Report("Configuring the official DKG node silently in the background...");
                                 dkgStepSucceeded = await Task.Run(
                                     () => moduleInstaller.InstallDkgAndWait(Report),

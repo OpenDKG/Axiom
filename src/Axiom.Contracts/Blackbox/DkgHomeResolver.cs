@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System;
 using System.IO;
 using System.Text.RegularExpressions;
 
@@ -26,13 +27,59 @@ public static class DkgHomeResolver
     public static string StandaloneHome(string localAppData) =>
         Path.Combine(localAppData, "Axiom", "modules", "dkg-home");
 
+    /// <summary>
+    /// The DKG home the Hermes Blackbox vendor installer creates on Windows
+    /// (<c>%LOCALAPPDATA%\hermes\blackbox\dkg</c>) or on Unix
+    /// (<c>~/.local/share/hermes/blackbox/dkg</c>).
+    /// </summary>
+    public static string HermesBlackboxHome(string localAppData)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return Path.Combine(localAppData, "hermes", "blackbox", "dkg");
+        }
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return Path.Combine(home, ".local", "share", "hermes", "blackbox", "dkg");
+    }
+
+    private static IReadOnlyList<string> UnixHermesBlackboxHomes()
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (string.IsNullOrWhiteSpace(home))
+        {
+            return [];
+        }
+
+        return
+        [
+            Path.Combine(home, ".local", "share", "hermes", "blackbox", "dkg"),
+            Path.Combine(home, ".hermes", "blackbox", "dkg"),
+        ];
+    }
+
     /// <summary>Every home an install can legitimately leave behind, most specific first.</summary>
-    public static IReadOnlyList<string> CandidateHomes(string localAppData) =>
-    [
-        BundledBlackboxHome(localAppData),
-        StandaloneHome(localAppData),
-        AxiomManagedHome(localAppData),
-    ];
+    public static IReadOnlyList<string> CandidateHomes(string localAppData)
+    {
+        var homes = new List<string>
+        {
+            BundledBlackboxHome(localAppData),
+            HermesBlackboxHome(localAppData),
+        };
+
+        if (!OperatingSystem.IsWindows())
+        {
+            homes.AddRange(UnixHermesBlackboxHomes());
+        }
+
+        homes.Add(StandaloneHome(localAppData));
+        homes.Add(AxiomManagedHome(localAppData));
+        return homes;
+    }
+
+    /// <summary>True when the DKG home contains the node's <c>config.json</c>.</summary>
+    public static bool HasConfigFile(string? home) =>
+        !string.IsNullOrWhiteSpace(home) && File.Exists(Path.Combine(home, "config.json"));
 
     /// <summary>
     /// Reads the API bearer token the DKG node writes to <c>auth.token</c>. The file has a comment
@@ -93,14 +140,39 @@ public static class DkgHomeResolver
 
     private static string? ReadConfigSafe(string localAppData, Func<string, string?> readConfig)
     {
-        try
+        foreach (var configPath in HermesConfigPaths(localAppData))
         {
-            return readConfig(Path.Combine(localAppData, "hermes", "config.yaml"));
+            try
+            {
+                var content = readConfig(configPath);
+                if (content is not null)
+                {
+                    return content;
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // Try the next platform-specific Hermes config location.
+            }
         }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+
+        return null;
+    }
+
+    private static List<string> HermesConfigPaths(string localAppData)
+    {
+        var paths = new List<string>
         {
-            return null;
+            Path.Combine(localAppData, "hermes", "config.yaml"),
+        };
+
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(home))
+        {
+            paths.Add(Path.Combine(home, ".hermes", "config.yaml"));
         }
+
+        return paths;
     }
 
     /// <summary>Extracts <c>dkg_home</c> from a Hermes config, if present.</summary>
@@ -147,8 +219,7 @@ public static class DkgHomeResolver
     /// </summary>
     public static string Resolve(string localAppData, Func<string, string?> readConfig)
     {
-        var configPath = Path.Combine(localAppData, "hermes", "config.yaml");
-        var configured = readConfig(configPath);
+        var configured = ReadConfigSafe(localAppData, readConfig);
         var home = ReadConfiguredHome(configured ?? string.Empty);
         return string.IsNullOrWhiteSpace(home) ? AxiomManagedHome(localAppData) : home;
     }

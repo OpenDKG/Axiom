@@ -256,6 +256,9 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
     private bool IsAuditOnly => string.Equals(BlackboxModeText, "audit", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>True when the DKG CLI exists and its <c>config.json</c> has been initialized.</summary>
+    private bool IsDkgRuntimeReady => _installer.IsDkgAvailable && _installer.IsDkgInitialized();
+
     private ReputationSettings _reputationSettings = new(false, string.Empty);
 
     private CommunityFeedSettings _communitySettings = new(false, string.Empty, string.Empty);
@@ -675,7 +678,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     /// </summary>
     private async Task TryStartInstalledDkgOnLaunchAsync(OptionalModuleStatus dkg)
     {
-        if (dkg.IsConnected || DistributionContext.IsStorePackage || !_installer.IsDkgAvailable)
+        if (dkg.IsConnected || DistributionContext.IsStorePackage || !IsDkgRuntimeReady)
         {
             return;
         }
@@ -991,7 +994,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
         if (module.StartsWith("OriginTrail", StringComparison.Ordinal))
         {
-            if (_installer.IsDkgAvailable)
+            if (IsDkgRuntimeReady)
             {
                 SetModuleActionLabel(module, "Starting...");
                 InstallStatusText = "Starting the DKG node...";
@@ -1057,6 +1060,63 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     }
 
     /// <summary>
+    /// Runs the full installer when the DKG CLI is present but its config.json is missing, so
+    /// Repair cannot loop on dkg start for an uninitialized home.
+    /// </summary>
+    private async Task RepairDkgRuntimeAsync(string module)
+    {
+        _moduleActionRunning = true;
+        try
+        {
+            var isRepair = _uninstaller.HasDkgFiles;
+            var dkgTarget = OperatingSystem.IsWindows()
+                ? @"%LOCALAPPDATA%\Axiom\modules"
+                : OperatingSystem.IsMacOS()
+                    ? "~/Library/Application Support/Axiom/modules"
+                    : "~/.local/share/Axiom/modules";
+            var confirmed = await _ui.ConfirmAsync(
+                isRepair ? "Repair OriginTrail DKG" : "Install OriginTrail DKG",
+                $"The DKG CLI is present but its config.json is missing. " +
+                $"This installs @origintrail-official/dkg into {dkgTarget}, configures testnet and starts the node.\n\n" +
+                "It needs Node.js/npm. Continue?",
+                isRepair ? "Repair" : "Open installer",
+                destructive: true,
+                CancellationToken.None).ConfigureAwait(true);
+            if (!confirmed)
+            {
+                return;
+            }
+
+            SetModuleActionLabel(module, "Repairing...");
+            InstallStatusText = "Installing the pinned DKG runtime and writing config.json...";
+            var installed = await Task.Run(
+                () => _installer.InstallDkgAndWait(),
+                CancellationToken.None).ConfigureAwait(true);
+            if (!installed)
+            {
+                SetModuleActionLabel(module, "Repair");
+                InstallStatusText = _installer.LastError
+                    ?? "The DKG runtime could not be installed. Check the local log, then try Repair again.";
+                return;
+            }
+
+            InstallStatusText = "Waiting for the DKG node to become ready...";
+            if (!await WaitForModuleStartAsync(module, attempts: 45).ConfigureAwait(true))
+            {
+                InstallStatusText = "DKG did not answer after 90 seconds. Check its local log or start it manually.";
+            }
+        }
+        finally
+        {
+            _moduleActionRunning = false;
+            if (!_disposed)
+            {
+                await RefreshAsync().ConfigureAwait(true);
+            }
+        }
+    }
+
+    /// <summary>
     /// Repairs an installed local service without reinstalling it: one clean runtime, one port.
     /// A module that has no runtime yet falls through to the normal Install/Repair path.
     /// </summary>
@@ -1084,9 +1144,15 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         var isBlackbox = module.Equals("Blackbox", StringComparison.Ordinal);
         var installed = isBlackbox
             ? _uninstaller.IsBlackboxRuntimeInstalled
-            : _installer.IsDkgAvailable;
+            : IsDkgRuntimeReady;
         if (!installed)
         {
+            if (!isBlackbox && _installer.IsDkgAvailable)
+            {
+                await RepairDkgRuntimeAsync(module).ConfigureAwait(true);
+                return;
+            }
+
             await ActOnModuleAsync(module).ConfigureAwait(true);
             return;
         }
@@ -1116,7 +1182,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             else
             {
                 var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(120);
-                while (DateTimeOffset.UtcNow < deadline && !LocalModuleRuntime.AnyDkgPortListening && !_disposed)
+                while (DateTimeOffset.UtcNow < deadline && !LocalModuleRuntime.IsStandaloneDkgPortListening && !_disposed)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(2), token).ConfigureAwait(true);
                 }
@@ -1167,17 +1233,17 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             InstallStatusText = "Starting local modules: the DKG node first, then the Blackbox dashboard.";
 
             var token = _disposed ? CancellationToken.None : _lifetime.Token;
-            var dkgUp = DkgConnected || LocalModuleRuntime.AnyDkgPortListening;
-            if (!dkgUp && _installer.IsDkgAvailable)
+            var dkgUp = DkgConnected || LocalModuleRuntime.IsStandaloneDkgPortListening;
+            if (!dkgUp && IsDkgRuntimeReady)
             {
                 await Task.Run(_installer.StartDkg).ConfigureAwait(true);
                 var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(90);
-                while (DateTimeOffset.UtcNow < deadline && !LocalModuleRuntime.AnyDkgPortListening && !_disposed)
+                while (DateTimeOffset.UtcNow < deadline && !LocalModuleRuntime.IsStandaloneDkgPortListening && !_disposed)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(2), token).ConfigureAwait(true);
                 }
 
-                dkgUp = LocalModuleRuntime.AnyDkgPortListening;
+                dkgUp = LocalModuleRuntime.IsStandaloneDkgPortListening;
             }
 
             var blackboxUp = BlackboxConnected || LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort);
@@ -1972,7 +2038,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 "\uE968",
                 false,
                 true,
-                dkgAvailable ? "Start" : dkgFiles ? "Repair" : "Install",
+                dkgAvailable && _installer.IsDkgInitialized() ? "Start" : dkgFiles ? "Repair" : "Install",
                 dkgFiles,
                 false,
                 dkgAvailable));
@@ -2590,7 +2656,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 "\uE968",
                 dkg.IsConnected,
                 !dkg.IsConnected,
-                dkgAvailable ? "Start" : dkgFiles ? "Repair" : "Install",
+                dkgAvailable && _installer.IsDkgInitialized() ? "Start" : dkgFiles ? "Repair" : "Install",
                 dkgFiles,
                 false,
                 dkgAvailable));
