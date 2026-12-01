@@ -1,3 +1,9 @@
+## What's in 1.5.7
+
+- **Seamless Windows prerequisite installation without `winget`:** Added pinned, SHA-256 verified official fallback installers (`Node.js LTS v22.23.5`, `Python 3.12.10`, `Git 2.56.1.2`, and `Visual C++ 2015-2022 Redistributable`) whenever `winget` is missing or fails on fresh Windows 10/11 systems, using zero-UAC per-user installs for non-elevated runs, immediate `PATH` refresh, and UTF-8 BOM `.ps1` script execution (`-File`).
+- **Linux & macOS seamless prerequisite parity:** Upgraded `ModulePrerequisites.BuildUnixBootstrapScript`, `OptionalModuleInstaller.ResolveNpmExecutable`, and `scripts/install-from-github.sh` to install SHA-256 verified `Node.js LTS v22.23.5` (`x64`/`arm64`) into `~/.local/nodejs`, support `apt-get`, `dnf`, `pacman`, `zypper`, and `apk` on Linux, detect Homebrew and fall back to verified `python-3.12.10-macos11.pkg` plus `xcode-select` on macOS, and scan standard Homebrew/Framework bin directories.
+- **Seamless in-app module setup:** Updated `SecurityPageViewModel` so installing or repairing Blackbox or OriginTrail DKG automatically installs missing prerequisites in-place and immediately continues module configuration.
+
 ## What's in 1.5.6
 
 - **Cross-platform DKG daemon log lookup:** Added `DkgHomeResolver.CandidateLogPaths` and updated both Avalonia and WPF **View DKG log** dialogs to check `DKG_HOME`, Hermes `config.yaml` `dkg_home`, Blackbox node homes (including `hermes/blackbox/node/.dkg`), standalone `Axiom/modules/dkg-home`, `Axiom/modules/dkg`, and `~/.dkg` (`daemon.log`, `logs/daemon.log`, `dkg-daemon.log`), with live connection diagnostics when no disk log file exists.
