@@ -40,7 +40,10 @@ public sealed class OptionalModuleInstaller
 
     private const string DkgPackageLockResource = "Axiom.Presentation.Resources.dkg.package-lock.json";
 
-    // Pinned vendor installer digest. Update only after reviewing a new official release.
+    // Pinned vendor installer commit and digest. Update only after reviewing a new official release.
+    private const string BlackboxPinnedRevision = "6df9193f8ba1d0a7adb39701d67c59b560408f8d";
+    private const string BlackboxInstallerUrl =
+        "https://raw.githubusercontent.com/umanitek/agent-blackbox/" + BlackboxPinnedRevision + "/scripts/blackbox-install.ps1";
     private const string BlackboxInstallerSha256 = "261122F5E879596E88D63C30D5D36D12B4E155986F83AA3EB83ADEB406E41179";
 
     /// <summary>Marker recording which pinned vendor build is installed in this tree.</summary>
@@ -307,6 +310,8 @@ public sealed class OptionalModuleInstaller
                 .Where(line => !string.IsNullOrWhiteSpace(line)));
         return $$"""
             $ErrorActionPreference = 'Stop'
+            $ProgressPreference = 'SilentlyContinue'
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
             {{pathPreamble}}
             $dkgRoot = '{{Escape(DkgRoot)}}'
             $dkgHome = '{{Escape(DkgHome)}}'
@@ -584,6 +589,8 @@ public sealed class OptionalModuleInstaller
         var pathPreamble = ModulePrerequisites.Probe().BuildPathPreamble();
         return $$"""
             $ErrorActionPreference = 'Stop'
+            $ProgressPreference = 'SilentlyContinue'
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
             {{pathPreamble}}
             $dir = '{{Escape(BlackboxRoot)}}'
             New-Item -ItemType Directory -Force -Path $dir | Out-Null
@@ -613,12 +620,46 @@ public sealed class OptionalModuleInstaller
             Remove-Item (Join-Path $dir 'py.cmd') -Force -ErrorAction SilentlyContinue
 
             Write-Host 'Downloading the official Umanitek Blackbox installer...' -ForegroundColor Cyan
-            if (-not (Test-Path $installer) -or (Get-Item $installer).Length -eq 0) {
-              try { Invoke-WebRequest -UseBasicParsing -Uri 'https://blackbox-w.umanitek.ai' -OutFile $installer }
-              catch { Write-Warning "Vendor download failed: $($_.Exception.Message)" }
+            if (Test-Path -LiteralPath $installer) {
+              $existingHash = try { (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToUpperInvariant() } catch { '' }
+              if ($existingHash -ne '{{BlackboxInstallerSha256}}') {
+                Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
+              }
             }
-            if (-not (Test-Path $installer) -or (Get-Item $installer).Length -eq 0) {
-              throw 'Could not download the Umanitek Blackbox installer (https://blackbox-w.umanitek.ai).'
+            if (-not (Test-Path -LiteralPath $installer) -or (Get-Item -LiteralPath $installer).Length -eq 0) {
+              for ($attempt = 1; $attempt -le 3; $attempt++) {
+                try {
+                  Invoke-WebRequest -UseBasicParsing -Uri '{{BlackboxInstallerUrl}}' -Headers @{ 'User-Agent' = 'Axiom-Installer' } -OutFile $installer
+                  if ((Test-Path -LiteralPath $installer) -and (Get-Item -LiteralPath $installer).Length -gt 0) { break }
+                } catch {
+                  Write-Warning "Vendor download attempt $attempt failed: $($_.Exception.Message)"
+                  Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
+                  if ($attempt -lt 3) { Start-Sleep -Seconds ($attempt * 2) }
+                }
+              }
+            }
+            if ((-not (Test-Path -LiteralPath $installer) -or (Get-Item -LiteralPath $installer).Length -eq 0) -and (Get-Command git -ErrorAction SilentlyContinue)) {
+              $bbStage = Join-Path $env:TEMP ('axiom-bb-' + [Guid]::NewGuid().ToString('N'))
+              $prevErrorAction = $ErrorActionPreference
+              $ErrorActionPreference = 'Continue'
+              try {
+                Write-Host 'Fetching pinned Umanitek Blackbox installer via git fallback...' -ForegroundColor Yellow
+                & git init -q $bbStage 2>&1 | Out-Null
+                & git -C $bbStage fetch -q --depth 1 https://github.com/umanitek/agent-blackbox.git '{{BlackboxPinnedRevision}}' 2>&1 | Out-Null
+                & git -C $bbStage checkout -q --detach FETCH_HEAD 2>&1 | Out-Null
+                $gitInstaller = Join-Path $bbStage 'scripts\blackbox-install.ps1'
+                if (Test-Path -LiteralPath $gitInstaller) {
+                  Copy-Item -LiteralPath $gitInstaller -Destination $installer -Force
+                }
+              } finally {
+                $ErrorActionPreference = $prevErrorAction
+                if (Test-Path -LiteralPath $bbStage) {
+                  Remove-Item -LiteralPath $bbStage -Recurse -Force -ErrorAction SilentlyContinue
+                }
+              }
+            }
+            if (-not (Test-Path -LiteralPath $installer) -or (Get-Item -LiteralPath $installer).Length -eq 0) {
+              throw 'Could not download the Umanitek Blackbox installer ({{BlackboxInstallerUrl}}).'
             }
             $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToUpperInvariant()
             Write-Host "Installer SHA256: $hash" -ForegroundColor Yellow
@@ -1672,7 +1713,6 @@ public sealed class OptionalModuleInstaller
     private string BuildUnixBlackboxScript()
     {
         var pathPreamble = ModulePrerequisites.Probe().BuildUnixPathPreamble();
-        const string pinnedRevision = "6df9193f8ba1d0a7adb39701d67c59b560408f8d";
         return $$"""
             #!/usr/bin/env bash
             set -euo pipefail
@@ -1687,7 +1727,7 @@ public sealed class OptionalModuleInstaller
             if [ ! -d "$agent/.git" ]; then
               rm -rf "$agent"
               git init -q "$agent"
-              git -C "$agent" fetch -q --depth 1 https://github.com/umanitek/agent-blackbox.git "{{pinnedRevision}}"
+              git -C "$agent" fetch -q --depth 1 https://github.com/umanitek/agent-blackbox.git "{{BlackboxPinnedRevision}}"
               git -C "$agent" checkout -q --detach FETCH_HEAD
             else
               git -C "$agent" checkout -q -- . >/dev/null 2>&1 || true

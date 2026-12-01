@@ -489,4 +489,55 @@ public sealed class OptionalModuleInstallerTests
         Assert.Contains("/opt/homebrew/opt/node@22/bin", source, StringComparison.Ordinal);
         Assert.Contains("/usr/local/opt/node@22/bin", source, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Blackbox_script_downloads_from_pinned_commit_url_with_retry_and_parses_cleanly()
+    {
+        var installer = new OptionalModuleInstaller();
+        var build = typeof(OptionalModuleInstaller).GetMethod(
+            "BuildBlackboxScript",
+            BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var script = (string)build.Invoke(installer, null)!;
+
+        Assert.Contains(
+            "https://raw.githubusercontent.com/umanitek/agent-blackbox/6df9193f8ba1d0a7adb39701d67c59b560408f8d/scripts/blackbox-install.ps1",
+            script,
+            StringComparison.Ordinal);
+        Assert.Contains("261122F5E879596E88D63C30D5D36D12B4E155986F83AA3EB83ADEB406E41179", script, StringComparison.Ordinal);
+        Assert.Contains("3072", script, StringComparison.Ordinal);
+        Assert.Contains("$ProgressPreference = 'SilentlyContinue'", script, StringComparison.Ordinal);
+        Assert.Contains("git", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("https://blackbox-w.umanitek.ai", script, StringComparison.Ordinal);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var tempFile = Path.Combine(Path.GetTempPath(), $"axiom-bb-ast-{Guid.NewGuid():N}.ps1");
+        try
+        {
+            File.WriteAllText(tempFile, script, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            var startInfo = new System.Diagnostics.ProcessStartInfo(
+                "powershell.exe",
+                $"-NoProfile -NonInteractive -Command \"$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('{tempFile.Replace("'", "''", StringComparison.Ordinal)}', [ref]$null, [ref]$e); if ($e.Count -gt 0) {{ $e | ForEach-Object {{ Write-Error $_.Message }}; exit 1 }}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            using var process = System.Diagnostics.Process.Start(startInfo)!;
+            var stderr = process.StandardError.ReadToEnd();
+            Assert.True(process.WaitForExit(15000), "PowerShell parser timed out");
+            Assert.True(process.ExitCode == 0, $"PowerShell parse errors in BuildBlackboxScript: {stderr}");
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
 }
