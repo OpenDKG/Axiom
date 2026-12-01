@@ -480,4 +480,13 @@ public sealed class OptionalModuleInstallerTests
             "Axiom.Presentation",
             "OptionalModuleInstaller.cs"));
     }
+
+    [Fact]
+    public void Unix_node_discovery_includes_user_local_nodejs_and_homebrew_node22()
+    {
+        var source = ReadOptionalModuleInstallerSource();
+        Assert.Contains("Path.Combine(userHome, \".local\", \"nodejs\", \"bin\")", source, StringComparison.Ordinal);
+        Assert.Contains("/opt/homebrew/opt/node@22/bin", source, StringComparison.Ordinal);
+        Assert.Contains("/usr/local/opt/node@22/bin", source, StringComparison.Ordinal);
+    }
 }

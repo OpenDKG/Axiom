@@ -153,6 +153,32 @@ public static class ModulePrerequisites
     public const string GitInstallerSha256 =
         "4666C08263A3D9E2B2631CC27A4B4B4FAC67CE9815470B8FE10219DC09BD8B1F";
 
+    // Pinned official Unix tarballs & installers with verified SHA-256 digests for Linux & macOS.
+    public const string NodeLinuxX64Url =
+        "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz";
+    public const string NodeLinuxX64Sha256 =
+        "CDEB8670A0C81F51B4DC4AC61919F9B1AD917B304BF8221EB939570663D240F8";
+
+    public const string NodeLinuxArm64Url =
+        "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-arm64.tar.xz";
+    public const string NodeLinuxArm64Sha256 =
+        "2BABB9EB5264860D540849F4B064A6FBDEBCDC323657D9D382CE23D313FD5E09";
+
+    public const string NodeDarwinX64Url =
+        "https://nodejs.org/dist/v22.23.5/node-v22.23.5-darwin-x64.tar.gz";
+    public const string NodeDarwinX64Sha256 =
+        "C53383238206B9AE4DB23C5D8A63645E2E753BEC8AB51A49CC81939AA64E9422";
+
+    public const string NodeDarwinArm64Url =
+        "https://nodejs.org/dist/v22.23.5/node-v22.23.5-darwin-arm64.tar.gz";
+    public const string NodeDarwinArm64Sha256 =
+        "E7131995759B61A0170B646010D2AD35A5D37B4CB0D471F3E8317EAC6F742F3D";
+
+    public const string PythonMacOsPkgUrl =
+        "https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg";
+    public const string PythonMacOsPkgSha256 =
+        "8373E58DA4EA146B3EB1C1F9834F19A319440B6B679B06050B1F9EE3237AA8E4";
+
     /// <summary>Blackbox supports Python 3.11 to 3.13; 3.12 is the version Axiom installs.</summary>
     public const int MinPythonMinor = 11;
 
@@ -466,11 +492,23 @@ public static class ModulePrerequisites
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         foreach (var candidate in new[]
                  {
+                     Path.Combine(home, ".local", "nodejs", "bin"),
+                     Path.Combine(home, ".local", "bin"),
+                     "/opt/homebrew/opt/node@22/bin",
+                     "/usr/local/opt/node@22/bin",
+                     "/opt/homebrew/opt/python@3.12/bin",
+                     "/opt/homebrew/opt/python@3.13/bin",
+                     "/opt/homebrew/opt/python@3.11/bin",
+                     "/usr/local/opt/python@3.12/bin",
+                     "/usr/local/opt/python@3.13/bin",
+                     "/usr/local/opt/python@3.11/bin",
+                     "/Library/Frameworks/Python.framework/Versions/3.12/bin",
+                     "/Library/Frameworks/Python.framework/Versions/3.13/bin",
+                     "/Library/Frameworks/Python.framework/Versions/3.11/bin",
                      "/opt/homebrew/bin",
                      "/usr/local/bin",
                      "/usr/bin",
                      "/bin",
-                     Path.Combine(home, ".local", "bin"),
                      Path.Combine(home, ".npm-global", "bin"),
                      Path.Combine(home, ".bun", "bin"),
                      Path.Combine(home, "bin"),
@@ -716,55 +754,240 @@ public static class ModulePrerequisites
         """;
 
     /// <summary>
-    /// Builds a shell script that installs missing prerequisites on Linux (apt) or macOS (Homebrew).
+    /// Builds a shell script that installs missing prerequisites on Linux (SHA-256 verified Node.js
+    /// LTS plus apt/dnf/pacman/zypper/apk) or macOS (SHA-256 verified Node.js LTS plus Homebrew or
+    /// official Python 3.12 .pkg / Xcode CLT fallback).
     /// </summary>
     public static string BuildUnixBootstrapScript(ModulePrerequisiteReport report)
     {
         ArgumentNullException.ThrowIfNull(report);
         var missing = report.Missing.Select(tool => tool.Tool).ToHashSet();
-        var aptPackages = new List<string>();
-        var brewPackages = new List<string>();
+        var needGit = missing.Contains(ModuleTool.Git);
+        var needNode = missing.Contains(ModuleTool.Node) || missing.Contains(ModuleTool.Npm);
+        var needPython = missing.Contains(ModuleTool.Python);
 
-        if (missing.Contains(ModuleTool.Git))
+        if (!needGit && !needNode && !needPython)
         {
-            aptPackages.Add("git");
-            brewPackages.Add("git");
+            return """
+                #!/usr/bin/env bash
+                set -euo pipefail
+                echo "All prerequisites are already installed."
+                """;
         }
 
-        if (missing.Contains(ModuleTool.Node) || missing.Contains(ModuleTool.Npm))
+        var parts = new List<string>
         {
-            aptPackages.Add("nodejs");
-            aptPackages.Add("npm");
-            brewPackages.Add("node");
-        }
-
-        if (missing.Contains(ModuleTool.Python))
-        {
-            aptPackages.Add("python3");
-            aptPackages.Add("python3-venv");
-            aptPackages.Add("python3-pip");
-            brewPackages.Add("python@3.12");
-        }
-
-        var aptLine = aptPackages.Count == 0 ? "true" : $"sudo apt-get update && sudo apt-get install -y {string.Join(' ', aptPackages)}";
-        var brewLine = brewPackages.Count == 0 ? "true" : $"brew install {string.Join(' ', brewPackages)}";
-        return $$"""
+            $$"""
             #!/usr/bin/env bash
             set -euo pipefail
-            if [ "$(uname -s)" = "Darwin" ]; then
-              if ! command -v brew >/dev/null 2>&1; then
-                echo "Homebrew is required to auto-install prerequisites on macOS: https://brew.sh"
-                exit 2
+            export PATH="$HOME/.local/nodejs/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.12/bin:$PATH"
+            OS_NAME="$(uname -s)"
+            ARCH_NAME="$(uname -m)"
+            TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/axiom-prereqs.XXXXXX")"
+            trap 'rm -rf -- "$TMP_DIR"' EXIT
+
+            verify_sha256() {
+              local file="$1" expected="$2" actual=""
+              if command -v shasum >/dev/null 2>&1; then
+                actual="$(shasum -a 256 "$file" | awk '{print $1}')"
+              elif command -v sha256sum >/dev/null 2>&1; then
+                actual="$(sha256sum "$file" | awk '{print $1}')"
+              else
+                echo "Neither shasum nor sha256sum is available to verify downloads." >&2
+                return 1
               fi
-              {{brewLine}}
-            else
-              if ! command -v apt-get >/dev/null 2>&1; then
-                echo "apt-get not found; install Git, Node.js/npm and Python 3.11-3.13 manually."
-                exit 2
+              actual="$(printf '%s' "$actual" | tr '[:lower:]' '[:upper:]')"
+              expected="$(printf '%s' "$expected" | tr '[:lower:]' '[:upper:]')"
+              if [ "$actual" != "$expected" ]; then
+                rm -f -- "$file"
+                echo "SHA-256 mismatch for $file (expected $expected, got $actual)." >&2
+                return 1
               fi
-              {{aptLine}}
-            fi
+            }
+            """
+        };
+
+        if (needNode)
+        {
+            parts.Add(BuildUnixNodeStep());
+        }
+
+        if (needGit || needPython)
+        {
+            parts.Add(BuildUnixSystemPackagesStep(needGit, needPython));
+        }
+
+        parts.Add("""
             echo "Prerequisite installation finished. Return to Axiom and click Check again."
+            """);
+
+        return string.Join("\n\n", parts);
+    }
+
+    private static string BuildUnixNodeStep() => $$"""
+        install_pinned_node() {
+          local url="" sha="" tar_flags=""
+          if [ "$OS_NAME" = "Darwin" ]; then
+            if [ "$ARCH_NAME" = "arm64" ]; then
+              url='{{NodeDarwinArm64Url}}'
+              sha='{{NodeDarwinArm64Sha256}}'
+            else
+              url='{{NodeDarwinX64Url}}'
+              sha='{{NodeDarwinX64Sha256}}'
+            fi
+            tar_flags="-xzf"
+          elif [ "$OS_NAME" = "Linux" ]; then
+            if [ "$ARCH_NAME" = "aarch64" ] || [ "$ARCH_NAME" = "arm64" ]; then
+              url='{{NodeLinuxArm64Url}}'
+              sha='{{NodeLinuxArm64Sha256}}'
+            elif [ "$ARCH_NAME" = "x86_64" ] || [ "$ARCH_NAME" = "amd64" ]; then
+              url='{{NodeLinuxX64Url}}'
+              sha='{{NodeLinuxX64Sha256}}'
+            else
+              echo "Unsupported Linux architecture for Node.js LTS archive: $ARCH_NAME" >&2
+              return 1
+            fi
+            tar_flags="-xJf"
+          else
+            echo "Unsupported OS for pinned Node.js archive: $OS_NAME" >&2
+            return 1
+          fi
+
+          local archive="$TMP_DIR/node-lts.archive"
+          echo "Downloading official Node.js LTS v22.23.5..."
+          curl -fsSL "$url" -o "$archive"
+          verify_sha256 "$archive" "$sha"
+
+          local node_dir="$HOME/.local/nodejs"
+          local bin_dir="$HOME/.local/bin"
+          rm -rf -- "$node_dir"
+          mkdir -p "$node_dir" "$bin_dir"
+          tar "$tar_flags" "$archive" -C "$node_dir" --strip-components=1
+          ln -sf "$node_dir/bin/node" "$bin_dir/node"
+          ln -sf "$node_dir/bin/npm" "$bin_dir/npm"
+          ln -sf "$node_dir/bin/npx" "$bin_dir/npx"
+          export PATH="$node_dir/bin:$bin_dir:$PATH"
+          echo "Installed Node.js $("$node_dir/bin/node" --version) to $node_dir."
+        }
+        install_pinned_node
+        """;
+
+    private static string BuildUnixSystemPackagesStep(bool needGit, bool needPython)
+    {
+        var brewList = new List<string>();
+        var aptList = new List<string>();
+        var dnfList = new List<string>();
+        var pacmanList = new List<string>();
+        var zypperList = new List<string>();
+        var apkList = new List<string>();
+
+        if (needGit)
+        {
+            brewList.Add("git");
+            aptList.Add("git");
+            dnfList.Add("git");
+            pacmanList.Add("git");
+            zypperList.Add("git");
+            apkList.Add("git");
+        }
+
+        if (needPython)
+        {
+            brewList.Add("python@3.12");
+            aptList.AddRange(["python3", "python3-venv", "python3-pip"]);
+            dnfList.AddRange(["python3", "python3-pip"]);
+            pacmanList.AddRange(["python", "python-pip"]);
+            zypperList.AddRange(["python312", "python312-pip"]);
+            apkList.AddRange(["python3", "py3-pip"]);
+        }
+
+        var brewInstall = $"brew install {string.Join(' ', brewList)}";
+        var aptInstall = $"run_priv apt-get update && run_priv apt-get install -y {string.Join(' ', aptList)}";
+        var dnfInstall = $"run_priv dnf install -y {string.Join(' ', dnfList)}";
+        var pacmanInstall = $"run_priv pacman -Sy --noconfirm {string.Join(' ', pacmanList)}";
+        var zypperInstall = $"run_priv zypper --non-interactive install {string.Join(' ', zypperList)}";
+        var apkInstall = $"run_priv apk add --no-cache {string.Join(' ', apkList)}";
+
+        var macFallback = new List<string>();
+        if (needPython)
+        {
+            macFallback.Add($$"""
+              python_pkg="$TMP_DIR/python-3.12.10-macos11.pkg"
+              echo "Downloading official Python 3.12.10 macOS installer..."
+              curl -fsSL '{{PythonMacOsPkgUrl}}' -o "$python_pkg"
+              verify_sha256 "$python_pkg" '{{PythonMacOsPkgSha256}}'
+              if [ "$(id -u)" -eq 0 ]; then
+                /usr/sbin/installer -pkg "$python_pkg" -target /
+              elif [ ! -t 0 ] && command -v osascript >/dev/null 2>&1; then
+                osascript -e "do shell script \"/usr/sbin/installer -pkg '$python_pkg' -target /\" with administrator privileges"
+              else
+                sudo /usr/sbin/installer -pkg "$python_pkg" -target /
+              fi
+              """);
+        }
+
+        if (needGit)
+        {
+            macFallback.Add("""
+              if ! command -v git >/dev/null 2>&1; then
+                echo "Requesting Apple Command Line Tools (Git)..."
+                xcode-select --install >/dev/null 2>&1 || true
+                if ! command -v git >/dev/null 2>&1; then
+                  echo "Complete the Apple Command Line Tools prompt for Git, then click Check again." >&2
+                  exit 2
+                fi
+              fi
+              """);
+        }
+
+        return $$"""
+            run_priv() {
+              if [ "$(id -u)" -eq 0 ]; then
+                "$@"
+              elif command -v sudo >/dev/null 2>&1 && sudo -n true >/dev/null 2>&1; then
+                sudo -n "$@"
+              elif command -v pkexec >/dev/null 2>&1 && [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]; then
+                pkexec "$@"
+              elif command -v sudo >/dev/null 2>&1; then
+                sudo "$@"
+              else
+                echo "Administrator privileges are required to install system packages: $*" >&2
+                return 2
+              fi
+            }
+
+            if [ "$OS_NAME" = "Darwin" ]; then
+              brew_bin=""
+              if command -v brew >/dev/null 2>&1; then
+                brew_bin="$(command -v brew)"
+              elif [ -x /opt/homebrew/bin/brew ]; then
+                brew_bin="/opt/homebrew/bin/brew"
+              elif [ -x /usr/local/bin/brew ]; then
+                brew_bin="/usr/local/bin/brew"
+              fi
+
+              if [ -n "$brew_bin" ]; then
+                eval "$("$brew_bin" shellenv)"
+                {{brewInstall}}
+              else
+                {{string.Join("\n    ", macFallback)}}
+              fi
+            else
+              if command -v apt-get >/dev/null 2>&1; then
+                {{aptInstall}}
+              elif command -v dnf >/dev/null 2>&1; then
+                {{dnfInstall}}
+              elif command -v pacman >/dev/null 2>&1; then
+                {{pacmanInstall}}
+              elif command -v zypper >/dev/null 2>&1; then
+                {{zypperInstall}}
+              elif command -v apk >/dev/null 2>&1; then
+                {{apkInstall}}
+              else
+                echo "No supported Linux package manager (apt-get/dnf/pacman/zypper/apk) found; install Git and Python 3.11-3.13 manually." >&2
+                exit 2
+              fi
+            fi
             """;
     }
 }

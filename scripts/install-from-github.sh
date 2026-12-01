@@ -24,6 +24,156 @@ usage() {
         '  --optional         Customize which AI agent components are installed alongside Axiom (--with-*/--no-*).'
 }
 
+ensure_unix_prerequisites() {
+    export PATH="$HOME/.local/nodejs/bin:$HOME/.local/bin:/opt/homebrew/opt/node@22/bin:/opt/homebrew/opt/python@3.12/bin:/opt/homebrew/bin:/usr/local/opt/node@22/bin:/usr/local/opt/python@3.12/bin:/usr/local/bin:/Library/Frameworks/Python.framework/Versions/3.12/bin:$PATH"
+    local os_name arch_name prereq_tmp url sha tar_flags archive node_dir bin_dir py_pkg brew_bin=''
+    local need_node=false need_git=false need_python=false node_major='' py_ver=''
+    os_name=$(uname -s)
+    arch_name=$(uname -m)
+
+    if ! command -v node >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+        need_node=true
+    else
+        node_major=$(node -p "process.versions.node.split('.')[0]" 2>/dev/null) || node_major=''
+        case "$node_major" in
+            20|22|24) ;;
+            *) need_node=true ;;
+        esac
+    fi
+
+    command -v git >/dev/null 2>&1 || need_git=true
+
+    local py_cmd
+    for py_cmd in python3.12 python3.13 python3.11 python3; do
+        if command -v "$py_cmd" >/dev/null 2>&1; then
+            py_ver=$("$py_cmd" -c "import sys, venv; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>/dev/null) || py_ver=''
+            case "$py_ver" in
+                3.11|3.12|3.13) break ;;
+                *) py_ver='' ;;
+            esac
+        fi
+    done
+    [[ -n $py_ver ]] || need_python=true
+
+    if ! $need_node && ! $need_git && ! $need_python; then
+        return 0
+    fi
+
+    prereq_tmp=$(mktemp -d "${TMPDIR:-/tmp}/axiom-prereqs.XXXXXX")
+    if $need_node; then
+        if [[ $os_name == Darwin ]]; then
+            if [[ $arch_name == arm64 ]]; then
+                url='https://nodejs.org/dist/v22.23.5/node-v22.23.5-darwin-arm64.tar.gz'
+                sha='e7131995759b61a0170b646010d2ad35a5d37b4cb0d471f3e8317eac6f742f3d'
+            else
+                url='https://nodejs.org/dist/v22.23.5/node-v22.23.5-darwin-x64.tar.gz'
+                sha='c53383238206b9ae4db23c5d8a63645e2e753bec8ab51a49cc81939aa64e9422'
+            fi
+            tar_flags='-xzf'
+        else
+            if [[ $arch_name == aarch64 || $arch_name == arm64 ]]; then
+                url='https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-arm64.tar.xz'
+                sha='2babb9eb5264860d540849f4b064a6fbdebcdc323657d9d382ce23d313fd5e09'
+            else
+                url='https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz'
+                sha='cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8'
+            fi
+            tar_flags='-xJf'
+        fi
+        printf 'Installing verified Node.js LTS v22.23.5...\n'
+        archive="$prereq_tmp/node-lts.archive"
+        curl -fsSL "$url" -o "$archive" || { rm -rf -- "$prereq_tmp"; fail 'Could not download Node.js LTS.'; }
+        local actual_node
+        if command -v shasum >/dev/null 2>&1; then
+            actual_node=$(shasum -a 256 "$archive" | awk '{print $1}')
+        else
+            actual_node=$(sha256sum "$archive" | awk '{print $1}')
+        fi
+        [[ $(printf '%s' "$actual_node" | tr '[:upper:]' '[:lower:]') == "$sha" ]] || {
+            rm -rf -- "$prereq_tmp"
+            fail 'Node.js LTS SHA-256 verification failed.'
+        }
+        node_dir="$HOME/.local/nodejs"
+        bin_dir="$HOME/.local/bin"
+        rm -rf -- "$node_dir"
+        mkdir -p "$node_dir" "$bin_dir"
+        tar "$tar_flags" "$archive" -C "$node_dir" --strip-components=1
+        ln -sf "$node_dir/bin/node" "$bin_dir/node"
+        ln -sf "$node_dir/bin/npm" "$bin_dir/npm"
+        ln -sf "$node_dir/bin/npx" "$bin_dir/npx"
+    fi
+
+    if $need_git || $need_python; then
+        if [[ $os_name == Darwin ]]; then
+            if command -v brew >/dev/null 2>&1; then
+                brew_bin=$(command -v brew)
+            elif [[ -x /opt/homebrew/bin/brew ]]; then
+                brew_bin=/opt/homebrew/bin/brew
+            elif [[ -x /usr/local/bin/brew ]]; then
+                brew_bin=/usr/local/bin/brew
+            fi
+            if [[ -n $brew_bin ]]; then
+                eval "$("$brew_bin" shellenv)"
+                local -a brew_pkgs=()
+                $need_git && brew_pkgs+=(git)
+                $need_python && brew_pkgs+=(python@3.12)
+                brew install "${brew_pkgs[@]}"
+            else
+                if $need_python; then
+                    printf 'Installing verified Python 3.12.10...\n'
+                    py_pkg="$prereq_tmp/python-3.12.10-macos11.pkg"
+                    curl -fsSL 'https://www.python.org/ftp/python/3.12.10/python-3.12.10-macos11.pkg' -o "$py_pkg" || {
+                        rm -rf -- "$prereq_tmp"
+                        fail 'Could not download Python 3.12.10 for macOS.'
+                    }
+                    local actual_py
+                    actual_py=$(shasum -a 256 "$py_pkg" | awk '{print $1}')
+                    [[ $(printf '%s' "$actual_py" | tr '[:upper:]' '[:lower:]') == '8373e58da4ea146b3eb1c1f9834f19a319440b6b679b06050b1f9ee3237aa8e4' ]] || {
+                        rm -rf -- "$prereq_tmp"
+                        fail 'Python 3.12.10 SHA-256 verification failed.'
+                    }
+                    sudo /usr/sbin/installer -pkg "$py_pkg" -target /
+                fi
+                if $need_git && ! command -v git >/dev/null 2>&1; then
+                    xcode-select --install >/dev/null 2>&1 || true
+                    command -v git >/dev/null 2>&1 || {
+                        rm -rf -- "$prereq_tmp"
+                        fail 'Finish installing Apple Command Line Tools (Git), then rerun setup.'
+                    }
+                fi
+            fi
+        else
+            local -a sys_pkgs=()
+            if command -v apt-get >/dev/null 2>&1; then
+                $need_git && sys_pkgs+=(git)
+                $need_python && sys_pkgs+=(python3 python3-venv python3-pip)
+                sudo apt-get update && sudo apt-get install -y "${sys_pkgs[@]}"
+            elif command -v dnf >/dev/null 2>&1; then
+                $need_git && sys_pkgs+=(git)
+                $need_python && sys_pkgs+=(python3 python3-pip)
+                sudo dnf install -y "${sys_pkgs[@]}"
+            elif command -v pacman >/dev/null 2>&1; then
+                $need_git && sys_pkgs+=(git)
+                $need_python && sys_pkgs+=(python python-pip)
+                sudo pacman -Sy --noconfirm "${sys_pkgs[@]}"
+            elif command -v zypper >/dev/null 2>&1; then
+                $need_git && sys_pkgs+=(git)
+                $need_python && sys_pkgs+=(python312 python312-pip)
+                sudo zypper --non-interactive install "${sys_pkgs[@]}"
+            elif command -v apk >/dev/null 2>&1; then
+                $need_git && sys_pkgs+=(git)
+                $need_python && sys_pkgs+=(python3 py3-pip)
+                sudo apk add --no-cache "${sys_pkgs[@]}"
+            else
+                rm -rf -- "$prereq_tmp"
+                fail 'No supported package manager found; install Git and Python 3.11-3.13, then rerun setup.'
+            fi
+        fi
+    fi
+
+    rm -rf -- "$prereq_tmp"
+}
+
 install_agent_modules() (
     local desktop=$1 capability=$2 runtime parent lock checkout python stage='' launcher='' graph_status=''
     [[ -r $capability && $(<"$capability") == 1 ]] ||
@@ -43,6 +193,7 @@ install_agent_modules() (
     trap 'exit 143' TERM
 
     if $install_blackbox || $install_dkg; then
+        ensure_unix_prerequisites
         graph_status=$(curl --noproxy '*' -fsS --max-time 5 http://127.0.0.1:9700/api/graph-status 2>/dev/null) || graph_status=''
         if [[ -x $runtime/axiom-blackbox-python ]] &&
             "$runtime/axiom-blackbox-python" -c 'import json, sys; from plugins.blackbox.guard import hooks; sys.exit(json.load(sys.stdin).get("node_reachable") is not True)' \

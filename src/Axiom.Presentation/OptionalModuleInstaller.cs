@@ -1290,14 +1290,18 @@ public sealed class OptionalModuleInstaller
         else
         {
             var userHome = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            candidates.Add("/opt/homebrew/bin");
-            candidates.Add("/usr/local/bin");
-            candidates.Add("/usr/bin");
             if (!string.IsNullOrWhiteSpace(userHome))
             {
+                candidates.Add(Path.Combine(userHome, ".local", "nodejs", "bin"));
                 candidates.Add(Path.Combine(userHome, ".local", "bin"));
                 candidates.Add(Path.Combine(userHome, ".npm-global", "bin"));
             }
+
+            candidates.Add("/opt/homebrew/opt/node@22/bin");
+            candidates.Add("/usr/local/opt/node@22/bin");
+            candidates.Add("/opt/homebrew/bin");
+            candidates.Add("/usr/local/bin");
+            candidates.Add("/usr/bin");
         }
 
         foreach (var rawDir in candidates)

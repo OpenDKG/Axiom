@@ -282,4 +282,104 @@ public sealed class ModulePrerequisitesTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void Unix_bootstrap_script_includes_verified_node_fallback_and_multi_distro_packages()
+    {
+        var report = ModulePrerequisites.Probe(null, _ => false);
+
+        var script = ModulePrerequisites.BuildUnixBootstrapScript(report);
+
+        Assert.Contains(ModulePrerequisites.NodeLinuxX64Url, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeLinuxX64Sha256, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeLinuxArm64Url, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeLinuxArm64Sha256, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeDarwinX64Url, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeDarwinX64Sha256, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeDarwinArm64Url, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeDarwinArm64Sha256, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.PythonMacOsPkgUrl, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.PythonMacOsPkgSha256, script, StringComparison.Ordinal);
+        Assert.Contains("apt-get", script, StringComparison.Ordinal);
+        Assert.Contains("dnf install", script, StringComparison.Ordinal);
+        Assert.Contains("pacman -Sy", script, StringComparison.Ordinal);
+        Assert.Contains("zypper --non-interactive install", script, StringComparison.Ordinal);
+        Assert.Contains("apk add", script, StringComparison.Ordinal);
+        Assert.Contains("xcode-select --install", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Homebrew is required to auto-install prerequisites on macOS", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Unix_bootstrap_script_skips_satisfied_tools()
+    {
+        var allPresent = new ModulePrerequisiteReport([
+            new ModuleToolStatus(ModuleTool.Node, "Node.js", "/usr/bin", "/usr/bin/node"),
+            new ModuleToolStatus(ModuleTool.Npm, "npm", "/usr/bin", "/usr/bin/npm"),
+            new ModuleToolStatus(ModuleTool.Python, ModulePrerequisites.PythonDisplayName, "/usr/bin", "/usr/bin/python3", "3.12"),
+            new ModuleToolStatus(ModuleTool.Git, "Git", "/usr/bin", "/usr/bin/git"),
+        ]);
+
+        var minimalScript = ModulePrerequisites.BuildUnixBootstrapScript(allPresent);
+        Assert.DoesNotContain("curl", minimalScript, StringComparison.Ordinal);
+        Assert.DoesNotContain("apt-get", minimalScript, StringComparison.Ordinal);
+        Assert.DoesNotContain("brew install", minimalScript, StringComparison.Ordinal);
+
+        var gitAndPythonOnly = new ModulePrerequisiteReport([
+            new ModuleToolStatus(ModuleTool.Node, "Node.js", null, null),
+            new ModuleToolStatus(ModuleTool.Npm, "npm", null, null),
+            new ModuleToolStatus(ModuleTool.Python, ModulePrerequisites.PythonDisplayName, "/usr/bin", "/usr/bin/python3", "3.12"),
+            new ModuleToolStatus(ModuleTool.Git, "Git", "/usr/bin", "/usr/bin/git"),
+        ]);
+
+        var nodeOnlyScript = ModulePrerequisites.BuildUnixBootstrapScript(gitAndPythonOnly);
+        Assert.Contains(ModulePrerequisites.NodeLinuxX64Url, nodeOnlyScript, StringComparison.Ordinal);
+        Assert.DoesNotContain("apt-get", nodeOnlyScript, StringComparison.Ordinal);
+        Assert.DoesNotContain(ModulePrerequisites.PythonMacOsPkgUrl, nodeOnlyScript, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Unix_bootstrap_scripts_pass_bash_syntax_check()
+    {
+        var bashPath = OperatingSystem.IsWindows()
+            ? new[]
+              {
+                  Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe"),
+                  Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "Git", "bin", "bash.exe"),
+              }.FirstOrDefault(File.Exists)
+            : (File.Exists("/bin/bash") ? "/bin/bash" : null);
+
+        if (bashPath is null)
+        {
+            return;
+        }
+
+        var missingAll = ModulePrerequisites.Probe(null, _ => false);
+        var tempFile = Path.Combine(Path.GetTempPath(), $"axiom-unix-syntax-{Guid.NewGuid():N}.sh");
+        try
+        {
+            File.WriteAllText(
+                tempFile,
+                ModulePrerequisites.BuildUnixBootstrapScript(missingAll).Replace("\r\n", "\n", StringComparison.Ordinal),
+                new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+            var startInfo = new System.Diagnostics.ProcessStartInfo(bashPath, $"-n \"{tempFile}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            using var process = System.Diagnostics.Process.Start(startInfo)!;
+            var stderr = process.StandardError.ReadToEnd();
+            Assert.True(process.WaitForExit(10000), "bash -n timed out");
+            Assert.True(process.ExitCode == 0, $"bash -n failed: {stderr}");
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
 }

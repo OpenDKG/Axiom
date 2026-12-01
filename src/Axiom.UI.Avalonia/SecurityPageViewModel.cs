@@ -858,7 +858,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             $"The optional module installers need: {summary}.{rejectedPython}\n\n" +
             (OperatingSystem.IsWindows()
                 ? $"Install them automatically now? Axiom uses winget when available and falls back to pinned, SHA-256 verified official installers (Node.js, Python 3.12, Git, VC++), then continues setting up {moduleName}."
-                : $"Install them automatically now? Axiom runs the package manager, then continues setting up {moduleName}."),
+                : $"Install them automatically now? Axiom installs pinned Node.js LTS (SHA-256 verified) and missing system tools via your package manager or official installers, then continues setting up {moduleName}."),
             "Install automatically",
             destructive: false,
             CancellationToken.None).ConfigureAwait(true);
