@@ -471,7 +471,7 @@ public sealed partial class SecurityViewModel : PageViewModel, IDisposable
 
         var answer = MessageBox.Show(
             $"The optional module installers need: {report.MissingSummary}.\n\n" +
-            "Install them now? A PowerShell window shows every winget command.",
+            "Install them now? A PowerShell window installs them via winget or SHA-256 verified official installers.",
             "Install prerequisites",
             MessageBoxButton.YesNo,
             MessageBoxImage.Question);

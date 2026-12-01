@@ -167,7 +167,8 @@ public sealed class OptionalModuleInstaller
     public string? LastError { get; private set; }
 
     /// <summary>
-    /// Opens the visible winget script that installs missing optional-module prerequisites.
+    /// Opens the visible PowerShell script that installs missing optional-module prerequisites
+    /// (via winget or pinned, SHA-256 verified official fallback installers).
     /// </summary>
     public void InstallPrerequisites(ModulePrerequisiteReport report, bool includeVcRedist = false)
     {
@@ -187,7 +188,7 @@ public sealed class OptionalModuleInstaller
 
         if (OperatingSystem.IsWindows())
         {
-            StartPowerShell(ModulePrerequisites.BuildBootstrapScript(report, includeVcRedist, interactive: true));
+            StartPowerShell(ModulePrerequisites.BuildBootstrapScript(report, includeVcRedist, interactive: true), "install-prereqs.ps1");
         }
         else
         {
@@ -196,7 +197,7 @@ public sealed class OptionalModuleInstaller
     }
 
     /// <summary>
-    /// Silently installs missing optional-module prerequisites via winget/apt/brew during complete Setup.
+    /// Silently installs missing optional-module prerequisites via winget/official fallback/apt/brew.
     /// </summary>
     public bool InstallPrerequisitesAndWait(
         ModulePrerequisiteReport report,
@@ -258,7 +259,7 @@ public sealed class OptionalModuleInstaller
 
         if (OperatingSystem.IsWindows())
         {
-            StartPowerShell(BuildDkgScript());
+            StartPowerShell(BuildDkgScript(), "install-dkg.ps1");
         }
         else
         {
@@ -498,7 +499,7 @@ public sealed class OptionalModuleInstaller
                 return;
             }
 
-            StartPowerShell(BuildBlackboxScript());
+            StartPowerShell(BuildBlackboxScript(), "install-blackbox.ps1");
         }
         else
         {
@@ -1410,6 +1411,40 @@ public sealed class OptionalModuleInstaller
     private static bool IsUnsafeInstallRoot(params string[] paths) =>
         paths.Any(StorageSafety.IsReparsePointInPath);
 
+    private static string? TryWritePowerShellScriptFile(string script, string fileName)
+    {
+        try
+        {
+            var scriptsDir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Axiom",
+                "scripts");
+            if (IsUnsafeInstallRoot(scriptsDir))
+            {
+                return null;
+            }
+
+            Directory.CreateDirectory(scriptsDir);
+            if (IsUnsafeInstallRoot(scriptsDir))
+            {
+                return null;
+            }
+
+            var scriptPath = Path.Combine(scriptsDir, fileName);
+            if (IsUnsafeInstallRoot(scriptPath))
+            {
+                return null;
+            }
+
+            File.WriteAllText(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            return scriptPath;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        {
+            return null;
+        }
+    }
+
     private static bool RunPowerShellScript(string script, Action<string>? log)
     {
         if (!IsInstallSupported)
@@ -1418,10 +1453,13 @@ public sealed class OptionalModuleInstaller
             return false;
         }
 
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var scriptPath = TryWritePowerShellScriptFile(script, $"run-{Guid.NewGuid():N}.ps1");
+        var arguments = scriptPath is not null
+            ? $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{scriptPath}\""
+            : $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {Convert.ToBase64String(Encoding.Unicode.GetBytes(script))}";
         var startInfo = new ProcessStartInfo(
             ResolvePowerShellExecutable(),
-            $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -EncodedCommand {encoded}")
+            arguments)
         {
             UseShellExecute = false,
             CreateNoWindow = true,
@@ -1513,19 +1551,35 @@ public sealed class OptionalModuleInstaller
             log?.Invoke($"Could not run PowerShell installer: {exception.Message}");
             return false;
         }
+        finally
+        {
+            if (scriptPath is not null)
+            {
+                try
+                {
+                    File.Delete(scriptPath);
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
     }
 
-    private static void StartPowerShell(string script)
+    private static void StartPowerShell(string script, string fileName = "run-module.ps1")
     {
         if (!IsInstallSupported)
         {
             return;
         }
 
-        var encoded = Convert.ToBase64String(Encoding.Unicode.GetBytes(script));
+        var scriptPath = TryWritePowerShellScriptFile(script, fileName);
+        var arguments = scriptPath is not null
+            ? $"-NoProfile -ExecutionPolicy Bypass -NoExit -File \"{scriptPath}\""
+            : $"-NoProfile -ExecutionPolicy Bypass -NoExit -EncodedCommand {Convert.ToBase64String(Encoding.Unicode.GetBytes(script))}";
         var startInfo = new ProcessStartInfo(
             ResolvePowerShellExecutable(),
-            $"-NoProfile -ExecutionPolicy Bypass -NoExit -EncodedCommand {encoded}")
+            arguments)
         {
             UseShellExecute = true,
             WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),

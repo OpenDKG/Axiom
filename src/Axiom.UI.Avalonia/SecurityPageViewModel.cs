@@ -825,7 +825,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         return false;
     }
 
-    private async Task<bool> EnsureModulePrerequisitesAsync(bool includeVcRedist)
+    private async Task<bool> EnsureModulePrerequisitesAsync(bool includeVcRedist, string moduleName)
     {
         var report = ModulePrerequisites.Probe();
         var missingVc = includeVcRedist && !OptionalModuleInstaller.HasVcRuntime();
@@ -857,22 +857,55 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             "Install prerequisites",
             $"The optional module installers need: {summary}.{rejectedPython}\n\n" +
             (OperatingSystem.IsWindows()
-                ? "Install them now? A PowerShell window shows every winget command."
-                : "Install them now? A terminal window shows the package-manager commands."),
-            "Install prerequisites",
+                ? $"Install them automatically now? Axiom uses winget when available and falls back to pinned, SHA-256 verified official installers (Node.js, Python 3.12, Git, VC++), then continues setting up {moduleName}."
+                : $"Install them automatically now? Axiom runs the package manager, then continues setting up {moduleName}."),
+            "Install automatically",
             destructive: false,
             CancellationToken.None).ConfigureAwait(true);
-        if (!installNow)
+        if (!installNow || _disposed)
         {
-            InstallStatusText = $"Install {summary} manually, then click Check again.";
+            if (!_disposed)
+            {
+                InstallStatusText = $"Prerequisites required before installing {moduleName}: {summary}.";
+            }
+
             return false;
         }
 
-        _installer.InstallPrerequisites(report, missingVc);
+        var fallbackLabel = moduleName.Equals("Blackbox", StringComparison.Ordinal)
+            ? (_uninstaller.HasBlackboxFiles ? "Repair" : "Install")
+            : (_uninstaller.HasDkgFiles ? "Repair" : "Install");
+        SetModuleActionLabel(moduleName, "Installing tools...");
+        InstallStatusText = $"Installing prerequisites ({summary})...";
+
+        IProgress<string> progress = new Progress<string>(line =>
+        {
+            if (!_disposed && !string.IsNullOrWhiteSpace(line))
+            {
+                InstallStatusText = line;
+            }
+        });
+
+        await Task.Run(
+            () => _installer.InstallPrerequisitesAndWait(report, missingVc, line => progress.Report(line)),
+            CancellationToken.None).ConfigureAwait(true);
+
+        if (_disposed)
+        {
+            return false;
+        }
+
+        var refreshed = ModulePrerequisites.Probe();
+        if (refreshed.IsSatisfied)
+        {
+            SetModuleActionLabel(moduleName, fallbackLabel);
+            InstallStatusText = "Prerequisites installed. Continuing module setup...";
+            return true;
+        }
+
+        SetModuleActionLabel(moduleName, fallbackLabel);
         InstallStatusText = _installer.LastError
-            ?? (OperatingSystem.IsWindows()
-                ? $"Prerequisite installer opened in PowerShell for {summary}. Complete it, then click Check again."
-                : $"Prerequisite installer opened in terminal for {summary}. Complete it, then click Check again.");
+            ?? $"Prerequisites still missing: {refreshed.MissingSummary}. Check internet access and try again.";
         return false;
     }
 
@@ -957,7 +990,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 return;
             }
 
-            if (!await EnsureModulePrerequisitesAsync(includeVcRedist: true).ConfigureAwait(true))
+            if (!await EnsureModulePrerequisitesAsync(includeVcRedist: true, module).ConfigureAwait(true))
             {
                 return;
             }
@@ -1021,7 +1054,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 return;
             }
 
-            if (!await EnsureModulePrerequisitesAsync(includeVcRedist: false).ConfigureAwait(true))
+            if (!await EnsureModulePrerequisitesAsync(includeVcRedist: false, module).ConfigureAwait(true))
             {
                 return;
             }
@@ -1068,6 +1101,11 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         _moduleActionRunning = true;
         try
         {
+            if (!await EnsureModulePrerequisitesAsync(includeVcRedist: false, module).ConfigureAwait(true))
+            {
+                return;
+            }
+
             var isRepair = _uninstaller.HasDkgFiles;
             var dkgTarget = OperatingSystem.IsWindows()
                 ? @"%LOCALAPPDATA%\Axiom\modules"

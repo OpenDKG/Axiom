@@ -118,11 +118,40 @@ public sealed class ModulePrerequisiteReport
 
 /// <summary>
 /// Finds the tools the optional Blackbox and DKG installers need, and builds the bootstrap scripts
-/// that install missing prerequisites on Windows (winget), Linux (apt), and macOS (Homebrew).
+/// that install missing prerequisites on Windows (winget with SHA-256 verified official fallback
+/// installers), Linux (apt), and macOS (Homebrew).
 /// </summary>
 public static class ModulePrerequisites
 {
     private const string VcRedistPackageId = "Microsoft.VCRedist.2015+.x64";
+
+    // Pinned official vendor packages and SHA-256 digests used automatically whenever winget is
+    // unavailable or fails (for example on fresh Windows 10/11 or elevated setups).
+    public const string VcRedistInstallerUrl =
+        "https://download.visualstudio.microsoft.com/download/pr/78d061c5-9ef3-42ab-98ed-3309d1095dc4/9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9/VC_redist.x64.exe";
+    public const string VcRedistInstallerSha256 =
+        "9C02C9ED120F671B900E6B9471D890E3B2414117A7E53F4AE2E855466FA2B7C9";
+
+    public const string NodeZipUrl =
+        "https://nodejs.org/dist/v22.23.5/node-v22.23.5-win-x64.zip";
+    public const string NodeZipSha256 =
+        "4A191082E9706866830379D577D2CC8A50C776FCD9436A8D061B063ED0D9A0E3";
+    public const string NodeZipInnerFolder = "node-v22.23.5-win-x64";
+
+    public const string NodeMsiUrl =
+        "https://nodejs.org/dist/v22.23.5/node-v22.23.5-x64.msi";
+    public const string NodeMsiSha256 =
+        "963A110509ECA7E0D6CC009095CCB4117E26D59287876A056B79293AE3FEF238";
+
+    public const string PythonInstallerUrl =
+        "https://www.python.org/ftp/python/3.12.10/python-3.12.10-amd64.exe";
+    public const string PythonInstallerSha256 =
+        "67B5635E80EA51072B87941312D00EC8927C4DB9BA18938F7AD2D27B328B95FB";
+
+    public const string GitInstallerUrl =
+        "https://github.com/git-for-windows/git/releases/download/v2.56.1.windows.2/Git-2.56.1.2-64-bit.exe";
+    public const string GitInstallerSha256 =
+        "4666C08263A3D9E2B2631CC27A4B4B4FAC67CE9815470B8FE10219DC09BD8B1F";
 
     /// <summary>Blackbox supports Python 3.11 to 3.13; 3.12 is the version Axiom installs.</summary>
     public const int MinPythonMinor = 11;
@@ -462,7 +491,8 @@ public static class ModulePrerequisites
         directory.Contains(@"\WindowsApps", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Builds the visible PowerShell script that installs the missing tools through winget.
+    /// Builds the Windows PowerShell script that installs missing prerequisites via winget when
+    /// available and automatically falls back to pinned, SHA-256 verified official vendor installers.
     /// </summary>
     public static string BuildBootstrapScript(
         ModulePrerequisiteReport report,
@@ -476,7 +506,7 @@ public static class ModulePrerequisites
 
         if (includeVcRedist)
         {
-            steps.Add(BuildWingetStep("Visual C++ 2015-2022 Redistributable", VcRedistPackageId, []));
+            steps.Add(BuildVcRedistStep());
         }
 
         foreach (var step in Bootstrap)
@@ -485,69 +515,205 @@ public static class ModulePrerequisites
                          (step.Tool == ModuleTool.Node && missing.Contains(ModuleTool.Npm));
             if (needed)
             {
-                steps.Add(BuildWingetStep(PackageLabel(step.Tool), step.PackageId, step.ExtraArguments));
+                steps.Add(BuildToolStep(step.Tool));
             }
         }
 
-        if (interactive)
+        if (steps.Count == 0)
         {
-            return $$"""
-                $ErrorActionPreference = 'Stop'
-                $winget = Get-Command winget -ErrorAction SilentlyContinue
-                if (-not $winget) {
-                  Write-Host 'winget is not available. Install Node.js, Python 3.11-3.13 and Git manually, then click Check again.' -ForegroundColor Red
-                  Write-Host 'https://nodejs.org/en/download  https://www.python.org/downloads/windows/  https://git-scm.com/download/win'
-                  Read-Host 'Press Enter to close'
-                  exit 2
-                }
-
-                {{string.Join("\n\n", steps)}}
-
-                Write-Host 'All prerequisites are installed. Return to Axiom and click Check again.' -ForegroundColor Green
-                Read-Host 'Press Enter to close'
-                """;
+            var pauseLine = interactive ? "\nRead-Host 'Press Enter to close'" : string.Empty;
+            return $"Write-Host 'All prerequisites are already installed.' -ForegroundColor Green{pauseLine}\nexit 0";
         }
+
+        var errorPause = interactive ? "\n  Read-Host 'Press Enter to close'" : string.Empty;
+        var successFooter = interactive
+            ? "Write-Host 'All prerequisites are installed. Return to Axiom and click Check again.' -ForegroundColor Green\nRead-Host 'Press Enter to close'\nexit 0"
+            : "Write-Host 'Prerequisite installation finished.' -ForegroundColor Green\nexit 0";
 
         return $$"""
             $ErrorActionPreference = 'Stop'
-            $winget = Get-Command winget -ErrorAction SilentlyContinue
-            if (-not $winget) {
-              Write-Warning 'winget is not available; skipping automatic prerequisite installation.'
-              exit 2
+            $ProgressPreference = 'SilentlyContinue'
+            [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor 3072
+
+            $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+            $wgCmd = Get-Command winget -ErrorAction SilentlyContinue
+            $wingetExe = if ($wgCmd) { $wgCmd.Source } else {
+              $localWinget = Join-Path $env:LOCALAPPDATA 'Microsoft\WindowsApps\winget.exe'
+              if (Test-Path -LiteralPath $localWinget) { $localWinget } else { $null }
+            }
+            if (-not $wingetExe) {
+              Write-Host 'winget is not available; installing prerequisites with pinned, SHA-256 verified official installers...' -ForegroundColor Yellow
             }
 
-            {{string.Join("\n\n", steps)}}
+            $dlRoot = Join-Path $env:TEMP ('axiom-prereqs-' + [Guid]::NewGuid().ToString('N'))
 
-            Write-Host 'Prerequisite installation finished.' -ForegroundColor Green
-            exit 0
+            function Invoke-WingetStep {
+              param([string]$Label, [string]$PackageId, [string[]]$ExtraArgs)
+              if (-not $wingetExe) { return $false }
+              Write-Host "Installing $Label via winget..." -ForegroundColor Cyan
+              $prev = $ErrorActionPreference
+              $ErrorActionPreference = 'Continue'
+              $code = 1
+              try {
+                & $wingetExe install --id $PackageId --silent --accept-package-agreements --accept-source-agreements --disable-interactivity @ExtraArgs
+                if ($null -ne $LASTEXITCODE) { $code = [int]$LASTEXITCODE }
+              } catch {
+                $code = 1
+              } finally {
+                $ErrorActionPreference = $prev
+              }
+              if ($code -eq 0 -or $code -eq -1978335189) { return $true }
+              Write-Host "winget exited $code for $Label; falling back to verified official installer..." -ForegroundColor Yellow
+              return $false
+            }
+
+            function Get-VerifiedDownload {
+              param([string]$Label, [string]$Url, [string]$Sha256, [string]$FileName)
+              New-Item -ItemType Directory -Force -Path $dlRoot | Out-Null
+              $dest = Join-Path $dlRoot $FileName
+              Write-Host "Downloading official $Label installer..." -ForegroundColor Cyan
+              for ($attempt = 1; $attempt -le 2; $attempt++) {
+                try {
+                  Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $dest
+                  if ((Test-Path -LiteralPath $dest) -and (Get-Item -LiteralPath $dest).Length -gt 0) { break }
+                } catch {
+                  if ($attempt -eq 2) { throw }
+                  Start-Sleep -Seconds 2
+                }
+              }
+              if (-not (Test-Path -LiteralPath $dest) -or (Get-Item -LiteralPath $dest).Length -eq 0) {
+                throw "Download failed for $Label ($Url)."
+              }
+              $actual = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash.ToUpperInvariant()
+              if ($actual -ne $Sha256) {
+                Remove-Item -LiteralPath $dest -Force -ErrorAction SilentlyContinue
+                throw "SHA-256 mismatch for $Label (expected $Sha256, got $actual). Refusing to run unverified installer."
+              }
+              Write-Host "$Label SHA-256 verified ($actual)." -ForegroundColor Green
+              return $dest
+            }
+
+            function Add-UserPathDir {
+              param([string]$Dir)
+              if (-not (Test-Path -LiteralPath $Dir)) { return }
+              $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+              $entries = @()
+              if ($userPath) { $entries = $userPath -split ';' | Where-Object { $_ -and $_.Trim() } }
+              $alreadySet = $entries | Where-Object { $_.TrimEnd('\') -ieq $Dir.TrimEnd('\') }
+              if (-not $alreadySet) {
+                $updated = if ($userPath) { "$userPath;$Dir" } else { $Dir }
+                [Environment]::SetEnvironmentVariable('Path', $updated, 'User')
+              }
+              $procEntries = @($env:PATH -split ';') | Where-Object { $_ }
+              if (-not ($procEntries | Where-Object { $_.TrimEnd('\') -ieq $Dir.TrimEnd('\') })) {
+                $env:PATH = "$Dir;$env:PATH"
+              }
+            }
+
+            try {
+            {{string.Join("\n\n", steps)}}
+            } catch {
+              Write-Host ("Prerequisite installation failed: " + $_.Exception.Message) -ForegroundColor Red{{errorPause}}
+              exit 2
+            } finally {
+              if (Test-Path -LiteralPath $dlRoot) {
+                Remove-Item -LiteralPath $dlRoot -Recurse -Force -ErrorAction SilentlyContinue
+              }
+            }
+
+            {{successFooter}}
             """;
     }
 
-    private static string BuildWingetStep(string label, string packageId, string[] extraArguments)
-    {
-        var arguments = string.Join(" ", new[]
-        {
-            "install",
-            "--id", packageId,
-            "--silent",
-            "--accept-package-agreements",
-            "--accept-source-agreements",
-            "--disable-interactivity",
-        }.Concat(extraArguments));
+    private static string BuildVcRedistStep() => $$"""
+          if (-not (Invoke-WingetStep 'Visual C++ 2015-2022 Redistributable' '{{VcRedistPackageId}}' @())) {
+            $vcExe = Get-VerifiedDownload 'Visual C++ 2015-2022 Redistributable' '{{VcRedistInstallerUrl}}' '{{VcRedistInstallerSha256}}' 'VC_redist.x64.exe'
+            Write-Host 'Installing Visual C++ 2015-2022 Redistributable...' -ForegroundColor Cyan
+            if ($isAdmin) {
+              $vcProc = Start-Process -FilePath $vcExe -ArgumentList @('/install', '/quiet', '/norestart') -Wait -PassThru
+              if ($vcProc.ExitCode -notin @(0, 1638, 3010)) {
+                throw "VC++ Redistributable installer failed with exit code $($vcProc.ExitCode)."
+              }
+            } else {
+              try {
+                $vcProc = Start-Process -FilePath $vcExe -ArgumentList @('/install', '/quiet', '/norestart') -Verb RunAs -Wait -PassThru
+                if ($vcProc.ExitCode -notin @(0, 1638, 3010)) {
+                  Write-Warning "VC++ Redistributable exited $($vcProc.ExitCode); continuing with remaining prerequisites."
+                }
+              } catch {
+                Write-Warning "VC++ Redistributable installation skipped or declined Elevation ($($_.Exception.Message)); continuing."
+              }
+            }
+          }
+        """;
 
-        return "Write-Host 'Installing " + label + "...' -ForegroundColor Cyan\n" +
-               "winget " + arguments + "\n" +
-               "if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne -1978335189) { throw \"winget failed for " + packageId + " with exit code $LASTEXITCODE\" }";
-    }
-
-    private static string PackageLabel(ModuleTool tool) => tool switch
+    private static string BuildToolStep(ModuleTool tool) => tool switch
     {
-        ModuleTool.Node => "Node.js LTS",
-        ModuleTool.Npm => "npm",
-        ModuleTool.Python => "Python 3.12",
-        ModuleTool.Git => "Git",
-        _ => tool.ToString(),
+        ModuleTool.Node => BuildNodeStep(),
+        ModuleTool.Python => BuildPythonStep(),
+        ModuleTool.Git => BuildGitStep(),
+        _ => string.Empty,
     };
+
+    private static string BuildNodeStep() => $$"""
+          if (-not (Invoke-WingetStep 'Node.js LTS' 'OpenJS.NodeJS.LTS' @())) {
+            if ($isAdmin) {
+              $nodeMsi = Get-VerifiedDownload 'Node.js LTS v22.23.5' '{{NodeMsiUrl}}' '{{NodeMsiSha256}}' 'node-v22.23.5-x64.msi'
+              Write-Host 'Installing Node.js LTS v22.23.5...' -ForegroundColor Cyan
+              $nodeProc = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', $nodeMsi, '/qn', '/norestart') -Wait -PassThru
+              if ($nodeProc.ExitCode -notin @(0, 3010, 1638)) {
+                throw "Node.js MSI installer failed with exit code $($nodeProc.ExitCode)."
+              }
+              $nodeDir = Join-Path $env:ProgramFiles 'nodejs'
+              if (Test-Path -LiteralPath $nodeDir) { $env:PATH = "$nodeDir;$env:PATH" }
+            } else {
+              $nodeZip = Get-VerifiedDownload 'Node.js LTS v22.23.5' '{{NodeZipUrl}}' '{{NodeZipSha256}}' 'node-v22.23.5-win-x64.zip'
+              $nodeStage = Join-Path $dlRoot 'node-extract'
+              $nodeTarget = Join-Path $env:LOCALAPPDATA 'Programs\nodejs'
+              Write-Host "Extracting Node.js LTS v22.23.5 to $nodeTarget..." -ForegroundColor Cyan
+              Add-Type -AssemblyName System.IO.Compression.FileSystem
+              [System.IO.Compression.ZipFile]::ExtractToDirectory($nodeZip, $nodeStage)
+              $innerDir = Join-Path $nodeStage '{{NodeZipInnerFolder}}'
+              if (-not (Test-Path -LiteralPath (Join-Path $innerDir 'node.exe'))) {
+                throw 'Extracted Node.js archive did not contain node.exe.'
+              }
+              New-Item -ItemType Directory -Force -Path $nodeTarget | Out-Null
+              Copy-Item -Path (Join-Path $innerDir '*') -Destination $nodeTarget -Recurse -Force
+              if (-not (Test-Path -LiteralPath (Join-Path $nodeTarget 'npm.cmd'))) {
+                throw 'Node.js install did not produce npm.cmd.'
+              }
+              Add-UserPathDir $nodeTarget
+            }
+          }
+        """;
+
+    private static string BuildPythonStep() => $$"""
+          if (-not (Invoke-WingetStep 'Python 3.12' 'Python.Python.3.12' @('--scope', 'user'))) {
+            $pyExe = Get-VerifiedDownload 'Python 3.12.10' '{{PythonInstallerUrl}}' '{{PythonInstallerSha256}}' 'python-3.12.10-amd64.exe'
+            $pyScope = if ($isAdmin) { 'InstallAllUsers=1' } else { 'InstallAllUsers=0' }
+            Write-Host 'Installing Python 3.12.10...' -ForegroundColor Cyan
+            $pyProc = Start-Process -FilePath $pyExe -ArgumentList @('/quiet', $pyScope, 'PrependPath=1', 'Include_pip=1', 'Include_test=0') -Wait -PassThru
+            if ($pyProc.ExitCode -notin @(0, 3010, 1638)) {
+              throw "Python 3.12.10 installer failed with exit code $($pyProc.ExitCode)."
+            }
+            $pyDir = if ($isAdmin) { Join-Path $env:ProgramFiles 'Python312' } else { Join-Path $env:LOCALAPPDATA 'Programs\Python\Python312' }
+            if (Test-Path -LiteralPath $pyDir) { $env:PATH = "$pyDir;$env:PATH" }
+          }
+        """;
+
+    private static string BuildGitStep() => $$"""
+          if (-not (Invoke-WingetStep 'Git' 'Git.Git' @())) {
+            $gitExe = Get-VerifiedDownload 'Git 2.56.1.2' '{{GitInstallerUrl}}' '{{GitInstallerSha256}}' 'Git-2.56.1.2-64-bit.exe'
+            $gitScope = if ($isAdmin) { '/ALLUSERS' } else { '/CURRENTUSER' }
+            Write-Host 'Installing Git for Windows...' -ForegroundColor Cyan
+            $gitProc = Start-Process -FilePath $gitExe -ArgumentList @('/VERYSILENT', '/NORESTART', '/NOCANCEL', '/SP-', '/CLOSEAPPLICATIONS', '/RESTARTAPPLICATIONS', $gitScope) -Wait -PassThru
+            if ($gitProc.ExitCode -notin @(0, 3010)) {
+              throw "Git installer failed with exit code $($gitProc.ExitCode)."
+            }
+            $gitDir = if ($isAdmin) { Join-Path $env:ProgramFiles 'Git\cmd' } else { Join-Path $env:LOCALAPPDATA 'Programs\Git\cmd' }
+            if (Test-Path -LiteralPath $gitDir) { $env:PATH = "$gitDir;$env:PATH" }
+          }
+        """;
 
     /// <summary>
     /// Builds a shell script that installs missing prerequisites on Linux (apt) or macOS (Homebrew).

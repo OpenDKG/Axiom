@@ -200,5 +200,86 @@ public sealed class ModulePrerequisitesTests
         var script = ModulePrerequisites.BuildBootstrapScript(report);
 
         Assert.DoesNotContain("winget install", script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Invoke-WebRequest", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Bootstrap_script_includes_sha256_verified_fallback_only_for_missing_tools()
+    {
+        var report = ModulePrerequisites.Probe(
+            @"C:\tools\git\cmd",
+            candidate => candidate.EndsWith(@"git\cmd\git.exe", StringComparison.OrdinalIgnoreCase),
+            Python312);
+
+        var script = ModulePrerequisites.BuildBootstrapScript(report);
+
+        Assert.Contains("3072", script, StringComparison.Ordinal);
+        Assert.Contains("$ProgressPreference = 'SilentlyContinue'", script, StringComparison.Ordinal);
+        Assert.Contains("Get-FileHash", script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeZipUrl, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeZipSha256, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeMsiUrl, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.NodeMsiSha256, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.PythonInstallerUrl, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.PythonInstallerSha256, script, StringComparison.Ordinal);
+        Assert.DoesNotContain(ModulePrerequisites.GitInstallerUrl, script, StringComparison.Ordinal);
+        Assert.DoesNotContain("Install Node.js, Python 3.11-3.13 and Git manually", script, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Bootstrap_scripts_parse_cleanly_in_windows_powershell()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var missingAll = ModulePrerequisites.Probe(null, _ => false);
+        var satisfied = ModulePrerequisites.Probe(
+            @"C:\tools\node;C:\tools\python;C:\tools\git\cmd",
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+            {
+                @"C:\tools\node\node.exe",
+                @"C:\tools\node\npm.cmd",
+                @"C:\tools\python\python.exe",
+                @"C:\tools\git\cmd\git.exe",
+            }.Contains,
+            Python312);
+
+        var tempDir = Path.Combine(Path.GetTempPath(), $"axiom-ps-ast-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var scripts = new[]
+            {
+                ("interactive-all.ps1", ModulePrerequisites.BuildBootstrapScript(missingAll, includeVcRedist: true, interactive: true)),
+                ("noninteractive-all.ps1", ModulePrerequisites.BuildBootstrapScript(missingAll, includeVcRedist: true, interactive: false)),
+                ("interactive-satisfied.ps1", ModulePrerequisites.BuildBootstrapScript(satisfied, includeVcRedist: false, interactive: true)),
+                ("noninteractive-satisfied.ps1", ModulePrerequisites.BuildBootstrapScript(satisfied, includeVcRedist: false, interactive: false)),
+            };
+
+            foreach (var (name, content) in scripts)
+            {
+                var path = Path.Combine(tempDir, name);
+                File.WriteAllText(path, content, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+                var startInfo = new System.Diagnostics.ProcessStartInfo(
+                    "powershell.exe",
+                    $"-NoProfile -NonInteractive -Command \"$e=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('{path.Replace("'", "''", StringComparison.Ordinal)}', [ref]$null, [ref]$e); if ($e.Count -gt 0) {{ $e | ForEach-Object {{ Write-Error $_.Message }}; exit 1 }}\"")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                using var process = System.Diagnostics.Process.Start(startInfo)!;
+                var stderr = process.StandardError.ReadToEnd();
+                Assert.True(process.WaitForExit(15000), $"PowerShell parser timed out for {name}");
+                Assert.True(process.ExitCode == 0, $"PowerShell parse errors in {name}: {stderr}");
+            }
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
     }
 }

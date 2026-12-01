@@ -22,6 +22,10 @@ public sealed class OptionalModuleScriptsAndProbeTests
         Assert.Contains("Microsoft.VCRedist.2015+.x64", script, StringComparison.Ordinal);
         Assert.Contains("OpenJS.NodeJS.LTS", script, StringComparison.Ordinal);
         Assert.Contains("-1978335189", script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.VcRedistInstallerUrl, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.VcRedistInstallerSha256, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.GitInstallerUrl, script, StringComparison.Ordinal);
+        Assert.Contains(ModulePrerequisites.GitInstallerSha256, script, StringComparison.Ordinal);
         Assert.DoesNotContain("Read-Host", script, StringComparison.Ordinal);
         Assert.Contains("exit 0", script, StringComparison.Ordinal);
         Assert.Contains("exit 2", script, StringComparison.Ordinal);
