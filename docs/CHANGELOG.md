@@ -1,3 +1,7 @@
+## What's in 1.5.8
+
+- **Pinned immutable Blackbox installer URL with retry & git fallback:** Replaced the Cloudflare-fronted `blackbox-w.umanitek.ai` redirect on Windows with the immutable pinned commit URL (`6df9193f8ba1d0a7adb39701d67c59b560408f8d`) matching Axiom's verified SHA-256 digest, added TLS 1.2 + stale cache cleanup + 3-attempt download retry + pinned `git fetch` fallback so fresh Windows installs never fail on HTTP `429` or upstream branch drift.
+
 ## What's in 1.5.7
 
 - **Seamless Windows prerequisite installation without `winget`:** Added pinned, SHA-256 verified official fallback installers (`Node.js LTS v22.23.5`, `Python 3.12.10`, `Git 2.56.1.2`, and `Visual C++ 2015-2022 Redistributable`) whenever `winget` is missing or fails on fresh Windows 10/11 systems, using zero-UAC per-user installs for non-elevated runs, immediate `PATH` refresh, and UTF-8 BOM `.ps1` script execution (`-File`).
