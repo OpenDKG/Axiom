@@ -462,6 +462,51 @@ public sealed class UpdateCheckServiceTests : IDisposable
         Assert.Equal(2, handler.RequestCount);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.Forbidden)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task Rate_limited_api_falls_back_to_web_release_redirect_and_sha256sums(HttpStatusCode apiStatus)
+    {
+        var store = new UpdateSettingsStore(Path.Combine(_tempDir.FullName, "updates.json"));
+        var handler = new QueueHandler();
+        var installerBytes = Encoding.UTF8.GetBytes("axiom-test-installer-payload");
+        var installerSha = Convert.ToHexString(SHA256.HashData(installerBytes)).ToLowerInvariant();
+        var expectedAssetName = OperatingSystem.IsWindows()
+            ? "Axiom-Setup.exe"
+            : OperatingSystem.IsLinux()
+                ? "axiom-firewall_1.5.9_amd64.deb"
+                : "Axiom-1.5.9-26-osx-x64-adhoc.zip";
+
+        handler.EnqueueStatus(apiStatus);
+        handler.EnqueueResponse(() =>
+        {
+            var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+            redirect.Headers.Location = new Uri("https://github.com/OpenDKG/Axiom/releases/tag/v1.5.9");
+            return redirect;
+        });
+        handler.EnqueueResponse(() => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(
+                $"{installerSha}  {expectedAssetName}\n0000000000000000000000000000000000000000000000000000000000000000  Axiom-1.5.9-win-x64.zip\n",
+                Encoding.UTF8,
+                "text/plain"),
+        });
+        handler.EnqueueBytes(installerBytes);
+
+        using var http = new HttpClient(handler);
+        using var service = new UpdateCheckService(new Version(1, 5, 8), store, http);
+
+        Assert.True(await service.CheckNowAsync());
+        Assert.True(service.LastCheckSucceeded);
+        Assert.True(service.IsUpdateAvailable);
+        Assert.Equal("1.5.9", service.LatestVersion);
+        Assert.Equal("https://github.com/OpenDKG/Axiom/releases/tag/v1.5.9", service.ReleaseUrl);
+        Assert.True(service.HasDirectInstaller);
+
+        var downloadedPath = await service.DownloadPlatformInstallerAsync(CancellationToken.None);
+        Assert.Equal(installerBytes, await File.ReadAllBytesAsync(downloadedPath));
+    }
+
     private sealed class RecordedProgress : IProgress<int>
     {
         public List<int> Values { get; } = [];

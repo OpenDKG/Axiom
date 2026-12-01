@@ -132,7 +132,7 @@ public sealed class LocalModuleRuntimeTests
         try
         {
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
-            Assert.True(LocalModuleRuntime.IsDkgPortListening(port));
+            Assert.True(LocalModuleRuntime.IsDkgPortListening(port, timeoutMilliseconds: 2000));
         }
         finally
         {

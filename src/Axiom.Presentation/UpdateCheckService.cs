@@ -126,10 +126,18 @@ public sealed class UpdateCheckService : IDisposable
             using var response = await _http.GetAsync(
                 asset.DownloadUri, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             response.EnsureSuccessStatusCode();
-            if (response.Content.Headers.ContentLength is long contentLength && contentLength != asset.Size)
+            var maxBytes = asset.Size > 0 ? asset.Size : MaxInstallerBytes;
+            if (response.Content.Headers.ContentLength is long contentLength)
             {
-                throw new InvalidDataException("The installer size does not match the published release.");
+                if (asset.Size > 0 ? contentLength != asset.Size : contentLength <= 0 || contentLength > MaxInstallerBytes)
+                {
+                    throw new InvalidDataException("The installer size does not match the published release.");
+                }
             }
+
+            var expectedBytes = asset.Size > 0
+                ? asset.Size
+                : (response.Content.Headers.ContentLength is long cl && cl > 0 ? cl : 0);
 
             await using var input = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -144,23 +152,27 @@ public sealed class UpdateCheckService : IDisposable
                 while ((read = await input.ReadAsync(buffer, token).ConfigureAwait(false)) != 0)
                 {
                     total += read;
-                    if (total > asset.Size)
+                    if (total > maxBytes)
                     {
                         throw new InvalidDataException("The installer is larger than the published release.");
                     }
 
                     hash.AppendData(buffer, 0, read);
                     await output.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
-                    var percentage = (int)(total * 100 / asset.Size);
-                    if (percentage > reportedPercentage)
+                    if (expectedBytes > 0)
                     {
-                        reportedPercentage = percentage;
-                        progress?.Report(percentage);
+                        var percentage = (int)Math.Min(100, total * 100 / expectedBytes);
+                        if (percentage > reportedPercentage)
+                        {
+                            reportedPercentage = percentage;
+                            progress?.Report(percentage);
+                        }
                     }
                 }
             }
 
-            if (total != asset.Size ||
+            var sizeValid = asset.Size > 0 ? total == asset.Size : total > 0;
+            if (!sizeValid ||
                 !string.Equals(Convert.ToHexString(hash.GetHashAndReset()), asset.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 throw new InvalidDataException("The installer failed SHA-256 verification.");
@@ -289,6 +301,11 @@ public sealed class UpdateCheckService : IDisposable
             {
                 _lastCheckSucceeded = true;
                 return _isUpdateAvailable;
+            }
+
+            if (response.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.TooManyRequests)
+            {
+                return await TryCheckViaWebReleaseRedirectAsync(force, cancellationToken).ConfigureAwait(false);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -461,6 +478,165 @@ public sealed class UpdateCheckService : IDisposable
 
         Changed?.Invoke(this, EventArgs.Empty);
         return _isUpdateAvailable;
+    }
+
+    private async Task<bool> TryCheckViaWebReleaseRedirectAsync(bool force, CancellationToken cancellationToken)
+    {
+        var latestWebUri = new Uri(DefaultReleasesPageUrl + "/latest", UriKind.Absolute);
+        using var request = new HttpRequestMessage(HttpMethod.Head, latestWebUri);
+        request.Headers.UserAgent.Clear();
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Axiom", FormatVersion(_currentVersion)));
+
+        using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .ConfigureAwait(false);
+        if (_disposed || (!force && !_checkForUpdates))
+        {
+            return false;
+        }
+
+        Uri? resolvedUri = null;
+        if (response.Headers.Location is { } location)
+        {
+            resolvedUri = location.IsAbsoluteUri
+                ? location
+                : new Uri(latestWebUri, location);
+        }
+        else if (response.IsSuccessStatusCode && response.RequestMessage?.RequestUri is { } finalUri)
+        {
+            resolvedUri = finalUri;
+        }
+
+        if (resolvedUri is null)
+        {
+            return false;
+        }
+
+        var resolvedText = resolvedUri.AbsoluteUri;
+        if (!resolvedText.StartsWith(RepositoryWebPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var rawSegment = resolvedText[RepositoryWebPrefix.Length..];
+        var separatorIndex = rawSegment.IndexOfAny(['/', '?', '#']);
+        if (separatorIndex >= 0)
+        {
+            rawSegment = rawSegment[..separatorIndex];
+        }
+
+        var tagName = Uri.UnescapeDataString(rawSegment).Trim();
+        if (!TryParseStableVersion(tagName, out var remoteVersion))
+        {
+            _lastCheckSucceeded = true;
+            ClearAvailableState();
+            return false;
+        }
+
+        _lastCheckSucceeded = true;
+        if (!IsNewerVersion(remoteVersion, _currentVersion))
+        {
+            ClearAvailableState();
+            return false;
+        }
+
+        var formattedRemote = FormatVersion(remoteVersion);
+        _latestVersion = formattedRemote;
+        _releaseDateText = string.Empty;
+        _summaryText = $"Axiom {formattedRemote}";
+        _releaseNotesText = string.Empty;
+        _releaseUrl = RepositoryWebPrefix + Uri.EscapeDataString(tagName);
+        _platformInstaller = await TryReadPlatformInstallerFromChecksumsAsync(tagName, cancellationToken)
+            .ConfigureAwait(false);
+        _isUpdateAvailable = (_checkForUpdates || force) &&
+                             !string.Equals(_dismissedVersion, formattedRemote, StringComparison.Ordinal);
+
+        Changed?.Invoke(this, EventArgs.Empty);
+        return _isUpdateAvailable;
+    }
+
+    private async Task<InstallerAsset?> TryReadPlatformInstallerFromChecksumsAsync(
+        string tag,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var checksumsUri = new Uri(
+                $"{DefaultReleasesPageUrl}/download/{Uri.EscapeDataString(tag)}/SHA256SUMS.txt",
+                UriKind.Absolute);
+            using var request = new HttpRequestMessage(HttpMethod.Get, checksumsUri);
+            request.Headers.UserAgent.Clear();
+            request.Headers.UserAgent.Add(new ProductInfoHeaderValue("Axiom", FormatVersion(_currentVersion)));
+
+            using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken)
+                .ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return ParsePlatformInstallerFromChecksums(
+                text,
+                tag,
+                OperatingSystem.IsWindows(),
+                OperatingSystem.IsLinux(),
+                OperatingSystem.IsMacOS());
+        }
+        catch (Exception exception) when (exception is
+                     HttpRequestException or TaskCanceledException or OperationCanceledException or ObjectDisposedException)
+        {
+            return null;
+        }
+    }
+
+    private static InstallerAsset? ParsePlatformInstallerFromChecksums(
+        string checksumsText,
+        string tag,
+        bool isWindows,
+        bool isLinux,
+        bool isMacOS)
+    {
+        if (string.IsNullOrWhiteSpace(checksumsText))
+        {
+            return null;
+        }
+
+        foreach (var rawLine in checksumsText.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (line.Length < 66)
+            {
+                continue;
+            }
+
+            var splitIndex = line.IndexOfAny([' ', '\t']);
+            if (splitIndex != 64)
+            {
+                continue;
+            }
+
+            var sha256 = line[..64];
+            if (!sha256.All(Uri.IsHexDigit))
+            {
+                continue;
+            }
+
+            var fileName = line[64..].TrimStart(' ', '\t', '*').Trim();
+            var safeFileName = Path.GetFileName(fileName);
+            if (string.IsNullOrWhiteSpace(safeFileName) ||
+                !string.Equals(safeFileName, fileName, StringComparison.Ordinal) ||
+                !IsMatchingPlatformAsset(fileName, isWindows, isLinux, isMacOS))
+            {
+                continue;
+            }
+
+            var downloadUri = new Uri(
+                $"{DefaultReleasesPageUrl}/download/{Uri.EscapeDataString(tag)}/{Uri.EscapeDataString(fileName)}",
+                UriKind.Absolute);
+            return new InstallerAsset(fileName, downloadUri, Size: 0, Sha256: sha256);
+        }
+
+        return null;
     }
 
     private void ClearAvailableState()
