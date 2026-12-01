@@ -512,7 +512,10 @@ public sealed class OptionalModuleInstaller
         }
     }
 
-    public bool InstallBlackboxAndWait(Action<string>? log = null)
+    public bool InstallBlackboxAndWait(Action<string>? log = null) =>
+        InstallBlackboxAndWait(log, forceReinstall: false);
+
+    public bool InstallBlackboxAndWait(Action<string>? log, bool forceReinstall)
     {
         if (DistributionContext.IsStorePackage)
         {
@@ -526,7 +529,7 @@ public sealed class OptionalModuleInstaller
             return false;
         }
 
-        if (IsPinnedBuildInstalled())
+        if (!forceReinstall && IsPinnedBuildInstalled())
         {
             log?.Invoke("Blackbox pinned build is already installed; reusing the existing runtime (no vendor reinstall).");
             EnsureBlackboxDependencies(log);
@@ -705,6 +708,16 @@ public sealed class OptionalModuleInstaller
               Write-Warning "Vendor installer reported an error: $($_.Exception.Message)"
               $vendorExit = 1
             }
+            if ($vendorExit -ne 0 -and $storeBackend -eq 'auto') {
+              Write-Host 'Non-interactive auto store backend exited non-zero; retrying with -StoreBackend oxigraph...' -ForegroundColor Yellow
+              try {
+                & $installer -StoreBackend 'oxigraph'
+                if ($null -ne $LASTEXITCODE) { $vendorExit = $LASTEXITCODE }
+              } catch {
+                Write-Warning "Oxigraph fallback installer reported an error: $($_.Exception.Message)"
+                $vendorExit = 1
+              }
+            }
             if ($vendorExit -ne 0) {
               # The pinned vendor build can fail its own "dependency environment committed" check.
               # Repair it once with the vendor CLI; a usable venv is what Axiom actually needs.
@@ -838,6 +851,7 @@ public sealed class OptionalModuleInstaller
             WindowStyle = ProcessWindowStyle.Hidden,
             WorkingDirectory = Path.GetDirectoryName(command) ?? DkgRoot,
         };
+        ApplyEffectivePath(startInfo);
 
         var effectiveHome = !string.IsNullOrWhiteSpace(configuredHome)
             ? configuredHome
@@ -996,6 +1010,7 @@ public sealed class OptionalModuleInstaller
                 WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = agent,
             };
+            ApplyEffectivePath(startInfo);
 
             using var process = Process.Start(startInfo);
             if (process is null)
@@ -1387,6 +1402,62 @@ public sealed class OptionalModuleInstaller
         }
 
         return $"$env:PATH = '{Escape(dir)};' + $env:PATH";
+    }
+
+    /// <summary>
+    /// Builds an up-to-date PATH combining discovered prerequisite folders (Node, compatible Python,
+    /// Git), fresh Machine/User registry PATH on Windows, and the current process PATH without
+    /// duplicate entries.
+    /// </summary>
+    public static string BuildEffectivePath(string? currentPath = null)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var seen = new HashSet<string>(comparer);
+        var entries = new List<string>();
+
+        void AddRange(IEnumerable<string>? dirs)
+        {
+            if (dirs is null)
+            {
+                return;
+            }
+
+            foreach (var raw in dirs)
+            {
+                var trimmed = raw.Trim().Trim('"');
+                if (trimmed.Length > 0 && seen.Add(trimmed))
+                {
+                    entries.Add(trimmed);
+                }
+            }
+        }
+
+        void AddSplit(string? pathValue)
+        {
+            if (string.IsNullOrWhiteSpace(pathValue))
+            {
+                return;
+            }
+
+            AddRange(pathValue.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        AddRange(ModulePrerequisites.Probe().SearchDirectories);
+        if (OperatingSystem.IsWindows())
+        {
+            AddSplit(Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.Machine));
+            AddSplit(Environment.GetEnvironmentVariable("Path", EnvironmentVariableTarget.User));
+        }
+
+        AddSplit(currentPath ?? Environment.GetEnvironmentVariable("PATH"));
+        return string.Join(Path.PathSeparator, entries);
+    }
+
+    internal static void ApplyEffectivePath(ProcessStartInfo startInfo)
+    {
+        ArgumentNullException.ThrowIfNull(startInfo);
+        startInfo.Environment["PATH"] = BuildEffectivePath(
+            startInfo.Environment.TryGetValue("PATH", out var existing) ? existing : null);
     }
 
     public static string ResolvePowerShellExecutable(

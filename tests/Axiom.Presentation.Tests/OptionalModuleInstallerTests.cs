@@ -540,4 +540,36 @@ public sealed class OptionalModuleInstallerTests
             }
         }
     }
+
+    [Fact]
+    public void Blackbox_script_retries_with_oxigraph_when_auto_backend_exits_nonzero()
+    {
+        var installer = new OptionalModuleInstaller();
+        var build = typeof(OptionalModuleInstaller).GetMethod(
+            "BuildBlackboxScript",
+            BindingFlags.NonPublic | BindingFlags.Instance)!;
+        var script = (string)build.Invoke(installer, null)!;
+
+        Assert.Contains("& $installer -StoreBackend 'oxigraph'", script, StringComparison.Ordinal);
+        Assert.Contains("blackbox-dashboard.log", OptionalModuleInstaller.BlackboxDashboardLauncherCode, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BuildEffectivePath_preserves_custom_entries_without_duplicates_and_launchers_apply_it()
+    {
+        var sampleEntry = OperatingSystem.IsWindows() ? @"C:\custom\axiom-test-tool" : "/opt/axiom-test-tool";
+        var merged = OptionalModuleInstaller.BuildEffectivePath(
+            string.Join(Path.PathSeparator, sampleEntry, sampleEntry));
+
+        var split = merged.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        Assert.Single(split, item => string.Equals(item, sampleEntry, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
+
+        var source = ReadOptionalModuleInstallerSource();
+        var launchDkgStart = source.IndexOf("private bool LaunchDkg()", StringComparison.Ordinal);
+        var launchBlackboxStart = source.IndexOf("private bool LaunchBlackboxDashboard()", StringComparison.Ordinal);
+        Assert.True(launchDkgStart >= 0 && launchBlackboxStart > launchDkgStart);
+        Assert.True(source.IndexOf("ApplyEffectivePath(startInfo)", launchDkgStart, StringComparison.Ordinal) < launchBlackboxStart);
+        Assert.Contains("ApplyEffectivePath(startInfo)", source[launchBlackboxStart..], StringComparison.Ordinal);
+        Assert.Contains("bool forceReinstall", source, StringComparison.Ordinal);
+    }
 }

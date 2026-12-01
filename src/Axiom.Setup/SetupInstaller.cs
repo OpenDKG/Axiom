@@ -258,6 +258,7 @@ internal static class SetupInstaller
                         Report(prereqReady
                             ? "Module prerequisites are ready."
                             : $"Module prerequisite installation incomplete: {moduleInstaller.LastError ?? "see log above"}");
+                        Environment.SetEnvironmentVariable("PATH", OptionalModuleInstaller.BuildEffectivePath());
                     }
 
                     Report("Auditing official installer scope: Axiom modules, Hermes plugin config/mode and scheduled task only.");

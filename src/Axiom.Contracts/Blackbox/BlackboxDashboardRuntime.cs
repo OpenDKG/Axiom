@@ -13,7 +13,17 @@ public static class BlackboxDashboardRuntime
         if sys.stdout is None:
             sys.stdout = open(os.devnull, "w", encoding="utf-8")
         if sys.stderr is None:
-            sys.stderr = open(os.devnull, "w", encoding="utf-8")
+            try:
+                _log_base = (
+                    os.environ.get("LOCALAPPDATA")
+                    or os.environ.get("XDG_DATA_HOME")
+                    or os.path.join(os.path.expanduser("~"), ".local", "share")
+                )
+                _log_dir = os.path.join(_log_base, "Axiom", "logs")
+                os.makedirs(_log_dir, exist_ok=True)
+                sys.stderr = open(os.path.join(_log_dir, "blackbox-dashboard.log"), "w", encoding="utf-8")
+            except OSError:
+                sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
         if os.name == "nt":
             import inspect

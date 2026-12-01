@@ -110,4 +110,20 @@ public sealed class OptionalModuleScriptsAndProbeTests
         stopwatch.Stop();
         Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(3), $"Loopback probe took {stopwatch.Elapsed}");
     }
+
+    [Fact]
+    public async Task Closed_loopback_blackbox_port_reports_not_running_instead_of_false_timeout()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var unusedPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        listener.Stop();
+
+        using var probe = new OptionalModuleProbe(blackboxUrl: $"http://127.0.0.1:{unusedPort}");
+        var status = await probe.ProbeBlackboxAsync(CancellationToken.None);
+
+        Assert.False(status.IsConnected);
+        Assert.Equal("NOT RUNNING", status.Status);
+        Assert.DoesNotContain("timed out", status.Detail, StringComparison.OrdinalIgnoreCase);
+    }
 }

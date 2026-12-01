@@ -999,29 +999,56 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             var confirmed = await _ui.ConfirmAsync(
                 isRepair ? "Repair Blackbox" : "Install Blackbox",
                 (OperatingSystem.IsWindows()
-                    ? "This downloads and runs Umanitek's official Windows installer with the Oxigraph/auto backend (no Docker).\n\n"
+                    ? "This downloads and runs Umanitek's official Windows installer with the Oxigraph backend (no Docker).\n\n"
                     : $"This clones and configures Umanitek's pinned agent-blackbox runtime for {BlackboxPlatformSupport.CurrentOsName} with the Oxigraph backend (no Docker).\n\n") +
-                "It installs Python packages and sets up the local guard/dashboard. Review the installer; continue only if you trust it.",
-                isRepair ? "Repair" : "Open installer",
+                "It installs Python packages and sets up the local guard/dashboard. Continue?",
+                isRepair ? "Repair" : "Install",
                 destructive: true,
                 CancellationToken.None).ConfigureAwait(true);
 
-            if (!confirmed)
+            if (!confirmed || _disposed)
             {
                 return;
             }
 
-            _installer.InstallBlackbox();
-            if (_installer.LastError is { } blackboxError)
+            SetModuleActionLabel(module, isRepair ? "Repairing..." : "Installing...");
+            InstallStatusText = isRepair ? "Reinstalling the pinned Blackbox runtime..." : "Installing Blackbox runtime...";
+            string? lastOutput = null;
+            IProgress<string> blackboxProgress = new Progress<string>(line =>
+            {
+                if (_disposed || string.IsNullOrWhiteSpace(line))
+                {
+                    return;
+                }
+
+                lastOutput = line;
+                InstallStatusText = line;
+            });
+
+            var installed = await Task.Run(
+                () => _installer.InstallBlackboxAndWait(line => blackboxProgress.Report(line), forceReinstall: isRepair),
+                CancellationToken.None).ConfigureAwait(true);
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (!installed)
             {
                 SetModuleActionLabel(module, isRepair ? "Repair" : "Install");
-                InstallStatusText = blackboxError;
+                InstallStatusText = _installer.LastError
+                    ?? lastOutput
+                    ?? "Blackbox installation did not complete. Click Repair to try again.";
                 return;
             }
 
-            InstallStatusText = OperatingSystem.IsWindows()
-                ? "Blackbox installer opened in PowerShell. Complete it, then click Check again."
-                : "Blackbox installer opened in terminal. Complete it, then click Check again.";
+            InstallStatusText = "Waiting for the Blackbox dashboard to answer...";
+            if (!await WaitForModuleStartAsync(module, attempts: 15).ConfigureAwait(true) && !_disposed)
+            {
+                SetModuleActionLabel(module, "Start");
+                InstallStatusText = "Blackbox installed, but did not answer within 30 seconds. Review %LOCALAPPDATA%\\Axiom\\logs\\blackbox-dashboard.log or click Repair.";
+            }
+
             return;
         }
 
@@ -1069,26 +1096,52 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 isRepair ? "Repair OriginTrail DKG" : "Install OriginTrail DKG",
                 $"This installs @origintrail-official/dkg into {dkgTarget}, " +
                 "configures testnet and starts the node.\n\nIt needs Node.js/npm. Continue?",
-                isRepair ? "Repair" : "Open installer",
+                isRepair ? "Repair" : "Install",
                 destructive: true,
                 CancellationToken.None).ConfigureAwait(true);
 
-            if (!confirmed)
+            if (!confirmed || _disposed)
             {
                 return;
             }
 
-            _installer.InstallDkg();
-            if (_installer.LastError is { } dkgError)
+            SetModuleActionLabel(module, isRepair ? "Repairing..." : "Installing...");
+            InstallStatusText = isRepair ? "Reinstalling the pinned DKG runtime..." : "Installing OriginTrail DKG node...";
+            string? lastDkgOutput = null;
+            IProgress<string> dkgProgress = new Progress<string>(line =>
+            {
+                if (_disposed || string.IsNullOrWhiteSpace(line))
+                {
+                    return;
+                }
+
+                lastDkgOutput = line;
+                InstallStatusText = line;
+            });
+
+            var installed = await Task.Run(
+                () => _installer.InstallDkgAndWait(line => dkgProgress.Report(line)),
+                CancellationToken.None).ConfigureAwait(true);
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (!installed)
             {
                 SetModuleActionLabel(module, isRepair ? "Repair" : "Install");
-                InstallStatusText = dkgError;
+                InstallStatusText = _installer.LastError
+                    ?? lastDkgOutput
+                    ?? "DKG installation did not complete. Click Repair to try again.";
                 return;
             }
 
-            InstallStatusText = OperatingSystem.IsWindows()
-                ? "DKG installer opened in PowerShell. Complete it, then click Check again."
-                : "DKG installer opened in terminal. Complete it, then click Check again.";
+            InstallStatusText = "Waiting for the DKG node to become ready...";
+            if (!await WaitForModuleStartAsync(module, attempts: 45).ConfigureAwait(true) && !_disposed)
+            {
+                SetModuleActionLabel(module, "Start");
+                InstallStatusText = "DKG installed, but did not answer within 90 seconds. Check View DKG log or click Repair.";
+            }
         }
     }
 
@@ -1198,6 +1251,11 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         _moduleActionRunning = true;
         try
         {
+            if (!await EnsureModulePrerequisitesAsync(includeVcRedist: isBlackbox, module).ConfigureAwait(true))
+            {
+                return;
+            }
+
             SetModuleActionLabel(module, "Repairing...");
             InstallStatusText = $"Repairing {module}: stopping a stale runtime and starting one copy...";
 
@@ -1214,13 +1272,13 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             if (isBlackbox)
             {
                 await LocalModuleRuntime
-                    .WaitForPortAsync(LocalModuleRuntime.BlackboxPort, TimeSpan.FromSeconds(60), token)
+                    .WaitForPortAsync(LocalModuleRuntime.BlackboxPort, TimeSpan.FromSeconds(20), token)
                     .ConfigureAwait(true);
             }
             else
             {
-                var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(120);
-                while (DateTimeOffset.UtcNow < deadline && !LocalModuleRuntime.IsStandaloneDkgPortListening && !_disposed)
+                var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(30);
+                while (DateTimeOffset.UtcNow < deadline && !LocalModuleRuntime.AnyDkgPortListening && !_disposed)
                 {
                     await Task.Delay(TimeSpan.FromSeconds(2), token).ConfigureAwait(true);
                 }
@@ -1233,10 +1291,85 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
 
             await RefreshAsync().ConfigureAwait(true);
             var state = Modules.FirstOrDefault(item => item.Name == module);
+            if (state?.IsConnected == true)
+            {
+                InstallStatusText = $"{module} repaired and connected{(ok ? string.Empty : "; review the local log")}.";
+                return;
+            }
+
+            // Self-healing fallback: when fast restart did not bring the service online,
+            // run the full pinned in-place reinstall with live progress before reporting failure.
+            SetModuleActionLabel(module, "Repairing...");
+            InstallStatusText = $"{module} did not start from existing files; running full in-place repair...";
+            string? lastErrorLine = null;
+            IProgress<string> repairProgress = new Progress<string>(line =>
+            {
+                if (_disposed || string.IsNullOrWhiteSpace(line))
+                {
+                    return;
+                }
+
+                lastErrorLine = line;
+                InstallStatusText = line;
+            });
+
+            var reinstalled = await Task.Run(
+                () => isBlackbox
+                    ? _installer.InstallBlackboxAndWait(line => repairProgress.Report(line), forceReinstall: true)
+                    : _installer.InstallDkgAndWait(line => repairProgress.Report(line)),
+                CancellationToken.None).ConfigureAwait(true);
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (!reinstalled)
+            {
+                InstallStatusText = _installer.LastError
+                    ?? lastErrorLine
+                    ?? $"{module} full repair failed. Check local logs and internet connection, then try Repair again.";
+                return;
+            }
+
+            InstallStatusText = $"Waiting for {module} to become ready after repair...";
+            if (isBlackbox)
+            {
+                if (!LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort))
+                {
+                    await Task.Run(_installer.StartBlackboxDashboard).ConfigureAwait(true);
+                }
+
+                await LocalModuleRuntime
+                    .WaitForPortAsync(LocalModuleRuntime.BlackboxPort, TimeSpan.FromSeconds(30), token)
+                    .ConfigureAwait(true);
+            }
+            else
+            {
+                if (!LocalModuleRuntime.AnyDkgPortListening)
+                {
+                    await Task.Run(_installer.StartDkg).ConfigureAwait(true);
+                }
+
+                var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(90);
+                while (DateTimeOffset.UtcNow < deadline && !LocalModuleRuntime.AnyDkgPortListening && !_disposed)
+                {
+                    await Task.Delay(TimeSpan.FromSeconds(2), token).ConfigureAwait(true);
+                }
+            }
+
+            if (_disposed)
+            {
+                return;
+            }
+
+            await RefreshAsync().ConfigureAwait(true);
+            state = Modules.FirstOrDefault(item => item.Name == module);
             InstallStatusText = state?.IsConnected == true
-                ? $"{module} repaired and connected{(ok ? string.Empty : "; review the local log")}."
+                ? $"{module} repaired and connected."
                 : _installer.LastError
-                  ?? $"{module} did not answer after the repair. Check its local log, then try Repair again.";
+                  ?? lastErrorLine
+                  ?? $"{module} did not answer after full repair. Check local logs under %LOCALAPPDATA%\\Axiom\\logs.";
         }
         catch (OperationCanceledException) when (_disposed)
         {

@@ -334,6 +334,16 @@ public sealed class OptionalModuleInstaller
               Write-Warning "Vendor installer reported an error: $($_.Exception.Message)"
               $vendorExit = 1
             }
+            if ($vendorExit -ne 0 -and $storeBackend -eq 'auto') {
+              Write-Host 'Non-interactive auto store backend exited non-zero; retrying with -StoreBackend oxigraph...' -ForegroundColor Yellow
+              try {
+                & $installer -StoreBackend 'oxigraph'
+                if ($null -ne $LASTEXITCODE) { $vendorExit = $LASTEXITCODE }
+              } catch {
+                Write-Warning "Oxigraph fallback installer reported an error: $($_.Exception.Message)"
+                $vendorExit = 1
+              }
+            }
             if ($vendorExit -ne 0) {
               # The pinned vendor build can fail its own "dependency environment committed" check.
               # Repair it once with the vendor CLI; a usable venv is what Axiom actually needs.

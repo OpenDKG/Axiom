@@ -282,6 +282,7 @@ public static class LocalModuleRuntime
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        OptionalModuleInstaller.ApplyEffectivePath(startInfo);
 
         try
         {

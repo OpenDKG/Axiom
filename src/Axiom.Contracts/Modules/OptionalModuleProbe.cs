@@ -39,7 +39,7 @@ public sealed class OptionalModuleProbe : IDisposable
 
     public const string DefaultBlackboxUrl = "http://127.0.0.1:9700";
 
-    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(8);
 
     /// <summary>
     /// A synced DKG node can take several seconds to answer while it reopens its store. A 2 s
@@ -63,14 +63,16 @@ public sealed class OptionalModuleProbe : IDisposable
 
     /// <summary>
     /// Creates an HTTP client configured for fast loopback-only requests so Windows auto-proxy
-    /// (WPAD) detection cannot stall localhost health probes past their short timeout.
+    /// (WPAD) detection cannot stall localhost health probes past their short timeout, while
+    /// giving Windows 10 enough connect headroom (~2s closed-port WSAECONNREFUSED) to avoid false timeouts.
     /// </summary>
     public static HttpClient CreateLoopbackHttpClient(TimeSpan timeout)
     {
+        var connectMs = Math.Clamp((int)timeout.TotalMilliseconds, 1000, 3000);
         var handler = new SocketsHttpHandler
         {
             UseProxy = false,
-            ConnectTimeout = TimeSpan.FromSeconds(1),
+            ConnectTimeout = TimeSpan.FromMilliseconds(connectMs),
         };
         return new HttpClient(handler, disposeHandler: true) { Timeout = timeout };
     }
