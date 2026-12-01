@@ -1,3 +1,10 @@
+## What's in 1.5.9
+
+- **Up-to-date `PATH` across module launchers and Setup:** Added `OptionalModuleInstaller.BuildEffectivePath` / `ApplyEffectivePath` across `LaunchDkg()`, `LaunchBlackboxDashboard()`, `LocalModuleRuntime.RunProcess()`, and `Axiom.Setup` so newly installed Node.js LTS, Python 3.12, and Git work immediately without requiring a Windows reboot.
+- **Eliminated false Windows 10 loopback probe timeouts:** Raised `OptionalModuleProbe` Blackbox timeout from `2s` to `8s` and clamped loopback `ConnectTimeout` to `1–3s` so closed-port Windows 10 loopback probes return `NOT RUNNING` instead of timing out mid-connect.
+- **Non-interactive Blackbox Oxigraph fallback & stderr diagnostics:** Added `-StoreBackend 'oxigraph'` retry when `-StoreBackend 'auto'` exits non-zero non-interactively, and logged `BlackboxDashboardRuntime` stderr to `%LOCALAPPDATA%\Axiom\logs\blackbox-dashboard.log`.
+- **Self-healing Install & Repair:** Upgraded `SecurityPageViewModel` so in-app Install streams progress seamlessly and Repair automatically performs a full in-place reinstall when a fast service restart does not recover connectivity.
+
 ## What's in 1.5.8
 
 - **Pinned immutable Blackbox installer URL with retry & git fallback:** Replaced the Cloudflare-fronted `blackbox-w.umanitek.ai` redirect on Windows with the immutable pinned commit URL (`6df9193f8ba1d0a7adb39701d67c59b560408f8d`) matching Axiom's verified SHA-256 digest, added TLS 1.2 + stale cache cleanup + 3-attempt download retry + pinned `git fetch` fallback so fresh Windows installs never fail on HTTP `429` or upstream branch drift.
