@@ -1,3 +1,11 @@
+## What's in 1.5.10
+
+- **Seamless Privacy Shield across Windows, Linux, and macOS:** Added `PrivacyShieldProvisioner.ApplySeamlessDefaultsIfUnconfigured` and cross-platform `EnsureAppliedIfPendingAsync` on Windows, Linux, and macOS startup, retry logic in `SetupDefaults` and `PrivacyShieldController.StartServerLockedAsync` (preventing transient port-53 bind races from reverting adapter DNS), and automatic full-protection defaults (Strict, all 8 blocklists, DoH, automatic adapter DNS) when enabling Privacy Shield from the UI.
+- **Rate-limit-proof GitHub update checks:** Added automatic fallback in `UpdateCheckService` from `api.github.com` (`403`/`429`) to `HEAD https://github.com/OpenDKG/Axiom/releases/latest` + `SHA256SUMS.txt` verified downloads.
+- **Blackbox dashboard client & loopback HTTP hardening:** Disabled automatic HTTP redirects on `OptionalModuleProbe.CreateLoopbackHttpClient` and `BlackboxDashboardClient`, and verified the owning process on `127.0.0.1:9700` via shared `LoopbackListenerVerifier.Verify` before session token fetches and settings writes.
+- **Service-enforced protected-process list:** Moved the protected Windows/Axiom process list to `Axiom.Core.Protection.ProtectedProcesses` and enforced it in `IpcRequestDispatcher` so `protection.decide` refuses `Block` decisions for critical system or Axiom processes over IPC.
+- **Bundled DKG npm overrides:** Patched transitive dependencies in `Resources/dkg/package-lock.json` (`cross-spawn` `7.1.2`, `ws` `8.23.1`, `tar` `7.5.24`).
+
 ## What's in 1.5.9
 
 - **Up-to-date `PATH` across module launchers and Setup:** Added `OptionalModuleInstaller.BuildEffectivePath` / `ApplyEffectivePath` across `LaunchDkg()`, `LaunchBlackboxDashboard()`, `LocalModuleRuntime.RunProcess()`, and `Axiom.Setup` so newly installed Node.js LTS, Python 3.12, and Git work immediately without requiring a Windows reboot.
