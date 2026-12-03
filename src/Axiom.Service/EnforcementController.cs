@@ -21,6 +21,7 @@ public sealed class EnforcementController
 
     private readonly string _policyPath;
     private readonly bool _provisionDefaultIfMissing;
+    private readonly McpPinStore _mcpPinStore;
     private readonly object _gate = new();
     private readonly Dictionary<string, string> _fingerprints = new(StringComparer.Ordinal);
     private readonly Queue<string> _fingerprintOrder = new();
@@ -29,18 +30,28 @@ public sealed class EnforcementController
     private CachedPolicy? _cached;
 
     public EnforcementController()
-        : this(DefaultPolicyPath(), provisionDefaultIfMissing: true)
+        : this(DefaultPolicyPath(), provisionDefaultIfMissing: true, mcpPinStorePath: McpPinStore.DefaultStorePath())
     {
     }
 
-    public EnforcementController(string policyPath, bool provisionDefaultIfMissing = false)
+    public EnforcementController(
+        string policyPath,
+        bool provisionDefaultIfMissing = false,
+        string? mcpPinStorePath = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(policyPath);
         _policyPath = Path.GetFullPath(policyPath);
         _provisionDefaultIfMissing = provisionDefaultIfMissing;
+        var resolvedPinPath = string.IsNullOrWhiteSpace(mcpPinStorePath)
+            ? Path.Combine(Path.GetDirectoryName(_policyPath) ?? ".", "mcp-pins.json")
+            : mcpPinStorePath;
+        _mcpPinStore = new McpPinStore(resolvedPinPath);
     }
 
     public string PolicyPath => _policyPath;
+
+    /// <summary>Service-owned MCP server/tool pin store.</summary>
+    public McpPinStore McpPins => _mcpPinStore;
 
     /// <summary>Shared receipt journal for correlated host and OS boundary receipts.</summary>
     public EnforcementReceiptJournal ReceiptJournal => _journal;
@@ -202,7 +213,7 @@ public sealed class EnforcementController
             UtcTime = timestamp,
         };
 
-        var fingerprint = Fingerprint(action, policy.Revision);
+        var fingerprint = Fingerprint(action, policy.Revision, request.McpContext);
         lock (_gate)
         {
             if (_fingerprints.TryGetValue(request.RequestId, out var existing) &&
@@ -277,6 +288,60 @@ public sealed class EnforcementController
         return Task.FromResult(verdictDto with { ReceiptResult = recordedReceipt.ResultToken });
     }
 
+    /// <summary>
+    /// Verifies an MCP server identity and tool-definition set against the service-owned pin store
+    /// and records a redacted <see cref="EnforcementReceiptV1"/> entry in the hash-chained journal.
+    /// </summary>
+    public Task<McpVerifyPinResponse> VerifyMcpPinAsync(
+        McpVerifyPinRequest request,
+        string actorSid,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var timestamp = DateTimeOffset.UtcNow;
+        var policy = LoadPolicy();
+        var safeServerId = string.IsNullOrWhiteSpace(request.ServerId) ? "invalid" : request.ServerId;
+
+        if (string.IsNullOrWhiteSpace(actorSid))
+        {
+            var unauth = new McpVerifyPinResponse
+            {
+                PinRevision = 0,
+                Approved = [],
+                Blocked = request.Tools.Select(t => t.Name).Distinct(StringComparer.Ordinal).ToArray(),
+                Reason = "Unauthenticated caller.",
+                RequiresApproval = true,
+            };
+            RecordMcpPinReceipt(safeServerId, request, policy.Digest, unauth, EnforcementDecision.Unavailable, EnforcementReceiptResult.GuardUnavailable, timestamp);
+            return Task.FromResult(unauth);
+        }
+
+        if (!IsWellFormedPinRequest(request))
+        {
+            var invalid = new McpVerifyPinResponse
+            {
+                PinRevision = 0,
+                Approved = [],
+                Blocked = request.Tools.Select(t => t.Name).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct(StringComparer.Ordinal).ToArray(),
+                Reason = "Invalid MCP verify_pin request.",
+                RequiresApproval = true,
+            };
+            RecordMcpPinReceipt(safeServerId, request, policy.Digest, invalid, EnforcementDecision.Unavailable, EnforcementReceiptResult.GuardUnavailable, timestamp);
+            return Task.FromResult(invalid);
+        }
+
+        var response = _mcpPinStore.Verify(request);
+        var decision = response.RequiresApproval ? EnforcementDecision.Block : EnforcementDecision.Allow;
+        var receiptResult = response.RequiresApproval
+            ? EnforcementReceiptResult.HostDenySent
+            : EnforcementReceiptResult.Detected;
+
+        RecordMcpPinReceipt(safeServerId, request, policy.Digest, response, decision, receiptResult, timestamp);
+        return Task.FromResult(response);
+    }
+
     /// <summary>Default location of the opt-in policy file (machine scope: the service is LocalSystem).</summary>
     public static string DefaultPolicyPath() => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
@@ -300,6 +365,8 @@ public sealed class EnforcementController
         var safeRequestId = string.IsNullOrWhiteSpace(request.RequestId) ? "invalid" : request.RequestId;
         var safeHost = string.IsNullOrWhiteSpace(hostAdapter) ? "unknown" : hostAdapter;
 
+        var indicator = BuildIndicator(request);
+
         var receipt = EnforcementReceiptV1.Create(
             eventId: $"{safeRequestId}:{verdict.ReasonCode}",
             requestId: safeRequestId,
@@ -310,7 +377,7 @@ public sealed class EnforcementController
             decisionSource: string.Equals(verdict.ReasonCode, EnforcementReasonCodes.CommunityAdvisoryOnly, StringComparison.Ordinal)
                 ? "community_advisory"
                 : verdict.RuleId,
-            rawTargetOrIndicator: request.Target ?? request.ProcessPath,
+            rawTargetOrIndicator: indicator,
             requestedDecision: requestedDecision,
             boundary: boundary,
             result: result,
@@ -321,6 +388,73 @@ public sealed class EnforcementController
         _journal.TryAppend(receipt);
         return receipt;
     }
+
+    private void RecordMcpPinReceipt(
+        string serverId,
+        McpVerifyPinRequest request,
+        string policyDigest,
+        McpVerifyPinResponse response,
+        EnforcementDecision decision,
+        EnforcementReceiptResult result,
+        DateTimeOffset timestamp)
+    {
+        var requestId = $"mcp-pin:{serverId}:r{response.PinRevision}";
+        var indicator = string.Join(
+            '|',
+            serverId,
+            request.ExecutableSha256 ?? string.Empty,
+            request.ArgsSha256 ?? string.Empty,
+            $"rev={response.PinRevision}",
+            $"approved={response.Approved.Count}",
+            $"blocked={response.Blocked.Count}");
+
+        var receipt = EnforcementReceiptV1.Create(
+            eventId: $"{requestId}:{decision}",
+            requestId: requestId,
+            policyRevision: policyDigest,
+            hostAdapter: "mcp-guard",
+            hostVersion: request.ProtocolEra,
+            actionKind: AgentActionKind.ToolCall,
+            decisionSource: response.RequiresApproval ? "mcp:pin-required" : "mcp:pin-verified",
+            rawTargetOrIndicator: indicator,
+            requestedDecision: decision,
+            boundary: response.RequiresApproval ? EnforcementBoundaryKind.HostHook : EnforcementBoundaryKind.HostHook,
+            result: result,
+            observedSideEffect: EnforcementObservedSideEffect.Unknown,
+            verifiedBy: null,
+            timestampUtc: timestamp);
+
+        _journal.TryAppend(receipt);
+    }
+
+    private static string? BuildIndicator(EnforcementEvaluateRequest request)
+    {
+        if (request.McpContext is not { } mcp)
+        {
+            return request.Target ?? request.ProcessPath;
+        }
+
+        return string.Join(
+            '|',
+            mcp.ServerId ?? string.Empty,
+            mcp.McpTool ?? string.Empty,
+            mcp.ToolSchemaHash ?? string.Empty,
+            mcp.ArgumentsHash ?? string.Empty,
+            mcp.ServerExecutableHash ?? string.Empty,
+            $"rev={mcp.PinRevision}",
+            request.Target ?? request.ProcessPath ?? string.Empty);
+    }
+
+    private static bool IsWellFormedPinRequest(McpVerifyPinRequest request) =>
+        IsBounded(request.ServerId, MaximumIdentityLength, required: true) &&
+        IsBounded(request.ExecutablePath, MaximumTargetLength, required: true) &&
+        IsBounded(request.ExecutableSha256, MaximumIdentityLength, required: true) &&
+        IsBounded(request.ArgsSha256, MaximumIdentityLength, required: true) &&
+        IsBounded(request.Cwd, MaximumTargetLength, required: true) &&
+        request.Tools.Count <= 2048 &&
+        request.Tools.All(tool =>
+            IsBounded(tool.Name, MaximumIdentityLength, required: true) &&
+            IsBounded(tool.DefinitionSha256, MaximumIdentityLength, required: true));
 
     private static (EnforcementBoundaryKind Boundary, EnforcementReceiptResult Result) ClassifyVerdict(
         AgentActionVerdict verdict)
@@ -435,13 +569,19 @@ public sealed class EnforcementController
             ? !string.IsNullOrWhiteSpace(value) && value.Length <= maximum
             : value is null || value.Length <= maximum;
 
-    private static string Fingerprint(AgentActionRequest request, string revision) => string.Join(
+    private static string Fingerprint(AgentActionRequest request, string revision, McpContextDto? mcp) => string.Join(
         '|',
         request.AgentId,
         request.Kind.ToString(),
         request.Target ?? string.Empty,
         request.ProcessPath ?? string.Empty,
-        revision);
+        revision,
+        mcp?.ServerId ?? string.Empty,
+        mcp?.McpTool ?? string.Empty,
+        mcp?.ToolSchemaHash ?? string.Empty,
+        mcp?.ArgumentsHash ?? string.Empty,
+        mcp?.ServerExecutableHash ?? string.Empty,
+        mcp?.PinRevision.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty);
 
     private static EnforcementVerdictDto Unavailable(
         EnforcementEvaluateRequest request,

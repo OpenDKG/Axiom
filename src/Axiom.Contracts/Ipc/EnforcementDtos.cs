@@ -55,6 +55,73 @@ public sealed record EnforcementEvaluateRequest
     /// Without it the decision is observation strength and must not be shown as enforced.
     /// </summary>
     public bool HostSupportsDeny { get; init; }
+
+    /// <summary>Optional MCP tool-call metadata supplied by <c>Axiom.McpGuard</c>.</summary>
+    public McpContextDto? McpContext { get; init; }
+}
+
+/// <summary>Bounded MCP metadata attached to an <see cref="EnforcementEvaluateRequest"/>.</summary>
+public sealed record McpContextDto
+{
+    public string? ServerId { get; init; }
+
+    public string? McpTool { get; init; }
+
+    public string? ToolSchemaHash { get; init; }
+
+    public string? ArgumentsHash { get; init; }
+
+    public string? ServerExecutableHash { get; init; }
+
+    public string? ProtocolEra { get; init; }
+
+    public long PinRevision { get; init; }
+}
+
+/// <summary>One tool definition hash submitted during <c>mcp.verify_pin</c>.</summary>
+public sealed record McpToolPinDto
+{
+    public required string Name { get; init; }
+
+    public required string DefinitionSha256 { get; init; }
+
+    public string? Description { get; init; }
+
+    public string? InputSchemaSha256 { get; init; }
+}
+
+/// <summary>Request payload for the <c>mcp.verify_pin</c> IPC command.</summary>
+public sealed record McpVerifyPinRequest
+{
+    public required string ServerId { get; init; }
+
+    public required string ExecutablePath { get; init; }
+
+    public required string ExecutableSha256 { get; init; }
+
+    public required string ArgsSha256 { get; init; }
+
+    public required string Cwd { get; init; }
+
+    public IReadOnlyList<string> EnvKeys { get; init; } = [];
+
+    public string? ProtocolEra { get; init; }
+
+    public IReadOnlyList<McpToolPinDto> Tools { get; init; } = [];
+}
+
+/// <summary>Service-owned pin verification verdict returned by <c>mcp.verify_pin</c>.</summary>
+public sealed record McpVerifyPinResponse
+{
+    public long PinRevision { get; init; }
+
+    public IReadOnlyList<string> Approved { get; init; } = [];
+
+    public IReadOnlyList<string> Blocked { get; init; } = [];
+
+    public string? Reason { get; init; }
+
+    public bool RequiresApproval { get; init; }
 }
 
 /// <summary>The policy decision and its honest strength. It is not proof that the host obeyed it.</summary>

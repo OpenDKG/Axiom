@@ -78,4 +78,7 @@ public sealed class IpcRequestHandlers
 
     /// <summary>Snapshot of the redacted, hash-chained enforcement receipts.</summary>
     public Func<CancellationToken, Task<EnforcementReceiptsSnapshotDto>>? EnforcementReceipts { get; init; }
+
+    /// <summary>Verifies an MCP server identity and tool-definition set against the service-owned pin store.</summary>
+    public Func<McpVerifyPinRequest, string, CancellationToken, Task<McpVerifyPinResponse>>? McpVerifyPin { get; init; }
 }
