@@ -54,7 +54,7 @@ public sealed class P0BlackboxAndGuardRegressionTests : IDisposable
         using var warmResp = await http.GetAsync(new Uri("http://127.0.0.1:9700/api/session"));
         Assert.Equal(HttpStatusCode.OK, warmResp.StatusCode);
 
-        using var client = new BlackboxDashboardClient(http, new Uri("http://127.0.0.1:9700/"));
+        using var client = new BlackboxDashboardClient(http, new Uri("http://127.0.0.1:9700/"), BlackboxOwnedListener.Instance);
         var settings = await client.GetSettingsAsync(CancellationToken.None);
         Assert.Equal("block", settings["mode"]?.GetValue<string>());
     }

@@ -84,6 +84,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
         _serviceClient = serviceClient;
         _onboardingProtector = apiKeyProtector ?? new UnsupportedApiKeyProtector();
+        _listenerInspector = listenerInspector;
         IsServiceMode = source is ServiceSnapshotSource;
         var interaction = userInteraction ?? new NullUserInteraction();
         _ui = interaction;
@@ -166,7 +167,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             interaction,
             blackboxDialogs ?? new UnsupportedBlackboxDialogs(),
             timers,
-            serviceClient);
+            serviceClient,
+            listenerInspector: listenerInspector);
         AiAnalyst = new AiAnalystPageViewModel(
             _monitor,
             apiKeyProtector ?? new UnsupportedApiKeyProtector(),
@@ -685,6 +687,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 
     private readonly IApiKeyProtector _onboardingProtector;
+
+    private readonly ILoopbackListenerInspector? _listenerInspector;
     private PageViewModel? _activePage;
     private PageViewModel? _contextualReturnPage;
     private PageViewModel? _lastNavigationPage;
@@ -1247,7 +1251,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public Task RunOnboardingAsync(Window owner)
     {
         ArgumentNullException.ThrowIfNull(owner);
-        return FirstRunDialog.ShowAsync(owner, _onboardingProtector);
+        return FirstRunDialog.ShowAsync(owner, _onboardingProtector, _listenerInspector);
     }
 
     public void OpenAlert(AlertRecord alert)

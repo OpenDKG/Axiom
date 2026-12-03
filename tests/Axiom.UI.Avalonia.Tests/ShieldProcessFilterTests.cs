@@ -98,6 +98,18 @@ public sealed class ShieldProcessFilterTests
         Assert.False(ShieldProcessFilter.IsCriticalSystemProcess("curl.exe", @"C:\Tools\curl.exe"));
     }
 
+    /// <summary>
+    /// The service enforces the list from Axiom.Core, which cannot reference Axiom.Presentation;
+    /// its copies of the install-layout constants must stay equal to the Presentation ones.
+    /// </summary>
+    [Fact]
+    public void Shared_protected_list_uses_the_presentation_install_layout()
+    {
+        Assert.Equal(Axiom.Presentation.LinuxDaemonLayout.PackagePrefix, Axiom.Core.Protection.ProtectedProcesses.LinuxPackagePrefix);
+        Assert.Equal(Axiom.Presentation.LinuxDaemonLayout.ImageDirectory, Axiom.Core.Protection.ProtectedProcesses.LinuxImageDirectory);
+        Assert.Equal(Axiom.Presentation.MacBundleLayout.DaemonLabel, Axiom.Core.Protection.ProtectedProcesses.MacDaemonLabel);
+    }
+
     [Fact]
     public void Process_termination_target_rejects_mismatched_identity_or_invalid_pid()
     {

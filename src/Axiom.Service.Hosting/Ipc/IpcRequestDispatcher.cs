@@ -9,6 +9,7 @@ using Axiom.Contracts.NetworkRecovery;
 using Axiom.Contracts.Privacy;
 using Axiom.Contracts.Protection;
 using Axiom.Contracts.Threat;
+using Axiom.Core.Protection;
 
 namespace Axiom.Service.Hosting.Ipc;
 
@@ -575,6 +576,23 @@ public sealed class IpcRequestDispatcher
                             envelope.Id,
                             IpcErrorCodes.InvalidRequest,
                             "Decision payload is invalid.",
+                            cancellationToken).ConfigureAwait(false);
+                        break;
+                    }
+
+                    // The desktop never offers to block core OS processes, Microsoft-signed
+                    // executables or Axiom itself, but any same-user process can reach this
+                    // endpoint. Enforce the same list here so a caller cannot cut DNS/DHCP or lock
+                    // Axiom out by sending a block decision the UI would never send.
+                    if (decideRequest.Action == ProtectionDecisionAction.Block &&
+                        ProtectedProcesses.IsCriticalSystemProcess(decideRequest.AppName, decideRequest.AppPath))
+                    {
+                        _log?.Invoke($"Refused '{envelope.Type}' block for a protected executable from {actorSid}.");
+                        await WriteErrorAsync(
+                            stream,
+                            envelope.Id,
+                            IpcErrorCodes.InvalidRequest,
+                            ProtectedProcesses.BlockRefusal(decideRequest.AppName, decideRequest.AppPath),
                             cancellationToken).ConfigureAwait(false);
                         break;
                     }

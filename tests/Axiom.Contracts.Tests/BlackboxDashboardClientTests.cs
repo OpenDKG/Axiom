@@ -36,7 +36,7 @@ public sealed class BlackboxDashboardClientTests
         });
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var result = await client.SaveSettingsAsync(
             new JsonObject { ["mode"] = "block" },
             CancellationToken.None);
@@ -59,7 +59,7 @@ public sealed class BlackboxDashboardClientTests
                 : Json(HttpStatusCode.BadRequest, """{"ok":false,"errors":["invalid mode: nope"]}"""));
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var result = await client.SaveSettingsAsync(
             new JsonObject { ["mode"] = "nope" },
             CancellationToken.None);
@@ -106,7 +106,7 @@ public sealed class BlackboxDashboardClientTests
             """));
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var page = await client.GetAuditAsync(100, 0, CancellationToken.None);
 
         Assert.Equal(2, page.Total);
@@ -174,7 +174,7 @@ public sealed class BlackboxDashboardClientTests
             """));
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var page = await client.GetAuditAsync(100, 0, CancellationToken.None);
 
         Assert.Equal("sessions", page.Entries[0].Category);
@@ -220,7 +220,7 @@ public sealed class BlackboxDashboardClientTests
             """));
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var page = await client.GetAuditAsync(100, 0, CancellationToken.None);
 
         Assert.DoesNotContain("supersecretvalue", page.Entries[0].ActionSummary, StringComparison.Ordinal);
@@ -254,7 +254,7 @@ public sealed class BlackboxDashboardClientTests
             """));
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var sync = await client.GetVerifiedSyncAsync(CancellationToken.None);
 
         Assert.Equal("unavailable", sync.State);
@@ -294,7 +294,7 @@ public sealed class BlackboxDashboardClientTests
             """));
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var sync = await client.GetVerifiedSyncAsync(CancellationToken.None);
 
         Assert.Equal("synced", sync.State);
@@ -339,7 +339,7 @@ public sealed class BlackboxDashboardClientTests
         });
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var page = await client.GetVerifiedGraphAsync(16, 0, CancellationToken.None);
 
         Assert.Equal("/api/graph?tier=public&limit=16&offset=0", path);
@@ -382,7 +382,7 @@ public sealed class BlackboxDashboardClientTests
         });
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var result = await client.RequestSyncAsync(CancellationToken.None);
 
         Assert.True(result.Ok);
@@ -401,7 +401,7 @@ public sealed class BlackboxDashboardClientTests
                 : Json(HttpStatusCode.ServiceUnavailable, """{"ok":false,"errors":["DKG node offline"]}"""));
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var result = await client.RequestSyncAsync(CancellationToken.None);
 
         Assert.False(result.Ok);
@@ -417,7 +417,7 @@ public sealed class BlackboxDashboardClientTests
         });
 
         using var http = new HttpClient(handler);
-        using var client = new BlackboxDashboardClient(http);
+        using var client = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
 
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             client.GetSettingsAsync(CancellationToken.None));

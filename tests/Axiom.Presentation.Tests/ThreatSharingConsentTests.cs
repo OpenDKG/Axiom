@@ -72,7 +72,7 @@ public sealed class ThreatSharingConsentTests : IDisposable
         {
             BaseAddress = new Uri("http://127.0.0.1:9700/"),
         };
-        using var offlineClient = new BlackboxDashboardClient(offlineHttp);
+        using var offlineClient = new BlackboxDashboardClient(offlineHttp, listenerInspector: BlackboxOwnedListener.Instance);
         Assert.False(await BlackboxAutomaticSharingProvisioner.TryApplyToDashboardAsync(
             offlineClient, CancellationToken.None, marker));
         Assert.True(BlackboxAutomaticSharingProvisioner.IsPending(marker));
@@ -82,7 +82,7 @@ public sealed class ThreatSharingConsentTests : IDisposable
         {
             BaseAddress = new Uri("http://127.0.0.1:9700/"),
         };
-        using var onlineClient = new BlackboxDashboardClient(onlineHttp);
+        using var onlineClient = new BlackboxDashboardClient(onlineHttp, listenerInspector: BlackboxOwnedListener.Instance);
         Assert.True(await BlackboxAutomaticSharingProvisioner.TryApplyToDashboardAsync(
             onlineClient, CancellationToken.None, marker));
         Assert.Equal(true, saved);

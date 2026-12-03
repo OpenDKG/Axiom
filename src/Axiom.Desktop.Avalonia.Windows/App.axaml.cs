@@ -218,7 +218,7 @@ public partial class App : Application
                 {
                     if (!_exiting)
                     {
-                        await FirstRunDialog.ShowAsync(window, protector).ConfigureAwait(true);
+                        await FirstRunDialog.ShowAsync(window, protector, listenerInspector).ConfigureAwait(true);
                     }
                 });
             }
