@@ -174,7 +174,7 @@ internal static class SetupDefaults
 
                 var client = new IpcPipeClient(
                     connectTimeout: TimeSpan.FromSeconds(2),
-                    requestTimeout: TimeSpan.FromMinutes(5));
+                    requestTimeout: TimeSpan.FromSeconds(45));
 
                 if (!await WaitForServiceAsync(client, report, cancellationToken).ConfigureAwait(false))
                 {
@@ -256,26 +256,7 @@ internal static class SetupDefaults
 
                         if (privacy.Running)
                         {
-                            try
-                            {
-                                report($"Privacy Shield: downloading and compiling all {privacySettings.EnabledSourceIds.Count} blocklist sources...");
-                                var updated = await client
-                                    .SendAsync<PrivacyShieldStatus>(
-                                        IpcCommandTypes.PrivacySourcesUpdate,
-                                        null,
-                                        cancellationToken)
-                                    .ConfigureAwait(false);
-                                var entries = updated.Sources.Sum(source => source.Entries);
-                                marker["privacyEntries"] = entries;
-                                report(updated.LastError is { Length: > 0 } error
-                                    ? "Privacy Shield blocklists: " + error
-                                    : $"Privacy Shield blocklists: {entries:N0} entries compiled.");
-                            }
-                            catch (Exception exception) when (exception is IpcClientException or IOException)
-                            {
-                                report("Privacy Shield blocklists could not be downloaded; starter rules remain: " +
-                                       exception.Message);
-                            }
+                            report($"Privacy Shield blocklists: all {privacySettings.EnabledSourceIds.Count} sources queued for automatic background download by Axiom Service.");
                         }
                     }
                     catch (Exception exception) when (exception is IpcClientException or IOException)

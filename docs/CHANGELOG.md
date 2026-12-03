@@ -1,3 +1,7 @@
+## What's in 1.6.2
+
+- **Fast non-blocking Setup (~30–45 seconds):** Removed the blocking `PrivacySourcesUpdate` wait from `SetupDefaults` and `PrivacyShieldProvisioner` so `Axiom-Setup.exe` finishes immediately after configuring the service while `PrivacyShieldWorker` downloads and compiles all 8 blocklist sources automatically in the background.
+
 ## What's in 1.6.1
 
 - **Updated Setup GUI for the lightweight Complete profile:** Updated `SetupNativeWindow` so the default **Complete** card reflects `~30–60 sec setup` with `MCP Guard, DKG Edge Lite & 11 hooks`, keeps legacy Blackbox and local Node.js DKG unchecked when toggling modes, and labels them as optional legacy modules.

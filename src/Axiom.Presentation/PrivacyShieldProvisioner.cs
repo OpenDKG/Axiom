@@ -115,11 +115,8 @@ public static class PrivacyShieldProvisioner
                     return false;
                 }
 
-                var updateClient = new IpcPipeClient(requestTimeout: TimeSpan.FromMinutes(5));
-                await updateClient.SendAsync<PrivacyShieldStatus>(
-                    IpcCommandTypes.PrivacySourcesUpdate,
-                    new { },
-                    cancellationToken).ConfigureAwait(false);
+                // PrivacyConfigure already signals PrivacyShieldWorker to download missing/stale
+                // blocklist sources in the background without blocking setup or desktop startup.
                 return true;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
