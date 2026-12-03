@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using Axiom.Contracts.Blackbox;
+using Axiom.Contracts.Modules;
 using Axiom.Presentation;
 
 namespace Axiom.UI.Avalonia;
@@ -118,7 +119,10 @@ public sealed class FirstRunDialog : Window
         }
     }
 
-    public static async Task<bool> ShowAsync(Window owner, IApiKeyProtector protector)
+    public static async Task<bool> ShowAsync(
+        Window owner,
+        IApiKeyProtector protector,
+        ILoopbackListenerInspector? listenerInspector = null)
     {
         var dialog = new FirstRunDialog(protector);
         await dialog.ShowDialog(owner).ConfigureAwait(true);
@@ -166,7 +170,7 @@ public sealed class FirstRunDialog : Window
         if (settings.Blackbox && dialog._automaticSharing.IsChecked == true)
         {
             BlackboxAutomaticSharingProvisioner.TryMarkPending();
-            using var blackboxClient = new BlackboxDashboardClient();
+            using var blackboxClient = new BlackboxDashboardClient(listenerInspector: listenerInspector);
             await BlackboxAutomaticSharingProvisioner
                 .TryApplyToDashboardAsync(blackboxClient, CancellationToken.None)
                 .ConfigureAwait(true);

@@ -27,7 +27,7 @@ public sealed class ThreatSharingControlTests
             () => reportState,
             value => reportState = value);
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:9700/") };
-        using var blackbox = new BlackboxDashboardClient(http);
+        using var blackbox = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var ui = new StubUserInteraction(confirmResult: true);
         var dialogs = new StubBlackboxDialogs();
         var service = new StubThreatShareService();
@@ -71,7 +71,7 @@ public sealed class ThreatSharingControlTests
             () => reportState,
             value => reportState = value);
         using var http = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:9700/") };
-        using var blackbox = new BlackboxDashboardClient(http);
+        using var blackbox = new BlackboxDashboardClient(http, listenerInspector: BlackboxOwnedListener.Instance);
         var ui = new StubUserInteraction(confirmResult: true);
         var service = new StubThreatShareService();
         var aiCandidate = new ThreatShareCandidate

@@ -12,6 +12,7 @@ using CommunityToolkit.Mvvm.Input;
 using Axiom.Contracts;
 using Axiom.Contracts.Agents;
 using Axiom.Contracts.Blackbox;
+using Axiom.Contracts.Modules;
 using Axiom.Contracts.Ipc;
 using Axiom.Contracts.Threat;
 using Axiom.Presentation;
@@ -117,7 +118,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         IBlackboxDialogService dialogs,
         IUiTimerFactory timers,
         IServiceRequestClient? serviceClient = null,
-        BlackboxDashboardClient? blackboxClient = null)
+        BlackboxDashboardClient? blackboxClient = null,
+        ILoopbackListenerInspector? listenerInspector = null)
         : base("Agent Protection", "Hooks, DKG and Blackbox protection for local AI agents", "\uE99A")
     {
         Security = security ?? throw new ArgumentNullException(nameof(security));
@@ -128,7 +130,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         _ui = ui;
         _dialogs = dialogs;
         _serviceClient = serviceClient;
-        _client = blackboxClient ?? new BlackboxDashboardClient();
+        _client = blackboxClient ?? new BlackboxDashboardClient(listenerInspector: listenerInspector);
         if (!IsAvailable)
         {
             _threatShareQueueText = "Indicator preview is unavailable in Store builds.";

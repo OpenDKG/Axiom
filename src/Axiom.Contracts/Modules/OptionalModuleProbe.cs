@@ -65,6 +65,7 @@ public sealed class OptionalModuleProbe : IDisposable
     /// Creates an HTTP client configured for fast loopback-only requests so Windows auto-proxy
     /// (WPAD) detection cannot stall localhost health probes past their short timeout, while
     /// giving Windows 10 enough connect headroom (~2s closed-port WSAECONNREFUSED) to avoid false timeouts.
+    /// Redirects are never followed.
     /// </summary>
     public static HttpClient CreateLoopbackHttpClient(TimeSpan timeout)
     {
@@ -72,6 +73,9 @@ public sealed class OptionalModuleProbe : IDisposable
         var handler = new SocketsHttpHandler
         {
             UseProxy = false,
+            // A loopback module never needs a redirect; following one would carry the request
+            // (and any token header on it) to wherever the listener points.
+            AllowAutoRedirect = false,
             ConnectTimeout = TimeSpan.FromMilliseconds(connectMs),
         };
         return new HttpClient(handler, disposeHandler: true) { Timeout = timeout };
@@ -334,88 +338,11 @@ public sealed class OptionalModuleProbe : IDisposable
         }
     }
 
-    /// <summary>
-    /// Ties the listener to the module runtime where the host can see it. A mismatched owner turns a
-    /// schema-valid port into UNKNOWN; an unreadable owner keeps the schema result but never grants
-    /// the endpoint privileged settings.
-    /// </summary>
-    private ModuleEndpointIdentity VerifyIdentity(Uri endpoint, bool dkg)
-    {
-        if (_listenerInspector is null)
-        {
-            return new ModuleEndpointIdentity
-            {
-                Level = ModuleEndpointIdentityLevel.Unverified,
-                Detail = "owning process not inspected on this host",
-            };
-        }
-
-        ModuleListenerOwner? owner;
-        try
-        {
-            owner = _listenerInspector.FindOwner(endpoint);
-        }
-        catch (Exception exception) when (exception is
-                     InvalidOperationException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
-        {
-            return new ModuleEndpointIdentity
-            {
-                Level = ModuleEndpointIdentityLevel.Unverified,
-                Detail = "owning process could not be read",
-            };
-        }
-
-        if (owner is null || string.IsNullOrWhiteSpace(owner.ProcessName))
-        {
-            return new ModuleEndpointIdentity
-            {
-                Level = ModuleEndpointIdentityLevel.Unverified,
-                Detail = "listening process not resolved",
-            };
-        }
-
-        var runtime = dkg ? IsDkgRuntime(owner.ProcessName) : IsBlackboxRuntime(owner.ProcessName);
-        if (!runtime)
-        {
-            return new ModuleEndpointIdentity
-            {
-                Level = ModuleEndpointIdentityLevel.ProcessMismatch,
-                Detail = $"process {owner.ProcessName} (PID {owner.ProcessId})",
-                ProcessId = owner.ProcessId,
-                ProcessName = owner.ProcessName,
-            };
-        }
-
-        var evidence = $"{owner.ExecutablePath} {owner.CommandLine}";
-        var token = dkg ? "dkg" : "blackbox";
-        var named = evidence.Contains(token, StringComparison.OrdinalIgnoreCase);
-
-        return new ModuleEndpointIdentity
-        {
-            Level = named ? ModuleEndpointIdentityLevel.ProcessObserved : ModuleEndpointIdentityLevel.Unverified,
-            Detail = named
-                ? $"process {owner.ProcessName} (PID {owner.ProcessId}) names {token}"
-                : $"process {owner.ProcessName} (PID {owner.ProcessId}) without {token} evidence",
-            ProcessId = owner.ProcessId,
-            ProcessName = owner.ProcessName,
-        };
-    }
-
-    private static bool IsDkgRuntime(string processName) =>
-        RuntimeName(processName).Equals("node", StringComparison.OrdinalIgnoreCase)
-        || RuntimeName(processName).Equals("dkg", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsBlackboxRuntime(string processName) =>
-        RuntimeName(processName).Equals("node", StringComparison.OrdinalIgnoreCase)
-        || RuntimeName(processName).Equals("blackbox", StringComparison.OrdinalIgnoreCase)
-        || RuntimeName(processName).Equals("hermes", StringComparison.OrdinalIgnoreCase)
-        || RuntimeName(processName).StartsWith("python", StringComparison.OrdinalIgnoreCase);
-
-    /// <summary>Windows reports "node.exe"; the runtime match must not depend on the suffix.</summary>
-    private static string RuntimeName(string processName) =>
-        processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
-            ? processName[..^4]
-            : processName;
+    private ModuleEndpointIdentity VerifyIdentity(Uri endpoint, bool dkg) =>
+        LoopbackListenerVerifier.Verify(
+            _listenerInspector,
+            endpoint,
+            dkg ? LoopbackModuleKind.Dkg : LoopbackModuleKind.Blackbox);
 
     private static string IdentitySentence(ModuleEndpointIdentity identity) => identity.Level switch
     {

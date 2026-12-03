@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using Axiom.Contracts.Modules;
 
 namespace Axiom.Contracts.Blackbox;
 
@@ -242,8 +243,17 @@ public sealed record BlackboxSyncResult(bool Ok, string Message);
 public sealed record BlackboxSaveResult(bool Ok, IReadOnlyList<string> Errors, JsonObject? Settings);
 
 /// <summary>
-/// Read/write client for the local Blackbox dashboard. It is intentionally loopback-only and
-/// never logs the session token or raw tool arguments.
+/// Thrown before a session token is fetched or a write is sent when the process listening on the
+/// dashboard port could not be tied to Blackbox. Derives from <see cref="HttpRequestException"/>
+/// so every caller's existing "dashboard unavailable" handling applies.
+/// </summary>
+public sealed class BlackboxListenerUnverifiedException(string message) : HttpRequestException(message);
+
+/// <summary>
+/// Read/write client for the local Blackbox dashboard. It is intentionally loopback-only, never
+/// follows redirects and never logs the session token or raw tool arguments. Before it fetches the
+/// session token or sends any write it requires the listening process to be the Blackbox runtime
+/// (<see cref="LoopbackListenerVerifier"/>), the same owner rule the status probe applies.
 /// </summary>
 public sealed class BlackboxDashboardClient : IDisposable
 {
@@ -255,7 +265,12 @@ public sealed class BlackboxDashboardClient : IDisposable
 
     private readonly bool _ownsHttpClient;
 
-    public BlackboxDashboardClient(HttpClient? httpClient = null, Uri? baseUri = null)
+    private readonly ILoopbackListenerInspector? _listenerInspector;
+
+    public BlackboxDashboardClient(
+        HttpClient? httpClient = null,
+        Uri? baseUri = null,
+        ILoopbackListenerInspector? listenerInspector = null)
     {
         var uri = baseUri ?? new Uri("http://127.0.0.1:9700/");
         if (!uri.IsLoopback)
@@ -264,14 +279,45 @@ public sealed class BlackboxDashboardClient : IDisposable
         }
 
         _baseUri = uri;
+        _listenerInspector = listenerInspector;
         if (httpClient is null)
         {
-            _http = new HttpClient { BaseAddress = uri, Timeout = TimeSpan.FromSeconds(15) };
+            // No proxy, no redirects: a redirect would carry the token header off the dashboard.
+            _http = OptionalModuleProbe.CreateLoopbackHttpClient(TimeSpan.FromSeconds(15));
+            _http.BaseAddress = uri;
             _ownsHttpClient = true;
         }
         else
         {
             _http = httpClient;
+        }
+    }
+
+    /// <summary>
+    /// When no inspector is supplied, whether the token fetch and writes are refused. Windows always
+    /// has an inspector (WindowsLoopbackListenerInspector), so a missing one there is a wiring
+    /// error and fails closed. macOS and Linux hosts have no inspector yet; there the owner check
+    /// cannot run and only a mismatch reported by a supplied inspector refuses.
+    /// </summary>
+    internal bool RequireOwnerInspection { get; init; } = OperatingSystem.IsWindows();
+
+    /// <summary>
+    /// Refuses unless the dashboard listener is the Blackbox runtime. Called before the session
+    /// token is fetched and again immediately before each write.
+    /// </summary>
+    private void EnsureListenerVerified()
+    {
+        if (_listenerInspector is null && !RequireOwnerInspection)
+        {
+            return;
+        }
+
+        var identity = LoopbackListenerVerifier.Verify(_listenerInspector, _baseUri, LoopbackModuleKind.Blackbox);
+        if (identity.Level != ModuleEndpointIdentityLevel.ProcessObserved)
+        {
+            throw new BlackboxListenerUnverifiedException(
+                $"The process on {_baseUri.Host}:{_baseUri.Port} could not be verified as Blackbox ({identity.Detail}); " +
+                "Axiom did not send the session token or the change.");
         }
     }
 
@@ -282,6 +328,7 @@ public sealed class BlackboxDashboardClient : IDisposable
 
     public async Task<string> GetSessionTokenAsync(CancellationToken cancellationToken)
     {
+        EnsureListenerVerified();
         using var document = await GetJsonAsync("api/session", cancellationToken).ConfigureAwait(false);
         if (document.RootElement.TryGetProperty("token", out var token) &&
             token.ValueKind == JsonValueKind.String &&
@@ -306,6 +353,7 @@ public sealed class BlackboxDashboardClient : IDisposable
                 "application/json"),
         };
         request.Headers.Add("X-Blackbox-Token", token);
+        EnsureListenerVerified();
 
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
         var body = await ReadBoundedAsync(response, cancellationToken).ConfigureAwait(false);
@@ -466,6 +514,7 @@ public sealed class BlackboxDashboardClient : IDisposable
             Content = new StringContent("{}", Encoding.UTF8, "application/json"),
         };
         request.Headers.Add("X-Blackbox-Token", token);
+        EnsureListenerVerified();
 
         using var response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
         var body = await ReadBoundedAsync(response, cancellationToken).ConfigureAwait(false);
