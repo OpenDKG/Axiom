@@ -221,13 +221,27 @@ internal static class SetupDefaults
                 {
                     try
                     {
-                        var privacy = await client
-                            .SendAsync<PrivacyShieldStatus>(
-                                IpcCommandTypes.PrivacyConfigure,
-                                privacySettings,
-                                cancellationToken)
-                            .ConfigureAwait(false);
-                        marker["privacyEnabled"] = privacy.Enabled && privacy.Running;
+                        PrivacyShieldStatus? privacy = null;
+                        for (var attempt = 0; attempt < 3; attempt++)
+                        {
+                            privacy = await client
+                                .SendAsync<PrivacyShieldStatus>(
+                                    IpcCommandTypes.PrivacyConfigure,
+                                    privacySettings,
+                                    cancellationToken)
+                                .ConfigureAwait(false);
+                            if (privacy.Running && string.IsNullOrWhiteSpace(privacy.LastError))
+                            {
+                                break;
+                            }
+
+                            if (attempt < 2)
+                            {
+                                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+                            }
+                        }
+
+                        marker["privacyEnabled"] = privacy!.Enabled && privacy.Running;
                         report(privacy.Running
                             ? $"Privacy Shield: resolver enabled on port 53 (Strict, all {privacySettings.EnabledSourceIds.Count} sources selected)."
                             : "Privacy Shield: enabled, but the resolver is not running yet: " + privacy.Detail);

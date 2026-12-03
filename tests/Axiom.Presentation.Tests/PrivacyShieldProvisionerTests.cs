@@ -62,4 +62,34 @@ public sealed class PrivacyShieldProvisionerTests
     {
         Assert.Equal(expected, PrivacyShieldProvisioner.IsCompleteProfile(json));
     }
+
+    [Fact]
+    public void ApplySeamlessDefaultsIfUnconfigured_upgrades_empty_enabled_request_and_preserves_custom_selection()
+    {
+        var unconfigured = new PrivacyShieldSettings { Enabled = true };
+        var upgraded = PrivacyShieldProvisioner.ApplySeamlessDefaultsIfUnconfigured(unconfigured);
+
+        Assert.True(upgraded.Enabled);
+        Assert.Equal(PrivacyShieldProfile.Strict, upgraded.Profile);
+        Assert.Equal(PrivacyShieldSourceCatalog.All.Count, upgraded.EnabledSourceIds.Count);
+        Assert.True(upgraded.AutoPointAdapterDns);
+        Assert.True(upgraded.AutoUpdateSources);
+        Assert.True(upgraded.EncryptDnsViaDoh);
+        Assert.Equal(PrivacyShieldPolicy.DefaultDohUpstream, upgraded.UpstreamDns);
+
+        var custom = new PrivacyShieldSettings
+        {
+            Enabled = true,
+            Profile = PrivacyShieldProfile.Balanced,
+            EnabledSourceIds = ["hagezi-pro"],
+            AutoPointAdapterDns = false,
+        };
+        var preserved = PrivacyShieldProvisioner.ApplySeamlessDefaultsIfUnconfigured(custom);
+        Assert.Equal(PrivacyShieldProfile.Balanced, preserved.Profile);
+        Assert.Equal(["hagezi-pro"], preserved.EnabledSourceIds);
+        Assert.False(preserved.AutoPointAdapterDns);
+
+        var disabled = new PrivacyShieldSettings { Enabled = false };
+        Assert.Same(disabled, PrivacyShieldProvisioner.ApplySeamlessDefaultsIfUnconfigured(disabled));
+    }
 }

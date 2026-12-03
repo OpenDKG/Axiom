@@ -60,29 +60,143 @@ public static class PrivacyShieldProvisioner
     }
 
     /// <summary>
+    /// Upgrades an unconfigured enabled request (zero blocklist sources selected) to the seamless
+    /// full-protection preset (Strict, all pinned sources, encrypted DoH, and automatic adapter DNS)
+    /// while preserving explicit user selections once configured.
+    /// </summary>
+    public static PrivacyShieldSettings ApplySeamlessDefaultsIfUnconfigured(PrivacyShieldSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        if (!settings.Enabled || settings.EnabledSourceIds.Count > 0)
+        {
+            return settings;
+        }
+
+        return settings with
+        {
+            Profile = PrivacyShieldProfile.Strict,
+            Categories = PrivacyShieldCategories.ForProfile(PrivacyShieldProfile.Strict)
+                         | PrivacyCategory.Custom,
+            Port = settings.Port <= 0 ? 53 : settings.Port,
+            UpstreamDns = string.IsNullOrWhiteSpace(settings.UpstreamDns)
+                ? PrivacyShieldPolicy.DefaultDohUpstream
+                : settings.UpstreamDns,
+            EncryptDnsViaDoh = true,
+            EnabledSourceIds = PrivacyShieldSourceCatalog.All.Select(source => source.Id).ToArray(),
+            AutoPointAdapterDns = true,
+            AutoUpdateSources = true,
+            AutoUpdateIntervalHours = settings.AutoUpdateIntervalHours > 0 ? settings.AutoUpdateIntervalHours : 24,
+        };
+    }
+
+    /// <summary>
     /// Pushes the preset to the service and asks it to download the blocklists. Best effort: a
     /// stopped service must not fail provisioning, the files remain for the next start.
     /// </summary>
     public static async Task<bool> ApplyAsync(CancellationToken cancellationToken)
     {
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            try
+            {
+                var client = new IpcPipeClient(requestTimeout: TimeSpan.FromSeconds(60));
+                var status = await client.SendAsync<PrivacyShieldStatus>(
+                    IpcCommandTypes.PrivacyConfigure,
+                    CompleteProfileSettings(),
+                    cancellationToken).ConfigureAwait(false);
+                if (!status.Enabled || !status.Running)
+                {
+                    if (attempt < 4)
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+
+                    return false;
+                }
+
+                var updateClient = new IpcPipeClient(requestTimeout: TimeSpan.FromMinutes(5));
+                await updateClient.SendAsync<PrivacyShieldStatus>(
+                    IpcCommandTypes.PrivacySourcesUpdate,
+                    new { },
+                    cancellationToken).ConfigureAwait(false);
+                return true;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return false;
+            }
+            catch (Exception exception) when (exception is IpcClientException or IOException or TimeoutException)
+            {
+                if (attempt < 4)
+                {
+                    try
+                    {
+                        await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Ensures a freshly installed or previously unconfigured service receives the complete
+    /// Privacy Shield preset on startup, even when Setup wrote the user file before the service
+    /// pipe was reachable. Respects an explicit user disable or custom configuration on the service.
+    /// </summary>
+    public static async Task<bool> EnsureAppliedIfPendingAsync(
+        string localAppData,
+        CancellationToken cancellationToken)
+    {
+        var privacyConfigPath = Path.Combine(localAppData, "Axiom", "privacy-shield.json");
+        if (!File.Exists(privacyConfigPath))
+        {
+            WriteSettings(localAppData);
+            return await ApplyAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        string? json = null;
         try
         {
-            var client = new IpcPipeClient(requestTimeout: TimeSpan.FromSeconds(60));
-            await client.SendAsync<PrivacyShieldStatus>(
-                IpcCommandTypes.PrivacyConfigure,
-                CompleteProfileSettings(),
+            json = File.ReadAllText(privacyConfigPath);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+
+        if (!IsCompleteProfile(json))
+        {
+            return false;
+        }
+
+        try
+        {
+            var client = new IpcPipeClient(connectTimeout: TimeSpan.FromSeconds(2), requestTimeout: TimeSpan.FromSeconds(15));
+            var status = await client.SendAsync<PrivacyShieldStatus>(
+                IpcCommandTypes.PrivacyStatus,
+                null,
                 cancellationToken).ConfigureAwait(false);
-            var updateClient = new IpcPipeClient(requestTimeout: TimeSpan.FromMinutes(5));
-            await updateClient.SendAsync<PrivacyShieldStatus>(
-                IpcCommandTypes.PrivacySourcesUpdate,
-                new { },
-                cancellationToken).ConfigureAwait(false);
-            return true;
+            var serviceUnconfigured = !status.Enabled &&
+                                      status.Settings.EnabledSourceIds.Count == 0 &&
+                                      !status.Settings.AutoPointAdapterDns;
+            if (!serviceUnconfigured)
+            {
+                return status.Enabled;
+            }
         }
         catch (Exception exception) when (exception is IpcClientException or IOException or TimeoutException or OperationCanceledException)
         {
             return false;
         }
+
+        return await ApplyAsync(cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>True when the settings file asks for the Strict profile with all sources enabled.</summary>

@@ -525,16 +525,33 @@ public sealed class PrivacyShieldController : IAsyncDisposable
     private async Task StartServerLockedAsync(CancellationToken cancellationToken)
     {
         await StopServerLockedAsync().ConfigureAwait(false);
-        if (TryCreateServer(_settings, out var server, out var error, out var warning))
+        string? error = null;
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            var combinedWarning = CombineWarnings(warning, NotifyResolverStarted(server));
-            lock (_statusGate)
+            if (TryCreateServer(_settings, out var server, out error, out var warning))
             {
-                _server = server;
-                _lastError = combinedWarning;
+                var combinedWarning = CombineWarnings(warning, NotifyResolverStarted(server));
+                lock (_statusGate)
+                {
+                    _server = server;
+                    _lastError = combinedWarning;
+                }
+
+                EnsureConfiguredAdapterDns();
+                return;
             }
 
-            return;
+            if (attempt == 0 && !cancellationToken.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
         }
 
         lock (_statusGate)

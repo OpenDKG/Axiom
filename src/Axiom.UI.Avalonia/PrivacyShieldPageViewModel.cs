@@ -665,6 +665,11 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         try
         {
             var settings = BuildSettings();
+            if (!_resolverActive && settings.Enabled && settings.EnabledSourceIds.Count == 0)
+            {
+                settings = PrivacyShieldProvisioner.ApplySeamlessDefaultsIfUnconfigured(settings);
+            }
+
             if (!ValidateSettingsSize(settings))
             {
                 return;
@@ -706,6 +711,11 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         try
         {
             var settings = BuildSettings() with { Enabled = enabled };
+            if (enabled && !_resolverActive && settings.EnabledSourceIds.Count == 0)
+            {
+                settings = PrivacyShieldProvisioner.ApplySeamlessDefaultsIfUnconfigured(settings);
+            }
+
             if (!ValidateSettingsSize(settings))
             {
                 return false;
@@ -788,6 +798,11 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         try
         {
             var settings = BuildSettings();
+            if (!_resolverActive && settings.Enabled && settings.EnabledSourceIds.Count == 0)
+            {
+                settings = PrivacyShieldProvisioner.ApplySeamlessDefaultsIfUnconfigured(settings);
+            }
+
             if (!ValidateSettingsSize(settings))
             {
                 return;
