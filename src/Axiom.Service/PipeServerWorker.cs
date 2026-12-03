@@ -122,6 +122,10 @@ public sealed partial class PipeServerWorker(
             EnforcementReceipts = enforcement is null
                 ? null
                 : cancellationToken => Task.FromResult(enforcement.GetReceipts()),
+            McpVerifyPin = enforcement is null
+                ? null
+                : (request, actorSid, cancellationToken) =>
+                    enforcement.VerifyMcpPinAsync(request, actorSid, cancellationToken),
         };
 
         var dispatcher = new IpcRequestDispatcher(

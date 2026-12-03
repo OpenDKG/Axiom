@@ -118,6 +118,10 @@ public static class IpcCommandAccess
         // requests) and can add an entry to the request-id replay cache, and its verdict
         // discloses the matching rule: a state change, so it needs write access.
         IpcCommandTypes.EnforcementEvaluate,
+
+        // MCP pin verification updates the service-owned pin store (pending entries) and appends
+        // a redacted receipt to the enforcement journal, so it requires write access.
+        IpcCommandTypes.McpVerifyPin,
     };
 
     /// <summary>The class of a command; unknown and null commands count as writes.</summary>
