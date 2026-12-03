@@ -20,7 +20,7 @@ usage() {
     printf '%s\n' \
         'Usage: install-from-github.sh [--light|--complete|--optional [--with-blackbox] [--with-dkg] [--with-agent-hooks]]' \
         '  --light (default)  Install Axiom seamlessly without AI agent modules or hooks.' \
-        '  --complete         Install Axiom plus the pinned Umanitek Blackbox runtime, local Oxigraph DKG node, and AI agent hooks.' \
+        '  --complete         Install Axiom with Firewall Shield, Privacy Shield, AI agent hooks, and lightweight native stack.' \
         '  --optional         Customize which AI agent components are installed alongside Axiom (--with-*/--no-*).'
 }
 
@@ -242,8 +242,6 @@ install_agent_modules() (
     fi
 
     if $install_hooks; then
-        [[ -x $runtime/axiom-blackbox-python ]] ||
-            fail 'Agent hooks require the Axiom-managed Blackbox runtime. Rerun with --with-blackbox (or --complete).'
         "$desktop" --axiom-unix-agent-setup refresh ||
             fail 'Agent setup finished, but Axiom could not refresh its agent hooks.'
     fi
@@ -370,8 +368,8 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --complete|--full)
             mode='complete'
-            install_blackbox=true
-            install_dkg=true
+            install_blackbox=false
+            install_dkg=false
             install_hooks=true
             ;;
         --light|--partial|--no-hooks)
@@ -418,21 +416,6 @@ while [[ $# -gt 0 ]]; do
     esac
     shift
 done
-
-if $install_hooks && ! $install_blackbox && ! $install_dkg; then
-    has_blackbox_runtime=false
-    if [[ $(uname -s) == Darwin ]]; then
-        if [[ -x "$HOME/Library/Application Support/Axiom/modules/blackbox/agent-blackbox/axiom-blackbox-python" || \
-              -x "$HOME/.local/share/Axiom/modules/blackbox/agent-blackbox/axiom-blackbox-python" ]]; then
-            has_blackbox_runtime=true
-        fi
-    elif [[ -x "${XDG_DATA_HOME:-$HOME/.local/share}/Axiom/modules/blackbox/agent-blackbox/axiom-blackbox-python" ]]; then
-        has_blackbox_runtime=true
-    fi
-    if ! $has_blackbox_runtime; then
-        fail 'Agent hooks require the Axiom-managed Blackbox runtime. Pass --with-blackbox (or --complete) on a clean host.'
-    fi
-fi
 
 case "$(uname -s)" in
     Linux) install_linux ;;

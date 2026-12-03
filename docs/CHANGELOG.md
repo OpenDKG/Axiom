@@ -1,3 +1,9 @@
+## What's in 1.6.0
+
+- **Lightweight native architecture across Windows, Linux, and macOS:** Removed heavy external Python/Hermes Blackbox and local Node.js DKG node downloads from default Complete installs (`SetupOptions`, `SetupInstaller`, and `scripts/install-from-github.sh`), keeping fast self-contained installs with Firewall Shield, Privacy Shield, and all 11 AI coding agent hooks.
+- **Service-side `Axiom.McpGuard` (`mcp.verify_pin`):** Added `McpPinDtos`, `IpcCommandTypes.McpVerifyPin`, and service-owned `McpPinStore` across Windows, Linux, and macOS to verify MCP server executable, arguments, and tool-schema digests over IPC.
+- **DKG Edge Lite (`membridged`) client & runtime launcher:** Added loopback-only `MembridgeClient` implementing the 5-call HTTP contract (`remember`, `find`, `share`, `publish`, `getJob`) plus `LiteModuleRuntime` startup integration across Windows, Linux, and macOS.
+
 ## What's in 1.5.10
 
 - **Seamless Privacy Shield across Windows, Linux, and macOS:** Added `PrivacyShieldProvisioner.ApplySeamlessDefaultsIfUnconfigured` and cross-platform `EnsureAppliedIfPendingAsync` on Windows, Linux, and macOS startup, retry logic in `SetupDefaults` and `PrivacyShieldController.StartServerLockedAsync` (preventing transient port-53 bind races from reverting adapter DNS), and automatic full-protection defaults (Strict, all 8 blocklists, DoH, automatic adapter DNS) when enabling Privacy Shield from the UI.
