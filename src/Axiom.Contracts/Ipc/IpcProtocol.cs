@@ -66,6 +66,7 @@ public static class IpcCommandTypes
     public const string EnforcementStatus = "enforcement.status";
     public const string EnforcementEvaluate = "enforcement.evaluate";
     public const string EnforcementReceipts = "enforcement.receipts";
+    public const string McpVerifyPin = "mcp.verify_pin";
 
     public static IReadOnlyList<string> All { get; } =
     [
@@ -102,6 +103,7 @@ public static class IpcCommandTypes
         EnforcementStatus,
         EnforcementEvaluate,
         EnforcementReceipts,
+        McpVerifyPin,
     ];
 }
 

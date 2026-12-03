@@ -475,7 +475,18 @@ internal static class SetupInstaller
                 }
                 else
                 {
-                    Report($"{modeLabel}: Blackbox and DKG runtime installation skipped.");
+                    Report($"{modeLabel}: heavy external Blackbox/Node.js DKG installers skipped (using lightweight native stack).");
+                }
+
+                var mcpGuardBinary = LiteModuleRuntime.FindMcpGuardExecutable(options.InstallDir);
+                if (!string.IsNullOrWhiteSpace(mcpGuardBinary))
+                {
+                    Report($"Axiom MCP Guard ready: {mcpGuardBinary}");
+                }
+
+                if (LiteModuleRuntime.TryEnsureMembridgedStarted(options.InstallDir))
+                {
+                    Report($"DKG Edge Lite (membridged) started on loopback port {LiteModuleRuntime.DefaultMembridgePort}.");
                 }
 
                 if (options.EffectiveInstallAgentHooks)

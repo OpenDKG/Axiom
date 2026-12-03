@@ -55,6 +55,7 @@ builder.Services.AddSingleton<ProtectionController>();
 ServicePlatform.ConfigureAgentEnforcement(builder);
 builder.Services.AddHostedService<ProtectionWorker>();
 builder.Services.AddSingleton<PrivacyShieldSettingsStore>();
+builder.Services.AddSingleton<McpPinStore>();
 builder.Services.AddSingleton<ThreatShareController>();
 builder.Services.AddSingleton<PrivacyShieldController>();
 builder.Services.AddHostedService<PrivacyShieldWorker>();

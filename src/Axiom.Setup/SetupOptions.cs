@@ -24,8 +24,8 @@ public sealed record SetupOptions(
     bool EnableFirewallShield = true,
     bool EnablePrivacyShield = true,
     bool EnableAutostartAndFeed = true,
-    bool InstallBlackbox = true,
-    bool InstallDkg = true,
+    bool InstallBlackbox = false,
+    bool InstallDkg = false,
     bool InstallAgentHooks = true,
     bool RemoveData = false,
     bool AllowDowngrade = false,
@@ -46,12 +46,10 @@ public sealed record SetupOptions(
         EffectiveMode == SetupInstallMode.Optional ? EnableAutostartAndFeed : true;
 
     public bool EffectiveInstallBlackbox =>
-        EffectiveMode == SetupInstallMode.Complete ||
-        (EffectiveMode == SetupInstallMode.Optional && InstallBlackbox);
+        EffectiveMode == SetupInstallMode.Optional && InstallBlackbox;
 
     public bool EffectiveInstallDkg =>
-        EffectiveMode == SetupInstallMode.Complete ||
-        (EffectiveMode == SetupInstallMode.Optional && InstallDkg);
+        EffectiveMode == SetupInstallMode.Optional && InstallDkg;
 
     public bool EffectiveInstallAgentHooks =>
         EffectiveMode == SetupInstallMode.Complete ||
@@ -74,8 +72,8 @@ public sealed record SetupOptions(
         var enableFirewallShield = true;
         var enablePrivacyShield = true;
         var enableAutostartAndFeed = true;
-        var installBlackbox = true;
-        var installDkg = true;
+        var installBlackbox = false;
+        var installDkg = false;
         var installAgentHooks = true;
         var silent = false;
         var acceptRisk = false;
@@ -124,8 +122,8 @@ public sealed record SetupOptions(
                     enableFirewallShield = true;
                     enablePrivacyShield = true;
                     enableAutostartAndFeed = true;
-                    installBlackbox = true;
-                    installDkg = true;
+                    installBlackbox = false;
+                    installDkg = false;
                     installAgentHooks = true;
                     break;
                 case "--light":

@@ -71,6 +71,7 @@ public partial class App : Application
                         PrivacyShieldProvisioner.EnsureAppliedIfPendingAsync(localAppData, CancellationToken.None)
                             .GetAwaiter()
                             .GetResult();
+                        _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
                         TraderShieldProvisioner.ApplyToFile(Path.Combine(localAppData, "hermes", "config.yaml"));
                         HermesPluginSettings.ApplyToFile(Path.Combine(localAppData, "hermes", "config.yaml"));
                     }

@@ -84,6 +84,8 @@ public sealed class IpcRequestDispatcher
 
     private readonly Func<CancellationToken, Task<EnforcementReceiptsSnapshotDto>>? _enforcementReceipts;
 
+    private readonly Func<McpVerifyPinRequest, string, CancellationToken, Task<McpVerifyPinResponse>>? _mcpVerifyPin;
+
     private readonly Func<bool> _writeGateOpen;
 
     private readonly Action<string>? _log;
@@ -127,6 +129,7 @@ public sealed class IpcRequestDispatcher
         _enforcementStatus = handlers.EnforcementStatus;
         _enforcementEvaluate = handlers.EnforcementEvaluate;
         _enforcementReceipts = handlers.EnforcementReceipts;
+        _mcpVerifyPin = handlers.McpVerifyPin;
         _writeGateOpen = writeGateOpen ?? (() => Axiom.Core.Firewall.FirewallWriteGate.IsOpen);
         _log = log;
     }
@@ -887,6 +890,35 @@ public sealed class IpcRequestDispatcher
                     await WriteResultAsync(stream, envelope.Id, enforcementVerdict, cancellationToken).ConfigureAwait(false);
                     break;
 
+                case IpcCommandTypes.McpVerifyPin:
+                    if (_mcpVerifyPin is null)
+                    {
+                        await WriteErrorAsync(
+                            stream,
+                            envelope.Id,
+                            IpcErrorCodes.NotSupported,
+                            "MCP pin verification is not available in this build.",
+                            cancellationToken).ConfigureAwait(false);
+                        break;
+                    }
+
+                    var pinRequest = DeserializePayload<McpVerifyPinRequest>(envelope.Payload);
+                    if (pinRequest is null || string.IsNullOrWhiteSpace(pinRequest.ServerId))
+                    {
+                        await WriteErrorAsync(
+                            stream,
+                            envelope.Id,
+                            IpcErrorCodes.InvalidRequest,
+                            "An mcp.verify_pin payload with a non-empty serverId is required.",
+                            cancellationToken).ConfigureAwait(false);
+                        break;
+                    }
+
+                    var pinResponse = await _mcpVerifyPin(
+                        pinRequest, actorSid, cancellationToken).ConfigureAwait(false);
+                    await WriteResultAsync(stream, envelope.Id, pinResponse, cancellationToken).ConfigureAwait(false);
+                    break;
+
                 case IpcCommandTypes.EnforcementReceipts:
                     if (_enforcementReceipts is null)
                     {
@@ -1139,6 +1171,11 @@ public sealed class IpcRequestDispatcher
         if (_enforcementReceipts is not null)
         {
             commands.Add(IpcCommandTypes.EnforcementReceipts);
+        }
+
+        if (_mcpVerifyPin is not null)
+        {
+            commands.Add(IpcCommandTypes.McpVerifyPin);
         }
 
         if (_writeGateOpen())

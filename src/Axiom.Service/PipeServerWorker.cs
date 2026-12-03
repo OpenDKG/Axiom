@@ -26,7 +26,8 @@ public sealed partial class PipeServerWorker(
     NetworkRecoveryController networkRecovery,
     ILogger<PipeServerWorker> logger,
     ClientActivity clients,
-    EnforcementController? enforcement = null) : BackgroundService
+    EnforcementController? enforcement = null,
+    McpPinStore? mcpPins = null) : BackgroundService
 {
     // Windows logs "Pipe \\.\pipe\axiom allows SID S-1-…" (unchanged wording); macOS logs the socket
     // path and its uid policy through the same message.
@@ -122,6 +123,10 @@ public sealed partial class PipeServerWorker(
             EnforcementReceipts = enforcement is null
                 ? null
                 : cancellationToken => Task.FromResult(enforcement.GetReceipts()),
+            McpVerifyPin = mcpPins is null
+                ? null
+                : (request, actorSid, cancellationToken) =>
+                    Task.FromResult(mcpPins.VerifyOrRecord(request, actorSid)),
         };
 
         var dispatcher = new IpcRequestDispatcher(
