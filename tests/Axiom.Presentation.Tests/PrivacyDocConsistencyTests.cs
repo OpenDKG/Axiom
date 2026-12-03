@@ -60,7 +60,7 @@ public sealed class PrivacyDocConsistencyTests
     }
 
     [Fact]
-    public void Dkg_node_and_blackbox_installed_by_default_are_disclosed_as_on_by_default()
+    public void Dkg_node_and_blackbox_are_opt_in_in_setup_and_disclosed_in_privacy_docs()
     {
         // The Windows Setup project has no test project, so its default is read from the source.
         var options = Read("src", "Axiom.Setup", "SetupOptions.cs");
@@ -68,7 +68,7 @@ public sealed class PrivacyDocConsistencyTests
         foreach (var module in new[] { "Blackbox", "Dkg" })
         {
             Assert.Contains(
-                $"public bool EffectiveInstall{module} =>\n        EffectiveMode == SetupInstallMode.Complete ||",
+                $"public bool EffectiveInstall{module} =>\n        EffectiveMode == SetupInstallMode.Optional && Install{module};",
                 options,
                 StringComparison.Ordinal);
         }
