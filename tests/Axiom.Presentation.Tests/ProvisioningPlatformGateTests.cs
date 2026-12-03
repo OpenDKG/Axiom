@@ -90,7 +90,7 @@ public sealed class ProvisioningPlatformGateTests
         Assert.NotNull(repo);
         string[] forbidden =
         [
-            "PrivacyShieldProvisioner.", "ModuleWindowHider", "AxiomModuleProcessMatcher.",
+            "ModuleWindowHider", "AxiomModuleProcessMatcher.",
         ];
         var hits = NonWindowsHostProjects
             .Select(project => Path.Combine(repo!, "src", project))

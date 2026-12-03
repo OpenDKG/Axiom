@@ -77,6 +77,9 @@ public partial class App : Application
                 var protection = ProtectionProvisioner.ProvisionAtStartup();
                 if (protection is not null)
                 {
+                    PrivacyShieldProvisioner.EnsureAppliedIfPendingAsync(CancellationToken.None)
+                        .GetAwaiter()
+                        .GetResult();
                     var configPath = TraderShieldProvisioner.ResolveConfigPath();
                     TraderShieldProvisioner.ApplyToFile(configPath);
                     HermesPluginSettings.ApplyToFile(configPath);

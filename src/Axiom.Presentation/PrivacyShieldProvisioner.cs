@@ -146,18 +146,34 @@ public static class PrivacyShieldProvisioner
     }
 
     /// <summary>
+    /// Ensures a freshly installed or previously unconfigured service/daemon receives the complete
+    /// Privacy Shield preset on startup across Windows, Linux, and macOS.
+    /// </summary>
+    public static Task<bool> EnsureAppliedIfPendingAsync(CancellationToken cancellationToken) =>
+        EnsureAppliedIfPendingInDirectoryAsync(Axiom.Contracts.AxiomPaths.UserDataDirectory, cancellationToken);
+
+    /// <summary>
     /// Ensures a freshly installed or previously unconfigured service receives the complete
     /// Privacy Shield preset on startup, even when Setup wrote the user file before the service
     /// pipe was reachable. Respects an explicit user disable or custom configuration on the service.
     /// </summary>
-    public static async Task<bool> EnsureAppliedIfPendingAsync(
+    public static Task<bool> EnsureAppliedIfPendingAsync(
         string localAppData,
+        CancellationToken cancellationToken) =>
+        EnsureAppliedIfPendingInDirectoryAsync(Path.Combine(localAppData, "Axiom"), cancellationToken);
+
+    private static async Task<bool> EnsureAppliedIfPendingInDirectoryAsync(
+        string axiomDataDirectory,
         CancellationToken cancellationToken)
     {
-        var privacyConfigPath = Path.Combine(localAppData, "Axiom", "privacy-shield.json");
+        var privacyConfigPath = Path.Combine(axiomDataDirectory, "privacy-shield.json");
         if (!File.Exists(privacyConfigPath))
         {
-            WriteSettings(localAppData);
+            var parent = Path.GetDirectoryName(axiomDataDirectory);
+            if (!string.IsNullOrWhiteSpace(parent))
+            {
+                WriteSettings(parent);
+            }
             return await ApplyAsync(cancellationToken).ConfigureAwait(false);
         }
 
