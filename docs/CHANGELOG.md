@@ -1,3 +1,8 @@
+## What's in 1.6.1
+
+- **Updated Setup GUI for the lightweight Complete profile:** Updated `SetupNativeWindow` so the default **Complete** card reflects `~30–60 sec setup` with `MCP Guard, DKG Edge Lite & 11 hooks`, keeps legacy Blackbox and local Node.js DKG unchecked when toggling modes, and labels them as optional legacy modules.
+- **Bundled `Axiom.McpGuard.exe` in Windows Setup:** Updated `publish-setup.ps1`, `SetupInstaller.cs`, and `release-packages.yml` to embed `Axiom.McpGuard.exe` directly into `Axiom-Setup.exe` and extract any bundled lightweight companion binaries (`Axiom.McpGuard.exe`, `membridged.exe`, `membridge-mcp.exe`) directly to the install directory.
+
 ## What's in 1.6.0
 
 - **Lightweight native architecture across Windows, Linux, and macOS:** Removed heavy external Python/Hermes Blackbox and local Node.js DKG node downloads from default Complete installs (`SetupOptions`, `SetupInstaller`, and `scripts/install-from-github.sh`), keeping fast self-contained installs with Firewall Shield, Privacy Shield, and all 11 AI coding agent hooks.

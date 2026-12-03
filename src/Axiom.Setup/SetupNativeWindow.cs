@@ -687,10 +687,10 @@ internal sealed class SetupNativeWindow : IDisposable
             bullets:
             [
                 "Axiom Service, Shield & Privacy DNS",
-                "Blackbox guard, DKG & 11 agent hooks",
+                "MCP Guard, DKG Edge Lite & 11 hooks",
                 "Autostart, tray & community feed",
             ],
-            footerMeta: "10–20 min setup",
+            footerMeta: "~30–60 sec setup",
             showWriteScopeLink: true);
 
         DrawModeCard(
@@ -725,7 +725,7 @@ internal sealed class SetupNativeWindow : IDisposable
             bullets:
             [
                 "Toggle Firewall, DNS & Autostart",
-                "Toggle Blackbox, DKG & Hooks",
+                "Toggle optional legacy nodes & Hooks",
                 "Only checked items are configured",
             ],
             footerMeta: $"{CountSelectedComponents()} of 6 selected",
@@ -755,8 +755,8 @@ internal sealed class SetupNativeWindow : IDisposable
         DrawCheckRow(g, HitId.OptPrivacyCheck, cx, row2Y, colW, rowH, _optPrivacyShield, "Privacy Shield DNS & DoH Blocker (port 53)", _gpSmall);
         DrawCheckRow(g, HitId.OptAutostartCheck, cx, row3Y, colW, rowH, _optAutostartAndFeed, "Autostart, Tray & Community Threat Feed", _gpSmall);
 
-        DrawCheckRow(g, HitId.OptBlackboxCheck, col2X, row1Y, colW, rowH, _optBlackbox, "Umanitek Blackbox AI Guard (port 9700)", _gpSmall);
-        DrawCheckRow(g, HitId.OptDkgCheck, col2X, row2Y, colW, rowH, _optDkg, "OriginTrail Local DKG Threat Graph Node", _gpSmall);
+        DrawCheckRow(g, HitId.OptBlackboxCheck, col2X, row1Y, colW, rowH, _optBlackbox, "Legacy Blackbox AI Guard (optional, heavy)", _gpSmall);
+        DrawCheckRow(g, HitId.OptDkgCheck, col2X, row2Y, colW, rowH, _optDkg, "Legacy Local DKG Node (optional, heavy)", _gpSmall);
         DrawCheckRow(g, HitId.OptHooksCheck, col2X, row3Y, colW, rowH, _optAgentHooks, "AI Coding Agent Hooks (11 harnesses)", _gpSmall);
 
         y += compH + S(10);
@@ -1504,8 +1504,8 @@ internal sealed class SetupNativeWindow : IDisposable
             _optFirewallShield = true;
             _optPrivacyShield = true;
             _optAutostartAndFeed = true;
-            _optBlackbox = true;
-            _optDkg = true;
+            _optBlackbox = false;
+            _optDkg = false;
             _optAgentHooks = true;
         }
         else if (mode == SetupInstallMode.Light)

@@ -73,6 +73,16 @@ New-Item -ItemType Directory -Force -Path $payloadOut | Out-Null
 Copy-Item (Join-Path $desktopOut "Axiom.Desktop.exe") $payloadOut -Force
 Copy-Item (Join-Path $serviceOut "Axiom.Service.exe") $payloadOut -Force
 Copy-Item (Join-Path $desktopOut "community") $payloadOut -Recurse -Force
+$companionsOut = Join-Path $root "artifacts\publish\companions"
+if (Test-Path $companionsOut) {
+    foreach ($companion in "Axiom.McpGuard.exe", "membridged.exe", "membridge-mcp.exe") {
+        $companionPath = Join-Path $companionsOut $companion
+        if (Test-Path $companionPath) {
+            Copy-Item $companionPath $payloadOut -Force
+            Write-Host "Bundled companion binary: $companion" -ForegroundColor Cyan
+        }
+    }
+}
 # Setup installs these into <install folder>\licenses.
 $payloadLicenses = Join-Path $payloadOut "licenses"
 & (Join-Path $PSScriptRoot "collect-dotnet-licenses.ps1") `

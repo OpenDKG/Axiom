@@ -38,6 +38,18 @@ jobs:
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
         with:
           global-json-file: global.json
+      - name: Build bundled Axiom.McpGuard companion (win-x64)
+        run: |
+          $companionDir = "$PWD/artifacts/publish/companions"
+          New-Item -ItemType Directory -Force -Path $companionDir | Out-Null
+          $guardDir = "$env:RUNNER_TEMP/axiom-mcp-guard"
+          git clone --depth 1 https://github.com/OpenDKG/axiom-mcp-guard.git $guardDir
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone OpenDKG/axiom-mcp-guard' }
+          dotnet publish "$guardDir/src/Axiom.McpGuard/Axiom.McpGuard.csproj" -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
+            -o "$env:RUNNER_TEMP/axiom-mcp-guard-out"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to publish Axiom.McpGuard' }
+          Copy-Item "$env:RUNNER_TEMP/axiom-mcp-guard-out/Axiom.McpGuard.exe" "$companionDir/Axiom.McpGuard.exe" -Force
       - name: Package Windows x64
         run: |
           ./scripts/build-release.ps1 -OutputDir "$PWD/release"

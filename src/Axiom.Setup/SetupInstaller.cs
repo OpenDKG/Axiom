@@ -167,6 +167,16 @@ internal static class SetupInstaller
                 CopyFile(payload.DesktopPath!, desktopTarget, overwrite: true);
                 CopyFile(payload.ServicePath!, serviceTarget, overwrite: true);
 
+                foreach (var companionName in new[] { "Axiom.McpGuard.exe", "membridged.exe", "membridge-mcp.exe" })
+                {
+                    var companionSource = Path.Combine(tempDir, companionName);
+                    if (File.Exists(companionSource))
+                    {
+                        CopyFile(companionSource, Path.Combine(options.InstallDir, companionName), overwrite: true);
+                        Report($"Installed lightweight companion: {companionName}");
+                    }
+                }
+
                 var communityTarget = Path.Combine(options.InstallDir, "community", "feed.json");
                 if (payload.CommunityPath is not null)
                 {
