@@ -1,3 +1,8 @@
+## What's in 1.7.0
+
+- **Complete lightweight native stack (`Axiom.McpGuard` + `DKG Edge Lite` `membridged`):** Bundled `Axiom.McpGuard.exe`, `membridged.exe`, and `membridge-mcp.exe` directly in Windows release packages alongside cross-platform `LiteModuleRuntime`, `MembridgeClient`, and service-side `mcp.verify_pin` support.
+- **Opt-in finding sharing without heavy local nodes (`https://relay.opendkg.org` + BYO DKG v10):** Added `OpenDkgRelayClient` and wired `AiAnalystPageViewModel.Dkg` + `LiteDkgSettings` (`membridge-settings.json` / `AXIOM_DKG_URL`) so users can save encrypted findings locally via `membridged` and share sanitized findings via the OpenDKG Community Relay (`https://relay.opendkg.org`) or a BYO DKG v10 node.
+
 ## What's in 1.6.3
 
 - **Fixed 17-minute Setup stall during Agent hooks installation:** Changed `SetupInstaller` to capture protected config/credential/MCP files without recursively SHA-256 hashing multi-gigabyte agent conversation/brain/cache directories (`UserStateProtection.Capture(includeDirectories: false)`), and capped `CaptureDirectoryEntries` at `2,000` entries per directory so Complete installs finish in ~20–30 seconds.
