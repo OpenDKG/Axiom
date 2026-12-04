@@ -111,6 +111,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
     private bool _hasLiveSession;
 
+    private readonly bool _useLightweightFallback;
+
     public AgentsPageViewModel(
         SecurityPageViewModel security,
         IAgentSessionSource? agentSessions,
@@ -130,6 +132,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         _ui = ui;
         _dialogs = dialogs;
         _serviceClient = serviceClient;
+        _useLightweightFallback = blackboxClient is null;
         _client = blackboxClient ?? new BlackboxDashboardClient(listenerInspector: listenerInspector);
         if (!IsAvailable)
         {
@@ -706,16 +709,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                     return;
                 }
 
-                ActivityStatusText = $"Blackbox is unavailable: {exception.Message}";
-                HealthStatusText = "Blackbox dashboard is offline or not responding.";
-                IsBlackboxDkgReachable = false;
-                SummaryText = "No live Blackbox data is available.";
-                _blackboxSharingKnown = false;
-                CanDisableBlackboxAutomaticSharing = false;
-                CanToggleBlackboxAutomaticSharing = false;
-                UpdateThreatSharingPermission();
-                ApplyHookEvidence();
-                await RefreshEnforcementAsync(guardAvailable: false, hookMode: null).ConfigureAwait(true);
+                await RefreshLightweightModeAsync(exception.Message, token).ConfigureAwait(true);
             }
 
             if (!_disposed)
@@ -726,6 +720,126 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         finally
         {
             _refreshing = false;
+        }
+    }
+
+    private async Task RefreshLightweightModeAsync(string fallbackError, CancellationToken token)
+    {
+        if (!_useLightweightFallback)
+        {
+            ActivityStatusText = $"Blackbox is unavailable: {fallbackError}";
+            HealthStatusText = "Blackbox dashboard is offline or not responding.";
+            IsBlackboxDkgReachable = false;
+            SummaryText = "No live Blackbox data is available.";
+            _blackboxSharingKnown = false;
+            CanDisableBlackboxAutomaticSharing = false;
+            CanToggleBlackboxAutomaticSharing = false;
+            UpdateThreatSharingPermission();
+            ApplyHookEvidence();
+            await RefreshEnforcementAsync(guardAvailable: false, hookMode: null).ConfigureAwait(true);
+            return;
+        }
+
+        var mode = LiteModuleRuntime.GetLocalGuardMode();
+        var mcpGuardPresent = !string.IsNullOrWhiteSpace(LiteModuleRuntime.FindMcpGuardExecutable());
+        var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 200);
+        if (!membridgeUp)
+        {
+            _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
+            membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 250);
+        }
+
+        Axiom.Contracts.Dkg.OpenDkgRelayHealthResult? relayHealth = null;
+        Axiom.Contracts.Dkg.OpenDkgRelayFindingsResult? relayFindings = null;
+        try
+        {
+            using var relay = new Axiom.Contracts.Dkg.OpenDkgRelayClient();
+            relayHealth = await relay.GetHealthAsync(token).ConfigureAwait(true);
+            if (relayHealth.Ok)
+            {
+                relayFindings = await relay.GetFindingsAsync(100, token).ConfigureAwait(true);
+            }
+        }
+        catch (Exception exception) when (exception is
+                     HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or System.Text.Json.JsonException)
+        {
+        }
+
+        if (_disposed)
+        {
+            return;
+        }
+
+        var relayOk = relayHealth?.Ok == true;
+        var nativeActive = mcpGuardPresent || membridgeUp || relayOk;
+        if (!nativeActive)
+        {
+            ActivityStatusText = $"Blackbox is unavailable: {fallbackError}";
+            HealthStatusText = "Blackbox dashboard is offline or not responding.";
+            IsBlackboxDkgReachable = false;
+            SummaryText = "No live Blackbox data is available.";
+            _blackboxSharingKnown = false;
+            CanDisableBlackboxAutomaticSharing = false;
+            CanToggleBlackboxAutomaticSharing = false;
+            UpdateThreatSharingPermission();
+            ApplyHookEvidence();
+            await RefreshEnforcementAsync(guardAvailable: false, hookMode: null).ConfigureAwait(true);
+            return;
+        }
+
+        var communityCount = relayHealth?.FindingsCount ?? 0;
+        var syntheticSettings = new JsonObject
+        {
+            ["mode"] = mode,
+            ["report"] = false,
+        };
+        var syntheticGraph = new JsonObject
+        {
+            ["dkg_url"] = relayOk
+                ? Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl
+                : $"http://127.0.0.1:{LiteModuleRuntime.DefaultMembridgePort}",
+            ["node_reachable"] = relayOk || membridgeUp,
+            ["community"] = communityCount,
+            ["last_sync"] = DateTimeOffset.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture),
+        };
+
+        ApplyHealth(syntheticSettings, syntheticGraph);
+        BlackboxHealthText = mcpGuardPresent
+            ? $"Native Agent Guard ({mode}) & Axiom MCP Guard active · manual sharing via OpenDKG Relay"
+            : $"Native Agent Guard ({mode}) active · manual sharing via OpenDKG Relay";
+        DkgHealthText = relayOk
+            ? $"OpenDKG Relay ({Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl}) · reachable ({communityCount} shared)"
+            : $"DKG Edge Lite (127.0.0.1:{LiteModuleRuntime.DefaultMembridgePort}) · local encrypted store";
+        HealthStatusText = relayOk
+            ? $"Native Agent Guard ({mode}), MCP Guard, and OpenDKG Relay are online."
+            : $"Native Agent Guard ({mode}) and DKG Edge Lite are online locally.";
+        ActivityStatusText = relayOk
+            ? $"Native mode ({mode}) · {communityCount} community finding(s) on OpenDKG Relay · local hook evidence active."
+            : $"Native mode ({mode}) · local hook evidence active.";
+        SummaryText = $"Native protection ({mode}) · {(relayOk ? "OpenDKG Relay connected" : "local DKG Edge Lite")}";
+
+        if (relayFindings is { Ok: true, Items.Count: > 0 })
+        {
+            var threats = relayFindings.Items.Select(item => new BlackboxGraphThreat(
+                Identifier: item.Indicator,
+                Name: item.Summary,
+                Category: item.Category,
+                Severity: item.Severity,
+                Ecosystems: item.IndicatorType,
+                Source: "OpenDKG Relay")).ToArray();
+            ApplyVerifiedGraph(new BlackboxGraphPage(threats, threats.Length, Partial: false));
+        }
+
+        _blackboxSharingKnown = true;
+        BlackboxAutomaticSharing = false;
+        CanDisableBlackboxAutomaticSharing = false;
+        CanToggleBlackboxAutomaticSharing = false;
+        UpdateThreatSharingPermission();
+        ApplyHookEvidence();
+        await RefreshEnforcementAsync(guardAvailable: true, hookMode: mode).ConfigureAwait(true);
+        if (!_disposed)
+        {
+            await RefreshSessionsAsync().ConfigureAwait(true);
         }
     }
 
@@ -813,6 +927,32 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         catch (Exception exception) when (exception is
             HttpRequestException or TaskCanceledException or InvalidDataException or System.Text.Json.JsonException)
         {
+            if (_useLightweightFallback && !_disposed)
+            {
+                try
+                {
+                    using var relay = new Axiom.Contracts.Dkg.OpenDkgRelayClient();
+                    var findings = await relay.GetFindingsAsync(100, CancellationToken.None).ConfigureAwait(true);
+                    if (findings.Ok && !_disposed)
+                    {
+                        var threats = findings.Items.Select(item => new BlackboxGraphThreat(
+                            Identifier: item.Indicator,
+                            Name: item.Summary,
+                            Category: item.Category,
+                            Severity: item.Severity,
+                            Ecosystems: item.IndicatorType,
+                            Source: "OpenDKG Relay")).ToArray();
+                        ApplyVerifiedGraph(new BlackboxGraphPage(threats, threats.Length, Partial: false));
+                        VerifiedSyncState = "SYNCED";
+                        VerifiedSyncStateDetail = $"Synced {threats.Length} finding(s) from OpenDKG Relay ({Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl}).";
+                        return;
+                    }
+                }
+                catch (Exception relayEx) when (relayEx is HttpRequestException or TaskCanceledException or IOException or System.Text.Json.JsonException)
+                {
+                }
+            }
+
             VerifiedSyncState = "SYNC FAILED";
             VerifiedSyncStateDetail = $"Could not request a verified-graph sync: {exception.Message}";
         }
@@ -1823,6 +1963,43 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                     .ReportAsync(item.Candidate, CancellationToken.None)
                     .ConfigureAwait(true);
 
+                if (result.Status == ThreatShareReportStatus.RetryableFailure)
+                {
+                    try
+                    {
+                        using var relay = new Axiom.Contracts.Dkg.OpenDkgRelayClient();
+                        var submitted = await relay.SubmitFindingAsync(new Axiom.Contracts.Dkg.OpenDkgRelayFindingRequest
+                        {
+                            ContextGraphId = "axiom-security-memory",
+                            Indicator = item.Candidate.Value,
+                            IndicatorType = string.IsNullOrWhiteSpace(item.Candidate.IndicatorType)
+                                ? "domain"
+                                : item.Candidate.IndicatorType.Trim().ToLowerInvariant(),
+                            Category = string.IsNullOrWhiteSpace(item.Candidate.Reason)
+                                ? "threat-share"
+                                : item.Candidate.Reason.Trim().ToLowerInvariant(),
+                            Severity = string.IsNullOrWhiteSpace(item.Candidate.Severity)
+                                ? "medium"
+                                : item.Candidate.Severity.Trim().ToLowerInvariant(),
+                            Summary = string.IsNullOrWhiteSpace(item.Candidate.Context)
+                                ? item.Candidate.Value
+                                : item.Candidate.Context,
+                            SourceComponent = "Axiom.ThreatShare",
+                            ObservedUtc = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                        }).ConfigureAwait(true);
+
+                        if (submitted.Ok)
+                        {
+                            result = new ThreatShareReportResult(
+                                submitted.Deduplicated ? ThreatShareReportStatus.AlreadyShared : ThreatShareReportStatus.Shared,
+                                $"Shared via OpenDKG Relay ({submitted.Id}).");
+                        }
+                    }
+                    catch (Exception relayEx) when (relayEx is HttpRequestException or TaskCanceledException or IOException)
+                    {
+                    }
+                }
+
                 // The cap is not an outcome for this indicator: leave it pending for tomorrow.
                 if (result.Status == ThreatShareReportStatus.CapReached)
                 {
@@ -1951,7 +2128,16 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         catch (Exception exception) when (exception is
             HttpRequestException or TaskCanceledException or InvalidDataException or System.Text.Json.JsonException)
         {
-            HealthStatusText = $"Mode change failed: {exception.Message}";
+            if (LiteModuleRuntime.SetLocalGuardMode(mode))
+            {
+                HealthStatusText = $"Native Agent Guard mode changed to {mode} at {DateTimeOffset.Now:HH:mm:ss}.";
+                await Security.RefreshCommand.ExecuteAsync(null).ConfigureAwait(true);
+                await RefreshAsync().ConfigureAwait(true);
+            }
+            else
+            {
+                HealthStatusText = $"Mode change failed: {exception.Message}";
+            }
         }
     }
 

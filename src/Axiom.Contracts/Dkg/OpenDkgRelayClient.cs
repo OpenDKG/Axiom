@@ -26,6 +26,59 @@ public sealed record OpenDkgRelayFindingRequest
     public string ObservedUtc { get; init; } = string.Empty;
 }
 
+public sealed record OpenDkgRelayHealthResult
+{
+    public bool Ok { get; init; }
+
+    public string Service { get; init; } = string.Empty;
+
+    public string Version { get; init; } = string.Empty;
+
+    public int FindingsCount { get; init; }
+
+    public int QueuedCount { get; init; }
+}
+
+public sealed record OpenDkgRelayFindingItem
+{
+    public string Id { get; init; } = string.Empty;
+
+    [JsonPropertyName("context_graph_id")]
+    public string ContextGraphId { get; init; } = string.Empty;
+
+    public string Indicator { get; init; } = string.Empty;
+
+    [JsonPropertyName("indicator_type")]
+    public string IndicatorType { get; init; } = string.Empty;
+
+    public string Category { get; init; } = string.Empty;
+
+    public string Severity { get; init; } = string.Empty;
+
+    public string Summary { get; init; } = string.Empty;
+
+    [JsonPropertyName("source_component")]
+    public string SourceComponent { get; init; } = string.Empty;
+
+    [JsonPropertyName("observed_utc")]
+    public string ObservedUtc { get; init; } = string.Empty;
+
+    [JsonPropertyName("received_utc")]
+    public string ReceivedUtc { get; init; } = string.Empty;
+
+    [JsonPropertyName("dkg_status")]
+    public string DkgStatus { get; init; } = string.Empty;
+}
+
+public sealed record OpenDkgRelayFindingsResult
+{
+    public bool Ok { get; init; }
+
+    public int Count { get; init; }
+
+    public IReadOnlyList<OpenDkgRelayFindingItem> Items { get; init; } = [];
+}
+
 public sealed record OpenDkgRelaySubmitResult
 {
     public bool Ok { get; init; }
@@ -84,6 +137,45 @@ public sealed class OpenDkgRelayClient : IDisposable
         {
             Timeout = TimeSpan.FromSeconds(15),
         };
+    }
+
+    public async Task<OpenDkgRelayHealthResult> GetHealthAsync(CancellationToken cancellationToken = default)
+    {
+        using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, "/v1/health"));
+        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        message.Headers.UserAgent.ParseAdd("Axiom/1.7");
+
+        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseContentRead, cancellationToken)
+            .ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return new OpenDkgRelayHealthResult { Ok = false };
+        }
+
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Deserialize<OpenDkgRelayHealthResult>(body, JsonOptions)
+               ?? new OpenDkgRelayHealthResult { Ok = false };
+    }
+
+    public async Task<OpenDkgRelayFindingsResult> GetFindingsAsync(
+        int limit = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var bounded = Math.Clamp(limit, 1, 200);
+        using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, $"/v1/findings?limit={bounded}"));
+        message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        message.Headers.UserAgent.ParseAdd("Axiom/1.7");
+
+        using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseContentRead, cancellationToken)
+            .ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return new OpenDkgRelayFindingsResult { Ok = false };
+        }
+
+        var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+        return JsonSerializer.Deserialize<OpenDkgRelayFindingsResult>(body, JsonOptions)
+               ?? new OpenDkgRelayFindingsResult { Ok = false };
     }
 
     public async Task<OpenDkgRelaySubmitResult> SubmitFindingAsync(

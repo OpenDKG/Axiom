@@ -37,6 +37,52 @@ public static class LiteModuleRuntime
     public static string SettingsPath =>
         Path.Combine(AxiomPaths.UserDataDirectory, "membridge-settings.json");
 
+    public static string LocalGuardModePath =>
+        Path.Combine(AxiomPaths.UserDataDirectory, "agent-guard-mode.txt");
+
+    /// <summary>
+    /// Returns the local native Agent Guard enforcement mode (<c>block</c> or <c>audit</c>),
+    /// defaulting to <c>block</c> when no explicit override has been saved.
+    /// </summary>
+    public static string GetLocalGuardMode()
+    {
+        try
+        {
+            if (File.Exists(LocalGuardModePath))
+            {
+                var value = File.ReadAllText(LocalGuardModePath).Trim().ToLowerInvariant();
+                if (value is "audit" or "block")
+                {
+                    return value;
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return "block";
+    }
+
+    public static bool SetLocalGuardMode(string mode)
+    {
+        if (mode is not ("audit" or "block"))
+        {
+            return false;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(AxiomPaths.UserDataDirectory);
+            File.WriteAllText(LocalGuardModePath, mode);
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public static LiteDkgSettings LoadSettings()
     {
         try
@@ -133,6 +179,8 @@ public static class LiteModuleRuntime
 
     public static string? FindMcpGuardExecutable(string? installDir = null) =>
         FindBundledBinary(McpGuardBinaryName, installDir, subDirectory: null);
+
+    public static bool IsMcpGuardAvailable => !string.IsNullOrWhiteSpace(FindMcpGuardExecutable());
 
     public static string? FindMembridgedExecutable(string? installDir = null) =>
         FindBundledBinary(MembridgedBinaryName, installDir, subDirectory: "membridge");

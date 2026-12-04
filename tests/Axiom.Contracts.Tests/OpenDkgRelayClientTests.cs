@@ -47,6 +47,63 @@ public sealed class OpenDkgRelayClientTests
         Assert.Equal("/v1/findings", handler.LastPath);
     }
 
+    [Fact]
+    public async Task Reads_health_status_from_v1_health_endpoint()
+    {
+        var handler = new StubHandler(HttpStatusCode.OK, new
+        {
+            ok = true,
+            service = "opendkg-relay",
+            version = "1.0.0",
+            findingsCount = 42,
+            queuedCount = 5,
+        });
+
+        using var http = new HttpClient(handler);
+        using var client = new OpenDkgRelayClient(new Uri("https://relay.opendkg.org"), http);
+
+        var health = await client.GetHealthAsync();
+
+        Assert.True(health.Ok);
+        Assert.Equal("opendkg-relay", health.Service);
+        Assert.Equal(42, health.FindingsCount);
+        Assert.Equal("/v1/health", handler.LastPath);
+    }
+
+    [Fact]
+    public async Task Reads_findings_from_v1_findings_endpoint()
+    {
+        var handler = new StubHandler(HttpStatusCode.OK, new
+        {
+            ok = true,
+            items = new[]
+            {
+                new
+                {
+                    id = "rel_abc",
+                    indicator = "bad.example",
+                    indicator_type = "domain",
+                    category = "malware",
+                    severity = "high",
+                    summary = "Known C2 beacon",
+                    observed_utc = "2026-12-04T12:00:00Z",
+                },
+            },
+        });
+
+        using var http = new HttpClient(handler);
+        using var client = new OpenDkgRelayClient(new Uri("https://relay.opendkg.org"), http);
+
+        var findings = await client.GetFindingsAsync(25);
+
+        Assert.True(findings.Ok);
+        var item = Assert.Single(findings.Items);
+        Assert.Equal("bad.example", item.Indicator);
+        Assert.Equal("domain", item.IndicatorType);
+        Assert.Equal("high", item.Severity);
+        Assert.Equal("/v1/findings", handler.LastPath);
+    }
+
     private sealed class StubHandler(HttpStatusCode status, object payload) : HttpMessageHandler
     {
         public string? LastPath { get; private set; }

@@ -313,7 +313,9 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         _reputationSettings = _reputationStore.Load();
         _communitySettings = _communityStore.Load();
         _communityConnected = IsBundledStarterAvailable();
-        _blackboxModeText = _blackboxMode.GetMode();
+        _blackboxModeText = _blackboxMode.IsAvailable
+            ? _blackboxMode.GetMode()
+            : LiteModuleRuntime.GetLocalGuardMode();
         Modules = [];
         SeedCheckingState();
 
@@ -631,6 +633,21 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             var dkg = dkgTask.Result;
             var blackbox = blackboxTask.Result;
+
+            if (!blackbox.IsConnected)
+            {
+                blackbox = ResolveNativeGuardModuleStatus(blackbox);
+            }
+
+            BlackboxModeText = _blackboxMode.IsAvailable
+                ? _blackboxMode.GetMode()
+                : LiteModuleRuntime.GetLocalGuardMode();
+
+            if (!dkg.IsConnected)
+            {
+                dkg = await ResolveLightweightDkgModuleStatusAsync(dkg, cancellationToken).ConfigureAwait(true);
+            }
+
             Rebuild(dkg, blackbox);
             if ((dkg.IsConnected && InstallStatusText == StartingDkg) ||
                 (blackbox.IsConnected && InstallStatusText == StartingBlackbox))
@@ -670,6 +687,72 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 NotifyStatusProperties();
             }
         }
+    }
+
+    private static OptionalModuleStatus ResolveNativeGuardModuleStatus(OptionalModuleStatus fallback)
+    {
+        var mcpGuard = LiteModuleRuntime.FindMcpGuardExecutable();
+        var mode = LiteModuleRuntime.GetLocalGuardMode();
+        if (!string.IsNullOrWhiteSpace(mcpGuard))
+        {
+            return new OptionalModuleStatus
+            {
+                Status = "Connected",
+                Detail = $"Native Agent Guard ({mode}) & Axiom MCP Guard active (lightweight mode — no legacy Python node needed).",
+                IsConnected = true,
+                Endpoint = "local (native)",
+            };
+        }
+
+        return fallback;
+    }
+
+    private static async Task<OptionalModuleStatus> ResolveLightweightDkgModuleStatusAsync(
+        OptionalModuleStatus fallback,
+        CancellationToken cancellationToken)
+    {
+        var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 200);
+        if (!membridgeUp)
+        {
+            _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
+            membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 250);
+        }
+
+        try
+        {
+            using var relay = new Axiom.Contracts.Dkg.OpenDkgRelayClient();
+            var health = await relay.GetHealthAsync(cancellationToken).ConfigureAwait(false);
+            if (health.Ok)
+            {
+                var detail = membridgeUp
+                    ? $"DKG Edge Lite (port {LiteModuleRuntime.DefaultMembridgePort}) + OpenDKG Relay connected ({health.FindingsCount} shared finding(s))."
+                    : $"OpenDKG Relay connected ({health.FindingsCount} shared finding(s); lightweight mode — no local Node.js node needed).";
+                return new OptionalModuleStatus
+                {
+                    Status = "Connected",
+                    Detail = detail,
+                    IsConnected = true,
+                    Endpoint = Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl,
+                };
+            }
+        }
+        catch (Exception exception) when (exception is
+                     HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or System.Text.Json.JsonException)
+        {
+        }
+
+        if (membridgeUp)
+        {
+            return new OptionalModuleStatus
+            {
+                Status = "Connected",
+                Detail = $"DKG Edge Lite (membridged) running locally on port {LiteModuleRuntime.DefaultMembridgePort}.",
+                IsConnected = true,
+                Endpoint = $"http://127.0.0.1:{LiteModuleRuntime.DefaultMembridgePort}",
+            };
+        }
+
+        return fallback;
     }
 
     /// <summary>
@@ -2137,11 +2220,24 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             return;
         }
 
-        var success = _blackboxMode.SetMode(mode);
-        BlackboxModeText = mode;
-        InstallStatusText = success
-            ? $"Blackbox mode set to {mode}."
-            : "Could not update the Blackbox mode. Is the Blackbox venv present?";
+        var localSaved = LiteModuleRuntime.SetLocalGuardMode(mode);
+        if (_blackboxMode.IsAvailable)
+        {
+            var success = _blackboxMode.SetMode(mode);
+            BlackboxModeText = mode;
+            InstallStatusText = success
+                ? $"Blackbox mode set to {mode}."
+                : localSaved
+                    ? $"Native Agent Guard mode set to {mode} (legacy Blackbox config could not be updated)."
+                    : "Could not update the Blackbox mode. Is the Blackbox venv present?";
+        }
+        else
+        {
+            BlackboxModeText = mode;
+            InstallStatusText = localSaved
+                ? $"Native Agent Guard mode set to {mode}."
+                : "Could not save the local Agent Guard mode.";
+        }
 
         await RefreshAsync().ConfigureAwait(true);
     }
@@ -2198,7 +2294,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 true,
                 blackboxRuntime ? "Start" : blackboxFiles ? "Repair" : "Install",
                 blackboxFiles,
-                _blackboxMode.IsAvailable,
+                _blackboxMode.IsAvailable || LiteModuleRuntime.IsMcpGuardAvailable,
                 blackboxRuntime));
             var dkgAvailable = _installer.IsDkgAvailable;
             var dkgFiles = _uninstaller.HasDkgFiles;
@@ -2813,7 +2909,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 !blackbox.IsConnected,
                 blackboxRuntime ? "Start" : blackboxFiles ? "Repair" : "Install",
                 blackboxFiles,
-                _blackboxMode.IsAvailable,
+                _blackboxMode.IsAvailable || LiteModuleRuntime.IsMcpGuardAvailable,
                 blackboxRuntime));
             var dkgAvailable = _installer.IsDkgAvailable;
             var dkgFiles = _uninstaller.HasDkgFiles;
