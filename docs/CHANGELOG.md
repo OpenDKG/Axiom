@@ -1,3 +1,9 @@
+## What's in 1.7.3
+
+- **Fixed locked `membridged.exe` during Windows in-app updates & uninstall:** Updated `SetupInstaller` (and Linux/macOS `install-from-github.sh`) to cleanly stop `membridged`, `membridge-mcp`, and `Axiom.McpGuard` before overwriting or removing files.
+- **Full native lightweight parity for all 11 AI agent hooks & `Test hook`:** Added `AgentPlatform.ResolveHookPython`, automatic hook directory creation, and native Guard mode (`agent-guard-mode.txt` for `block`/`audit` + `agent-guard-paths.json` from Configure) across all 11 agent hook installers, `AgentCommandGuard`, `AgentHookScript`, `AgentHookProbe`, and `UnixAgentSetup` — preserving strict fail-closed invariants when no guard is active.
+- **Complete clean-machine UI & lookup parity without legacy Blackbox (`9700`):** Added OpenDKG Relay fallback in `BlackboxGraphLookup` (Privacy Shield domain lookups), eliminated `"Could not read Blackbox agent targets (127.0.0.1:9700)"` in `SecurityPageViewModel`, updated Threat Share reporter status & local retraction for OpenDKG Relay mode, and removed stale `"development build"` wording from `FirstRunDialog`.
+
 ## What's in 1.7.2
 
 - **Fixed Verified Graph & `Sync now` in lightweight mode:** Prevented the 8-second refresh timer from overwriting `VerifiedSyncState` back to `UNAVAILABLE` before the OpenDKG Relay fallback runs, and added `ApplyLightweightVerifiedSync` so clean machines without legacy Blackbox stay `SYNCED (100% · OpenDKG Relay)`.
