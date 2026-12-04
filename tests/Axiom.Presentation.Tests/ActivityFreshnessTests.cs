@@ -79,9 +79,10 @@ public sealed class ActivityFreshnessTests
         try
         {
             Directory.CreateDirectory(Path.Combine(userProfile, ".gemini"));
-            var scriptsDir = Path.Combine(localAppData, "Axiom", "modules", "blackbox", "agent-blackbox", "venv", "Scripts");
-            Directory.CreateDirectory(scriptsDir);
-            File.WriteAllText(Path.Combine(scriptsDir, "python.exe"), "stub");
+            var agentRoot = Path.Combine(localAppData, "Axiom", "modules", "blackbox", "agent-blackbox");
+            var pythonPath = AgentPlatform.VenvPython(agentRoot);
+            Directory.CreateDirectory(Path.GetDirectoryName(pythonPath)!);
+            File.WriteAllText(pythonPath, "stub");
 
             var protection = new AntigravityProtection(userProfile, localAppData);
             Assert.True(protection.EnsureInstalled());
