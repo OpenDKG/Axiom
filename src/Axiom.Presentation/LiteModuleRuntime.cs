@@ -40,6 +40,84 @@ public static class LiteModuleRuntime
     public static string LocalGuardModePath =>
         Path.Combine(AxiomPaths.UserDataDirectory, "agent-guard-mode.txt");
 
+    public static string LocalProtectedPathsPath =>
+        Path.Combine(AxiomPaths.UserDataDirectory, "agent-guard-paths.json");
+
+    public static string[] GetLocalProtectedPaths()
+    {
+        try
+        {
+            if (File.Exists(LocalProtectedPathsPath))
+            {
+                var items = JsonSerializer.Deserialize<string[]>(File.ReadAllText(LocalProtectedPathsPath), JsonOptions);
+                if (items is not null)
+                {
+                    return items
+                        .Where(p => !string.IsNullOrWhiteSpace(p))
+                        .Select(p => p.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(100)
+                        .ToArray();
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
+
+        return [];
+    }
+
+    public static bool SetLocalProtectedPaths(IEnumerable<string> paths)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        try
+        {
+            var normalized = paths
+                .Where(p => !string.IsNullOrWhiteSpace(p))
+                .Select(p => p.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(100)
+                .ToArray();
+            Directory.CreateDirectory(AxiomPaths.UserDataDirectory);
+            File.WriteAllText(LocalProtectedPathsPath, JsonSerializer.Serialize(normalized, JsonOptions));
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    public static bool IsPathProtectedLocally(string candidatePath)
+    {
+        if (string.IsNullOrWhiteSpace(candidatePath))
+        {
+            return false;
+        }
+
+        var fullCandidate = Path.GetFullPath(candidatePath);
+        foreach (var entry in GetLocalProtectedPaths())
+        {
+            try
+            {
+                var fullEntry = Path.GetFullPath(entry);
+                if (string.Equals(fullCandidate, fullEntry, StringComparison.OrdinalIgnoreCase) ||
+                    fullCandidate.StartsWith(
+                        fullEntry.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                        StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+            {
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>
     /// Returns the local native Agent Guard enforcement mode (<c>block</c> or <c>audit</c>),
     /// defaulting to <c>block</c> when no explicit override has been saved.

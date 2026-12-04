@@ -64,6 +64,7 @@ public sealed class AvaloniaBlackboxDialogs(Func<Window?> ownerProvider)
         }
 
         JsonObject? loaded = null;
+        var nativeLightweightMode = false;
         try
         {
             loaded = await client.GetSettingsAsync(cancellationToken).ConfigureAwait(true);
@@ -73,7 +74,20 @@ public sealed class AvaloniaBlackboxDialogs(Func<Window?> ownerProvider)
         catch (Exception exception) when (exception is
                      HttpRequestException or TaskCanceledException or InvalidDataException or System.Text.Json.JsonException)
         {
-            status.Text = $"Blackbox settings are unavailable: {exception.Message}";
+            nativeLightweightMode = true;
+            var localMode = LiteModuleRuntime.GetLocalGuardMode();
+            var localPaths = LiteModuleRuntime.GetLocalProtectedPaths();
+            loaded = new JsonObject
+            {
+                ["mode"] = localMode,
+                ["block_severity"] = "high",
+                ["discover"] = true,
+                ["osv_lookup"] = false,
+                ["report"] = false,
+                ["protected_paths"] = new JsonArray(localPaths.Select(p => (JsonNode?)JsonValue.Create(p)).ToArray()),
+            };
+            Populate(loaded, mode, blockSeverity, discover, osv, report, categories, paths);
+            status.Text = $"Loaded Native Agent Guard settings ({localMode}) at {DateTimeOffset.Now:HH:mm:ss} — lightweight mode (no legacy Blackbox required).";
         }
 
         var add = Button("Add path", false);
@@ -112,6 +126,24 @@ public sealed class AvaloniaBlackboxDialogs(Func<Window?> ownerProvider)
             if (loaded is null)
             {
                 status.Text = "Settings are not loaded; nothing was saved.";
+                return;
+            }
+
+            if (nativeLightweightMode)
+            {
+                var selectedMode = mode.SelectedItem?.ToString() ?? "block";
+                var savedMode = LiteModuleRuntime.SetLocalGuardMode(selectedMode);
+                var savedPaths = LiteModuleRuntime.SetLocalProtectedPaths(paths);
+                if (savedMode && savedPaths &&
+                    string.Equals(LiteModuleRuntime.GetLocalGuardMode(), selectedMode, StringComparison.OrdinalIgnoreCase))
+                {
+                    status.Text = $"Saved and verified locally (Native Agent Guard · {selectedMode}, {paths.Count} protected path(s)) at {DateTimeOffset.Now:HH:mm:ss}.";
+                }
+                else
+                {
+                    status.Text = "Save failed: could not persist local Native Agent Guard settings.";
+                }
+
                 return;
             }
 

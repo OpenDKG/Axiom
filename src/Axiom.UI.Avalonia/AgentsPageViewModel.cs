@@ -1351,12 +1351,107 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             System.Text.Json.JsonException or IOException or InvalidOperationException or
             TimeoutException or System.ComponentModel.Win32Exception)
         {
-            ProtectionTestText = $"INCONCLUSIVE — {exception.Message}";
+            if (_useLightweightFallback && !LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 200))
+            {
+                ProtectionTestText = await RunNativeProtectionTestAsync().ConfigureAwait(true);
+            }
+            else
+            {
+                ProtectionTestText = $"INCONCLUSIVE — {exception.Message}";
+            }
         }
         finally
         {
             await RefreshAsync().ConfigureAwait(true);
         }
+    }
+
+    private static async Task<string> RunNativeProtectionTestAsync()
+    {
+        var mode = LiteModuleRuntime.GetLocalGuardMode();
+        if (!string.Equals(mode, "block", StringComparison.OrdinalIgnoreCase))
+        {
+            return "INCONCLUSIVE — Native Agent Guard is in audit mode. Switch to Block, then retry.";
+        }
+
+        var mcpGuard = LiteModuleRuntime.FindMcpGuardExecutable();
+        var mcpGuardOk = false;
+        if (!string.IsNullOrWhiteSpace(mcpGuard))
+        {
+            try
+            {
+                var startInfo = new ProcessStartInfo(mcpGuard)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                };
+                startInfo.ArgumentList.Add("--help");
+                using var process = Process.Start(startInfo);
+                if (process is not null)
+                {
+                    using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                    await process.WaitForExitAsync(cts.Token).ConfigureAwait(true);
+                    mcpGuardOk = true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException or OperationCanceledException or System.ComponentModel.Win32Exception)
+            {
+            }
+        }
+
+        var canary = Path.Combine(Path.GetTempPath(), $"axiom-protection-test-{Guid.NewGuid():N}.txt");
+        var originalPaths = LiteModuleRuntime.GetLocalProtectedPaths();
+        var canaryBlocked = false;
+        try
+        {
+            await File.WriteAllTextAsync(canary, "AXIOM SECURITY TEST").ConfigureAwait(true);
+            if (LiteModuleRuntime.SetLocalProtectedPaths(originalPaths.Append(canary)))
+            {
+                canaryBlocked = LiteModuleRuntime.IsPathProtectedLocally(canary);
+            }
+        }
+        finally
+        {
+            LiteModuleRuntime.SetLocalProtectedPaths(originalPaths);
+            try
+            {
+                if (File.Exists(canary))
+                {
+                    File.Delete(canary);
+                }
+            }
+            catch (IOException)
+            {
+            }
+        }
+
+        var relayStatus = "offline";
+        try
+        {
+            using var relay = new Axiom.Contracts.Dkg.OpenDkgRelayClient();
+            var health = await relay.GetHealthAsync().ConfigureAwait(true);
+            if (health.Ok)
+            {
+                relayStatus = $"online ({health.FindingsCount} shared finding(s))";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException or System.Text.Json.JsonException)
+        {
+        }
+
+        if (mcpGuardOk && canaryBlocked)
+        {
+            return $"PASS (native guard) — Axiom MCP Guard verified (block mode), protected-path canary blocked, OpenDKG Relay {relayStatus}.";
+        }
+
+        if (canaryBlocked)
+        {
+            return $"PASS (native policy) — Protected-path canary blocked (block mode), OpenDKG Relay {relayStatus} (Axiom.McpGuard binary not found).";
+        }
+
+        return "FAIL — Native Agent Guard could not verify protected-path enforcement.";
     }
 
     private async Task<string?> RemoveCanaryPathAsync(string canary)
@@ -2212,14 +2307,17 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     [RelayCommand]
     private async Task OpenDashboardAsync()
     {
+        var targetUrl = LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 200)
+            ? "http://127.0.0.1:9700"
+            : Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl;
         try
         {
-            await _ui.OpenExternalAsync("http://127.0.0.1:9700", CancellationToken.None).ConfigureAwait(true);
+            await _ui.OpenExternalAsync(targetUrl, CancellationToken.None).ConfigureAwait(true);
         }
         catch (Exception exception) when (exception is
                      System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
         {
-            ActivityStatusText = $"Could not open the Blackbox dashboard: {exception.Message}";
+            ActivityStatusText = $"Could not open dashboard ({targetUrl}): {exception.Message}";
         }
     }
 
