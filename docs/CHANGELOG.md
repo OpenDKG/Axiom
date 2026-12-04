@@ -1,3 +1,8 @@
+## What's in 1.7.1
+
+- **Full Module Health & Agent UI parity without legacy local nodes:** Connected **Module Health** (30-check status strip), **Agent Protection**, **Agent Health**, **Agent Activity**, **Agent Dashboard**, and **Verified Graph Sync** directly to the lightweight native stack (`Axiom.McpGuard`, 11 Agent Hooks, `membridged`) and live OpenDKG Relay (`https://relay.opendkg.org`), eliminating false `"Not running"` statuses on clean machines without legacy Blackbox or local Node.js DKG nodes.
+- **Native per-machine Audit / Block toggle & individual Threat Sharing:** Persisted local Agent Guard enforcement mode (`block` / `audit`) in `LiteModuleRuntime` (`agent-guard-mode.txt`), synced across both the Agents and Integrations pages, and wired individual approved threat-share submissions + Verified Graph `Sync now` directly to `https://relay.opendkg.org/v1/findings` via `OpenDkgRelayClient`.
+
 ## What's in 1.7.0
 
 - **Complete lightweight native stack (`Axiom.McpGuard` + `DKG Edge Lite` `membridged`):** Bundled `Axiom.McpGuard.exe`, `membridged.exe`, and `membridge-mcp.exe` directly in Windows release packages alongside cross-platform `LiteModuleRuntime`, `MembridgeClient`, and service-side `mcp.verify_pin` support.
