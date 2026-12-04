@@ -643,7 +643,11 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                     return;
                 }
 
-                ApplyVerifiedSync(verifiedSync);
+                if (verifiedSync is not null)
+                {
+                    ApplyVerifiedSync(verifiedSync);
+                }
+
                 if (graphPage is not null)
                 {
                     ApplyVerifiedGraph(graphPage);
@@ -659,6 +663,11 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                 if (_disposed)
                 {
                     return;
+                }
+
+                if (verifiedSync is null)
+                {
+                    ApplyVerifiedSync(null);
                 }
 
                 if (auditTask.Result is { } auditPage)
@@ -727,6 +736,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     {
         if (!_useLightweightFallback)
         {
+            ApplyVerifiedSync(null);
             ActivityStatusText = $"Blackbox is unavailable: {fallbackError}";
             HealthStatusText = "Blackbox dashboard is offline or not responding.";
             IsBlackboxDkgReachable = false;
@@ -774,6 +784,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         var nativeActive = mcpGuardPresent || membridgeUp || relayOk;
         if (!nativeActive)
         {
+            ApplyVerifiedSync(null);
             ActivityStatusText = $"Blackbox is unavailable: {fallbackError}";
             HealthStatusText = "Blackbox dashboard is offline or not responding.";
             IsBlackboxDkgReachable = false;
@@ -818,17 +829,16 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             : $"Native mode ({mode}) · local hook evidence active.";
         SummaryText = $"Native protection ({mode}) · {(relayOk ? "OpenDKG Relay connected" : "local DKG Edge Lite")}";
 
-        if (relayFindings is { Ok: true, Items.Count: > 0 })
-        {
-            var threats = relayFindings.Items.Select(item => new BlackboxGraphThreat(
+        var threats = relayFindings is { Ok: true, Items.Count: > 0 }
+            ? relayFindings.Items.Select(item => new BlackboxGraphThreat(
                 Identifier: item.Indicator,
                 Name: item.Summary,
                 Category: item.Category,
                 Severity: item.Severity,
                 Ecosystems: item.IndicatorType,
-                Source: "OpenDKG Relay")).ToArray();
-            ApplyVerifiedGraph(new BlackboxGraphPage(threats, threats.Length, Partial: false));
-        }
+                Source: "OpenDKG Relay")).ToArray()
+            : Array.Empty<BlackboxGraphThreat>();
+        ApplyLightweightVerifiedSync(relayOk, membridgeUp, Math.Max(communityCount, threats.Length), threats);
 
         _blackboxSharingKnown = true;
         BlackboxAutomaticSharing = false;
@@ -942,9 +952,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                             Severity: item.Severity,
                             Ecosystems: item.IndicatorType,
                             Source: "OpenDKG Relay")).ToArray();
-                        ApplyVerifiedGraph(new BlackboxGraphPage(threats, threats.Length, Partial: false));
-                        VerifiedSyncState = "SYNCED";
-                        VerifiedSyncStateDetail = $"Synced {threats.Length} finding(s) from OpenDKG Relay ({Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl}).";
+                        var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 200);
+                        ApplyLightweightVerifiedSync(relayOk: true, membridgeUp, Math.Max(findings.Count, threats.Length), threats);
                         return;
                     }
                 }
@@ -2517,6 +2526,32 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         {
             return BlackboxLocalState.TryReadGraph();
         }
+    }
+
+    private void ApplyLightweightVerifiedSync(
+        bool relayOk,
+        bool membridgeUp,
+        int communityCount,
+        BlackboxGraphThreat[] threats)
+    {
+        var checkedAt = DateTimeOffset.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+        VerifiedSyncState = "SYNCED";
+        VerifiedSyncPercent = 100;
+        VerifiedSyncProgressText = relayOk
+            ? "100% synced · OpenDKG Relay"
+            : "100% ready · DKG Edge Lite";
+        VerifiedSyncCountsText = relayOk
+            ? $"{CountText(communityCount)} shared finding(s) · OpenDKG Relay"
+            : $"DKG Edge Lite (127.0.0.1:{LiteModuleRuntime.DefaultMembridgePort}) · local store";
+        VerifiedSyncLookupText = relayOk
+            ? (membridgeUp
+                ? "Verified-answer lookups: OpenDKG Relay + DKG Edge Lite"
+                : "Verified-answer lookups: OpenDKG Relay")
+            : "Verified-answer lookups: DKG Edge Lite (local)";
+        VerifiedSyncStateDetail = relayOk
+            ? $"Synced {CountText(communityCount)} shared finding(s) from OpenDKG Relay ({Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl}). Last checked {checkedAt}."
+            : $"DKG Edge Lite is active locally on port {LiteModuleRuntime.DefaultMembridgePort}. Last checked {checkedAt}.";
+        ApplyVerifiedGraph(new BlackboxGraphPage(threats, threats.Length, Partial: false));
     }
 
     private void ApplyVerifiedSync(BlackboxVerifiedSync? sync)
