@@ -854,7 +854,17 @@ internal static class SetupInstaller
 
             if (Directory.Exists(options.InstallDir))
             {
-                foreach (var fileName in new[] { "Axiom.Desktop.exe", "Axiom.Service.exe", "install.json", "Axiom-Setup.exe" })
+                StopInstallDirServiceProcesses(options.InstallDir, Report);
+                foreach (var fileName in new[]
+                         {
+                             "Axiom.Desktop.exe",
+                             "Axiom.Service.exe",
+                             "Axiom.McpGuard.exe",
+                             "membridged.exe",
+                             "membridge-mcp.exe",
+                             "install.json",
+                             "Axiom-Setup.exe",
+                         })
                 {
                     var path = Path.Combine(options.InstallDir, fileName);
                     if (!File.Exists(path))
@@ -1078,7 +1088,7 @@ internal static class SetupInstaller
     {
         var root = Path.GetFullPath(installDir).TrimEnd(Path.DirectorySeparatorChar) +
                    Path.DirectorySeparatorChar;
-        foreach (var name in new[] { "Axiom.Service", "Netpetra.Service" })
+        foreach (var name in new[] { "Axiom.Service", "Netpetra.Service", "membridged", "membridge-mcp", "Axiom.McpGuard" })
         {
             foreach (var process in Process.GetProcessesByName(name))
             {
