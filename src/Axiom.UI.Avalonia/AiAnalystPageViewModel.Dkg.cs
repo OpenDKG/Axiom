@@ -94,7 +94,9 @@ public sealed partial class AiAnalystPageViewModel
         using var dkgClient = ResolveDkgClient();
         if (dkgClient is null)
         {
-            DkgMemoryStatusText = "Neither DKG Edge Lite (membridged) nor a remote/local DKG v10 node is available.";
+            _lastMembridgeMemoryId = null;
+            LastDkgAssetName = assetName;
+            DkgMemoryStatusText = $"Staged '{assetName}' locally; click Share to send via OpenDKG Relay ({OpenDkgRelayClient.DefaultRelayUrl}) or configure a BYO DKG node.";
             return;
         }
 
@@ -172,18 +174,47 @@ public sealed partial class AiAnalystPageViewModel
         }
 
         using var dkgClient = ResolveDkgClient();
-        if (dkgClient is null || string.IsNullOrWhiteSpace(LastDkgAssetName))
+        if (dkgClient is not null && !string.IsNullOrWhiteSpace(LastDkgAssetName))
         {
-            DkgMemoryStatusText = "No remote or local DKG v10 node detected; Shared Working Memory share skipped.";
+            var result = await dkgClient.ShareFindingToSharedWorkingMemoryAsync(graphId, LastDkgAssetName)
+                .ConfigureAwait(false);
+
+            DkgMemoryStatusText = result.Success
+                ? $"Shared '{LastDkgAssetName}' to Shared Working Memory (promoted {result.PromotedCount})."
+                : $"Shared Working Memory share failed: {result.Detail}";
             return;
         }
 
-        var result = await dkgClient.ShareFindingToSharedWorkingMemoryAsync(graphId, LastDkgAssetName)
-            .ConfigureAwait(false);
+        if (SelectedFinding is null)
+        {
+            DkgMemoryStatusText = "Select a finding to share via OpenDKG Relay.";
+            return;
+        }
 
-        DkgMemoryStatusText = result.Success
-            ? $"Shared '{LastDkgAssetName}' to Shared Working Memory (promoted {result.PromotedCount})."
-            : $"Shared Working Memory share failed: {result.Detail}";
+        try
+        {
+            var (indicator, indicatorType) = ExtractFindingIndicator(SelectedFinding);
+            using var relay = new OpenDkgRelayClient();
+            var submitted = await relay.SubmitFindingAsync(new OpenDkgRelayFindingRequest
+            {
+                ContextGraphId = graphId,
+                Indicator = indicator,
+                IndicatorType = indicatorType,
+                Category = "ai-analyst-triage",
+                Severity = NormalizeFindingSeverity(SelectedFinding.Severity),
+                Summary = SelectedFinding.Summary.Length > 400 ? SelectedFinding.Summary[..400] : SelectedFinding.Summary,
+                SourceComponent = "Axiom.AiAnalyst",
+                ObservedUtc = SelectedFinding.AnalysisTimestampUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture),
+            }).ConfigureAwait(false);
+
+            DkgMemoryStatusText = submitted.Ok
+                ? $"Shared via OpenDKG Relay ({submitted.Id}, status: {submitted.Status}{(submitted.Deduplicated ? ", deduplicated" : string.Empty)})."
+                : $"OpenDKG Relay rejected share: {submitted.Error ?? "unknown error"}.";
+        }
+        catch (Exception exception) when (exception is System.Net.Http.HttpRequestException or IOException or TaskCanceledException)
+        {
+            DkgMemoryStatusText = $"Could not reach OpenDKG Relay ({OpenDkgRelayClient.DefaultRelayUrl}): {exception.Message}";
+        }
     }
 
     private static DkgMemoryClient? ResolveDkgClient()
