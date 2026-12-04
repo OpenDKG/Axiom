@@ -9,6 +9,7 @@ using CommunityToolkit.Mvvm.Input;
 using Axiom.Contracts.Ai;
 using Axiom.Contracts.Blackbox;
 using Axiom.Contracts.Dkg;
+using Axiom.Presentation;
 
 namespace Axiom.UI.Avalonia;
 
@@ -23,8 +24,12 @@ public sealed partial class AiAnalystPageViewModel
     [ObservableProperty]
     private string? _lastDkgAssetName;
 
+    private string? _lastMembridgeMemoryId;
+
     /// <summary>
     /// Explicitly saves the currently selected AI Analyst finding to private DKG Working Memory (WM).
+    /// Prefers lightweight DKG Edge Lite (<c>membridged</c>) when available, falling back to a
+    /// configured remote/BYO DKG v10 node or legacy local DKG home.
     /// Privacy-by-default: never runs automatically and never performs on-chain VM writes.
     /// </summary>
     [RelayCommand]
@@ -36,40 +41,84 @@ public sealed partial class AiAnalystPageViewModel
             return;
         }
 
-        var dkgHome = ResolveLocalDkgHome();
-        if (dkgHome is null)
-        {
-            DkgMemoryStatusText = "Local DKG v10 Edge Node not detected; Working Memory write skipped.";
-            return;
-        }
-
         var graphId = string.IsNullOrWhiteSpace(DkgContextGraphId)
             ? "axiom-security-memory"
             : DkgContextGraphId.Trim();
         var assetName = BuildSafeAssetName(SelectedFinding);
+        var (indicator, indicatorType) = ExtractFindingIndicator(SelectedFinding);
+        var severity = NormalizeFindingSeverity(SelectedFinding.Severity);
 
-        using var client = new DkgMemoryClient(dkgHome);
-        await client.EnsureContextGraphAsync(graphId, graphId, "Axiom agent security memory", accessPolicy: 1)
+        _ = LiteModuleRuntime.TryEnsureMembridgedStarted();
+        using var membridge = LiteModuleRuntime.TryCreateMembridgeClient();
+        if (membridge is not null)
+        {
+            try
+            {
+                var remembered = await membridge.RememberAsync(new MembridgeRememberRequest
+                {
+                    Namespace = graphId,
+                    Type = "finding",
+                    Title = SelectedFinding.Summary.Length > 140
+                        ? SelectedFinding.Summary[..140]
+                        : SelectedFinding.Summary,
+                    Tags = ["security", severity, indicatorType],
+                    Visibility = "local",
+                    Data = new
+                    {
+                        findingId = assetName,
+                        indicator,
+                        indicatorType,
+                        category = "ai-analyst-triage",
+                        severity,
+                        summary = SelectedFinding.Summary,
+                        observedUtc = SelectedFinding.AnalysisTimestampUtc,
+                        sourceComponent = "Axiom.AiAnalyst",
+                        actionTaken = "advised",
+                        redactedContext = SelectedFinding.RecommendedActions.Count > 0
+                            ? SelectedFinding.RecommendedActions[0]
+                            : null,
+                    },
+                }).ConfigureAwait(false);
+
+                _lastMembridgeMemoryId = remembered.Id;
+                LastDkgAssetName = assetName;
+                DkgMemoryStatusText = $"Saved '{assetName}' to DKG Edge Lite encrypted Working Memory ({remembered.Id}).";
+                return;
+            }
+            catch (Exception exception) when (exception is System.Net.Http.HttpRequestException or IOException or InvalidDataException)
+            {
+                // Fall through to remote/local DKG node if membridged is unreachable.
+            }
+        }
+
+        using var dkgClient = ResolveDkgClient();
+        if (dkgClient is null)
+        {
+            DkgMemoryStatusText = "Neither DKG Edge Lite (membridged) nor a remote/local DKG v10 node is available.";
+            return;
+        }
+
+        await dkgClient.EnsureContextGraphAsync(graphId, graphId, "Axiom agent security memory", accessPolicy: 1)
             .ConfigureAwait(false);
 
-        var (indicator, indicatorType) = ExtractFindingIndicator(SelectedFinding);
         var finding = new DkgThreatFinding(
             FindingId: assetName,
             Indicator: indicator,
             IndicatorType: indicatorType,
             Category: "ai-analyst-triage",
-            Severity: NormalizeFindingSeverity(SelectedFinding.Severity),
+            Severity: severity,
             Summary: SelectedFinding.Summary,
             ObservedUtc: SelectedFinding.AnalysisTimestampUtc,
             SourceComponent: "Axiom.AiAnalyst",
             ActionTaken: "advised",
             RedactedContext: SelectedFinding.RecommendedActions.Count > 0 ? SelectedFinding.RecommendedActions[0] : null);
 
-        var result = await client.WriteFindingToWorkingMemoryAsync(graphId, assetName, finding, finalize: true)
+        var result = await dkgClient.WriteFindingToWorkingMemoryAsync(graphId, assetName, finding, finalize: true)
             .ConfigureAwait(false);
 
         if (result.Success)
         {
+            _lastMembridgeMemoryId = null;
             LastDkgAssetName = assetName;
             DkgMemoryStatusText = $"Saved '{assetName}' to Working Memory ({result.QuadCount} quads).";
         }
@@ -85,16 +134,9 @@ public sealed partial class AiAnalystPageViewModel
     [RelayCommand]
     private async Task ShareLastFindingToDkgSwmAsync()
     {
-        if (string.IsNullOrWhiteSpace(LastDkgAssetName))
+        if (string.IsNullOrWhiteSpace(LastDkgAssetName) && string.IsNullOrWhiteSpace(_lastMembridgeMemoryId))
         {
             DkgMemoryStatusText = "Save a finding to Working Memory first before sharing to Shared Working Memory.";
-            return;
-        }
-
-        var dkgHome = ResolveLocalDkgHome();
-        if (dkgHome is null)
-        {
-            DkgMemoryStatusText = "Local DKG v10 Edge Node not detected; Shared Working Memory share skipped.";
             return;
         }
 
@@ -102,13 +144,58 @@ public sealed partial class AiAnalystPageViewModel
             ? "axiom-security-memory"
             : DkgContextGraphId.Trim();
 
-        using var client = new DkgMemoryClient(dkgHome);
-        var result = await client.ShareFindingToSharedWorkingMemoryAsync(graphId, LastDkgAssetName)
+        if (!string.IsNullOrWhiteSpace(_lastMembridgeMemoryId))
+        {
+            using var membridge = LiteModuleRuntime.TryCreateMembridgeClient();
+            if (membridge is not null)
+            {
+                try
+                {
+                    var accepted = await membridge.ShareAsync(new MembridgeUpliftRequest
+                    {
+                        MemoryId = _lastMembridgeMemoryId,
+                        ContextGraphId = graphId,
+                        ExpectedAccessPolicy = "private",
+                    }).ConfigureAwait(false);
+
+                    DkgMemoryStatusText = string.Equals(accepted.Status, "blocked", StringComparison.OrdinalIgnoreCase)
+                        ? $"Queued '{LastDkgAssetName}' locally (job {accepted.JobId}): {accepted.State?.Message ?? "configure a remote/BYO DKG v10 node URL in membridge-settings.json to share to SWM."}"
+                        : $"Queued '{LastDkgAssetName}' for Shared Working Memory via DKG Edge Lite (job {accepted.JobId}).";
+                    return;
+                }
+                catch (Exception exception) when (exception is System.Net.Http.HttpRequestException or IOException or InvalidDataException)
+                {
+                    DkgMemoryStatusText = $"DKG Edge Lite share failed: {exception.Message}";
+                    return;
+                }
+            }
+        }
+
+        using var dkgClient = ResolveDkgClient();
+        if (dkgClient is null || string.IsNullOrWhiteSpace(LastDkgAssetName))
+        {
+            DkgMemoryStatusText = "No remote or local DKG v10 node detected; Shared Working Memory share skipped.";
+            return;
+        }
+
+        var result = await dkgClient.ShareFindingToSharedWorkingMemoryAsync(graphId, LastDkgAssetName)
             .ConfigureAwait(false);
 
         DkgMemoryStatusText = result.Success
             ? $"Shared '{LastDkgAssetName}' to Shared Working Memory (promoted {result.PromotedCount})."
             : $"Shared Working Memory share failed: {result.Detail}";
+    }
+
+    private static DkgMemoryClient? ResolveDkgClient()
+    {
+        var remote = LiteModuleRuntime.TryCreateRemoteDkgClient();
+        if (remote is not null)
+        {
+            return remote;
+        }
+
+        var dkgHome = ResolveLocalDkgHome();
+        return dkgHome is not null ? new DkgMemoryClient(dkgHome) : null;
     }
 
     private static string? ResolveLocalDkgHome()

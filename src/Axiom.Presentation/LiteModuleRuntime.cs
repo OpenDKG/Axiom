@@ -1,10 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.Diagnostics;
 using System.IO;
+using System.Text.Json;
 using Axiom.Contracts;
 using Axiom.Contracts.Dkg;
 
 namespace Axiom.Presentation;
+
+/// <summary>Optional user settings for DKG Edge Lite (<c>membridged</c>) and remote/BYO DKG v10 uplift.</summary>
+public sealed record LiteDkgSettings
+{
+    public int Port { get; init; } = MembridgeClient.DefaultPort;
+
+    public string RemoteNodeUrl { get; init; } = string.Empty;
+
+    public string RemoteNodeTokenFile { get; init; } = string.Empty;
+
+    public string ContextGraphId { get; init; } = "axiom-security-memory";
+}
 
 /// <summary>
 /// Discovery and lifecycle helpers for Axiom's lightweight native companions:
@@ -14,6 +27,100 @@ namespace Axiom.Presentation;
 public static class LiteModuleRuntime
 {
     public const int DefaultMembridgePort = MembridgeClient.DefaultPort;
+
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    public static string SettingsPath =>
+        Path.Combine(AxiomPaths.UserDataDirectory, "membridge-settings.json");
+
+    public static LiteDkgSettings LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+            {
+                return JsonSerializer.Deserialize<LiteDkgSettings>(File.ReadAllText(SettingsPath), JsonOptions)
+                       ?? new LiteDkgSettings();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
+
+        return new LiteDkgSettings();
+    }
+
+    public static bool SaveSettings(LiteDkgSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        try
+        {
+            Directory.CreateDirectory(AxiomPaths.UserDataDirectory);
+            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(settings, JsonOptions));
+            return true;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    public static MembridgeClient? TryCreateMembridgeClient(string? dataDirectory = null, int? port = null)
+    {
+        var effectivePort = port ?? LoadSettings().Port;
+        if (effectivePort is <= 0 or > 65535)
+        {
+            effectivePort = DefaultMembridgePort;
+        }
+
+        if (!LocalModuleRuntime.IsPortListening(effectivePort, timeoutMilliseconds: 250))
+        {
+            return null;
+        }
+
+        var token = TryReadMembridgeToken(dataDirectory);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        return new MembridgeClient(new Uri($"http://127.0.0.1:{effectivePort}/"), token);
+    }
+
+    public static DkgMemoryClient? TryCreateRemoteDkgClient()
+    {
+        var settings = LoadSettings();
+        var rawUrl = !string.IsNullOrWhiteSpace(settings.RemoteNodeUrl)
+            ? settings.RemoteNodeUrl.Trim()
+            : Environment.GetEnvironmentVariable("AXIOM_DKG_URL")?.Trim();
+        if (string.IsNullOrWhiteSpace(rawUrl) ||
+            !Uri.TryCreate(rawUrl, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && !uri.IsLoopback))
+        {
+            return null;
+        }
+
+        string? token = Environment.GetEnvironmentVariable("AXIOM_DKG_TOKEN")?.Trim();
+        var tokenFile = !string.IsNullOrWhiteSpace(settings.RemoteNodeTokenFile)
+            ? settings.RemoteNodeTokenFile.Trim()
+            : Environment.GetEnvironmentVariable("AXIOM_DKG_TOKEN_FILE")?.Trim();
+        if (string.IsNullOrWhiteSpace(token) && !string.IsNullOrWhiteSpace(tokenFile) && File.Exists(tokenFile))
+        {
+            try
+            {
+                token = File.ReadAllText(tokenFile).Trim();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return new DkgMemoryClient(uri, string.IsNullOrWhiteSpace(token) ? null : token);
+    }
 
     public static string McpGuardBinaryName =>
         OperatingSystem.IsWindows() ? "Axiom.McpGuard.exe" : "Axiom.McpGuard";
@@ -73,6 +180,18 @@ public static class LiteModuleRuntime
         }
 
         var dir = string.IsNullOrWhiteSpace(dataDirectory) ? DefaultMembridgeDataDirectory : dataDirectory;
+        var saved = LoadSettings();
+        var effectiveNodeUrl = !string.IsNullOrWhiteSpace(byoNodeUrl)
+            ? byoNodeUrl.Trim()
+            : !string.IsNullOrWhiteSpace(saved.RemoteNodeUrl)
+                ? saved.RemoteNodeUrl.Trim()
+                : Environment.GetEnvironmentVariable("AXIOM_DKG_URL")?.Trim();
+        var effectiveTokenFile = !string.IsNullOrWhiteSpace(byoNodeTokenFile)
+            ? byoNodeTokenFile.Trim()
+            : !string.IsNullOrWhiteSpace(saved.RemoteNodeTokenFile)
+                ? saved.RemoteNodeTokenFile.Trim()
+                : Environment.GetEnvironmentVariable("AXIOM_DKG_TOKEN_FILE")?.Trim();
+
         try
         {
             Directory.CreateDirectory(dir);
@@ -88,16 +207,16 @@ public static class LiteModuleRuntime
             startInfo.ArgumentList.Add("--port");
             startInfo.ArgumentList.Add(port.ToString(System.Globalization.CultureInfo.InvariantCulture));
 
-            if (!string.IsNullOrWhiteSpace(byoNodeUrl))
+            if (!string.IsNullOrWhiteSpace(effectiveNodeUrl))
             {
                 startInfo.ArgumentList.Add("--node-url");
-                startInfo.ArgumentList.Add(byoNodeUrl.Trim());
+                startInfo.ArgumentList.Add(effectiveNodeUrl);
             }
 
-            if (!string.IsNullOrWhiteSpace(byoNodeTokenFile))
+            if (!string.IsNullOrWhiteSpace(effectiveTokenFile))
             {
                 startInfo.ArgumentList.Add("--node-token-file");
-                startInfo.ArgumentList.Add(byoNodeTokenFile.Trim());
+                startInfo.ArgumentList.Add(effectiveTokenFile);
             }
 
             using var process = Process.Start(startInfo);
