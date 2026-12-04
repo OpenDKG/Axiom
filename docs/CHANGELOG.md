@@ -1,3 +1,8 @@
+## What's in 1.7.2
+
+- **Fixed Verified Graph & `Sync now` in lightweight mode:** Prevented the 8-second refresh timer from overwriting `VerifiedSyncState` back to `UNAVAILABLE` before the OpenDKG Relay fallback runs, and added `ApplyLightweightVerifiedSync` so clean machines without legacy Blackbox stay `SYNCED (100% · OpenDKG Relay)`.
+- **Full native support for `Open Dashboard`, `Configure`, and `Test Protection`:** Added local protected-paths storage (`agent-guard-paths.json`) in `LiteModuleRuntime`, enabled the `Configure` dialog to load/save mode and protected paths natively without port `9700`, routed `Open Dashboard` to `https://relay.opendkg.org` when legacy Blackbox is absent, and implemented `RunNativeProtectionTestAsync` to verify `Block` mode, `Axiom.McpGuard`, protected-path canary enforcement, and OpenDKG Relay health.
+
 ## What's in 1.7.1
 
 - **Full Module Health & Agent UI parity without legacy local nodes:** Connected **Module Health** (30-check status strip), **Agent Protection**, **Agent Health**, **Agent Activity**, **Agent Dashboard**, and **Verified Graph Sync** directly to the lightweight native stack (`Axiom.McpGuard`, 11 Agent Hooks, `membridged`) and live OpenDKG Relay (`https://relay.opendkg.org`), eliminating false `"Not running"` statuses on clean machines without legacy Blackbox or local Node.js DKG nodes.
