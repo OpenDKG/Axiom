@@ -1,3 +1,7 @@
+## What's in 1.6.3
+
+- **Fixed 17-minute Setup stall during Agent hooks installation:** Changed `SetupInstaller` to capture protected config/credential/MCP files without recursively SHA-256 hashing multi-gigabyte agent conversation/brain/cache directories (`UserStateProtection.Capture(includeDirectories: false)`), and capped `CaptureDirectoryEntries` at `2,000` entries per directory so Complete installs finish in ~20–30 seconds.
+
 ## What's in 1.6.2
 
 - **Fast non-blocking Setup (~30–45 seconds):** Removed the blocking `PrivacySourcesUpdate` wait from `SetupDefaults` and `PrivacyShieldProvisioner` so `Axiom-Setup.exe` finishes immediately after configuring the service while `PrivacyShieldWorker` downloads and compiles all 8 blocklist sources automatically in the background.

@@ -244,7 +244,7 @@ internal static class SetupInstaller
                            "Blackbox runtime and/or local DKG node run in sequence.");
                     var setupProtection = new UserStateProtection();
                     var setupSnapshot = await Task.Run(
-                        () => setupProtection.Capture(),
+                        () => setupProtection.Capture(includeDirectories: false),
                         cancellationToken).ConfigureAwait(false);
                     var moduleInstaller = new OptionalModuleInstaller();
 
@@ -508,7 +508,7 @@ internal static class SetupInstaller
                         : "OS enforcement policy: default written so the service can enforce protected credential stores.");
                     var protection = new UserStateProtection();
                     var protectedBefore = await Task.Run(
-                        () => protection.Capture(),
+                        () => protection.Capture(includeDirectories: false),
                         cancellationToken).ConfigureAwait(false);
                     var openCodeProtection = new OpenCodeProtection();
                     var codexProtection = new CodexProtection();

@@ -69,6 +69,8 @@ public sealed class UserStateProtection
 
     private const int MaxHashBytes = 64 * 1024 * 1024;
 
+    private const int MaxEntriesPerDirectory = 2_000;
+
     private readonly string _userProfile;
 
     private readonly string _localAppData;
@@ -289,7 +291,7 @@ public sealed class UserStateProtection
 
     public IReadOnlyList<string> ProtectedPaths => ProtectedFiles.Select(file => file.Path).ToArray();
 
-    public UserStateSnapshot Capture()
+    public UserStateSnapshot Capture(bool includeDirectories = true)
     {
         var files = new Dictionary<string, UserStateFile>(StringComparer.OrdinalIgnoreCase);
         foreach (var spec in ProtectedFiles)
@@ -305,9 +307,12 @@ public sealed class UserStateProtection
         }
 
         var directories = new Dictionary<string, UserStateDirectory>(StringComparer.OrdinalIgnoreCase);
-        foreach (var spec in ProtectedDirectories)
+        if (includeDirectories)
         {
-            directories[spec.Path] = CaptureDirectory(spec);
+            foreach (var spec in ProtectedDirectories)
+            {
+                directories[spec.Path] = CaptureDirectory(spec);
+            }
         }
 
         return new UserStateSnapshot(files, directories);
@@ -697,7 +702,7 @@ public sealed class UserStateProtection
         Dictionary<string, UserStateDirectoryEntry> entries,
         HashSet<string> visited)
     {
-        if (!visited.Add(current))
+        if (!visited.Add(current) || entries.Count >= MaxEntriesPerDirectory)
         {
             return;
         }
@@ -712,6 +717,10 @@ public sealed class UserStateProtection
                          ReturnSpecialDirectories = false,
                      }))
         {
+            if (entries.Count >= MaxEntriesPerDirectory)
+            {
+                return;
+            }
             var relativePath = Path.GetRelativePath(root, entry.FullName);
             var isReparsePoint = (entry.Attributes & FileAttributes.ReparsePoint) != 0;
             if (entry is DirectoryInfo directory)
