@@ -36,7 +36,7 @@ public static class UnixAgentSetup
         {
             Console.WriteLine(runtime);
         }
-        else if (args is [_, "refresh"] && AgentPlatform.HasVenvPython(runtime))
+        else if (args is [_, "refresh"] && File.Exists(AgentPlatform.ResolveHookPython(runtime)))
         {
             AgentHookMaintenance.ProvisionDetectedHooks();
         }

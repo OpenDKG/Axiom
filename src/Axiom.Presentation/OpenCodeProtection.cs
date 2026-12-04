@@ -16,6 +16,8 @@ public sealed class OpenCodeProtection
 
     private readonly string _localAppData;
 
+    private readonly bool _allowSystemPython;
+
     private readonly string _roamingAppData;
 
     public OpenCodeProtection(
@@ -25,6 +27,7 @@ public sealed class OpenCodeProtection
     {
         _userProfile = userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _localAppData = localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        _allowSystemPython = localAppData is null;
         _roamingAppData = roamingAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
     }
 
@@ -67,7 +70,7 @@ public sealed class OpenCodeProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.VenvPython(BlackboxAgentRoot);
+    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
 
     public string BridgePath => Path.Combine(BlackboxAgentRoot, "axiom-guard-bridge.py");
 
@@ -141,6 +144,7 @@ public sealed class OpenCodeProtection
             }
 
             var bridge = BuildBridge();
+            Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(BridgePath) || File.ReadAllText(BridgePath) != bridge)
             {
                 File.WriteAllText(BridgePath, bridge, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
@@ -712,10 +716,13 @@ public sealed class OpenCodeProtection
                 _out = sys.stdout
 
                 if event == "session_start":
-                    with contextlib.redirect_stdout(sys.stderr):
-                        from plugins.blackbox.guard import hooks as guard
-                        if hasattr(guard, "on_session_start"):
-                            guard.on_session_start(session_id=session, framework=framework, workspace=workspace)
+                    try:
+                        with contextlib.redirect_stdout(sys.stderr):
+                            from plugins.blackbox.guard import hooks as guard
+                            if hasattr(guard, "on_session_start"):
+                                guard.on_session_start(session_id=session, framework=framework, workspace=workspace)
+                    except ImportError:
+                        pass
                     record(framework, "SESSION_STARTED", "", "ok", "ok", 0, session=session)
                     print("{}", file=_out, flush=True)
                     return
@@ -723,57 +730,63 @@ public sealed class OpenCodeProtection
                 if event == "pre_api_request":
                     user_text = str(payload.get("user_message") or "")
                     request_messages = payload.get("request_messages") or []
-                    with contextlib.redirect_stdout(sys.stderr):
-                        from plugins.blackbox.guard import hooks as guard
-                        if hasattr(guard, "on_pre_api_request"):
-                            guard.on_pre_api_request(
-                                user_message=user_text,
-                                request_messages=request_messages,
-                                session_id=session,
-                                model=payload.get("model"),
-                                provider=framework,
-                                framework=framework,
-                                workspace=workspace,
-                            )
-                        if user_text:
-                            # The vendor prompt hook is observer-only. Axiom applies its own
-                            # policy: a high/critical injection finding quarantines the session,
-                            # so the agent cannot act on the injected instruction.
-                            try:
-                                from plugins.blackbox.guard import api_request as _api_request
-                                from plugins.blackbox.guard import graph_rules as _graph_rules
-                                from plugins.blackbox.kernel.config import load_blackbox_config
-                                cfg = load_blackbox_config()
-                                rs, _ = _graph_rules.detection_rules(cfg, "", {})
-                                sources = _api_request._untrusted_request_sources(user_text, request_messages)
-                                findings = _api_request._injection_by_source(sources, rs, cfg.discover)
-                                blocking = [
-                                    f for f in findings
-                                    if str(getattr(f, "category", "")) == "injection"
-                                    and str(getattr(f, "severity", "")).lower() in ("high", "critical")
-                                ]
-                                if blocking:
-                                    _quarantine_session(session, [getattr(f, "identifier", "") for f in blocking])
-                                    record(framework, "GUARD_BLOCKED", "", "block", "blocked", 0, "injection", session)
-                                    print(json.dumps({"action": "block", "message": "Prompt injection detected; the session is quarantined."}), file=_out, flush=True)
-                                    return
-                            except Exception:
-                                pass
+                    try:
+                        with contextlib.redirect_stdout(sys.stderr):
+                            from plugins.blackbox.guard import hooks as guard
+                            if hasattr(guard, "on_pre_api_request"):
+                                guard.on_pre_api_request(
+                                    user_message=user_text,
+                                    request_messages=request_messages,
+                                    session_id=session,
+                                    model=payload.get("model"),
+                                    provider=framework,
+                                    framework=framework,
+                                    workspace=workspace,
+                                )
+                            if user_text:
+                                # The vendor prompt hook is observer-only. Axiom applies its own
+                                # policy: a high/critical injection finding quarantines the session,
+                                # so the agent cannot act on the injected instruction.
+                                try:
+                                    from plugins.blackbox.guard import api_request as _api_request
+                                    from plugins.blackbox.guard import graph_rules as _graph_rules
+                                    from plugins.blackbox.kernel.config import load_blackbox_config
+                                    cfg = load_blackbox_config()
+                                    rs, _ = _graph_rules.detection_rules(cfg, "", {})
+                                    sources = _api_request._untrusted_request_sources(user_text, request_messages)
+                                    findings = _api_request._injection_by_source(sources, rs, cfg.discover)
+                                    blocking = [
+                                        f for f in findings
+                                        if str(getattr(f, "category", "")) == "injection"
+                                        and str(getattr(f, "severity", "")).lower() in ("high", "critical")
+                                    ]
+                                    if blocking:
+                                        _quarantine_session(session, [getattr(f, "identifier", "") for f in blocking])
+                                        record(framework, "GUARD_BLOCKED", "", "block", "blocked", 0, "injection", session)
+                                        print(json.dumps({"action": "block", "message": "Prompt injection detected; the session is quarantined."}), file=_out, flush=True)
+                                        return
+                                except Exception:
+                                    pass
+                    except ImportError:
+                        pass
                     record(framework, "PROMPT_SCANNED", "", "ok", "ok", 0, session=session)
                     print("{}", file=_out, flush=True)
                     return
 
                 if event == "session_end":
-                    with contextlib.redirect_stdout(sys.stderr):
-                        from plugins.blackbox.guard import hooks as guard
-                        if hasattr(guard, "on_session_end"):
-                            guard.on_session_end(
-                                session_id=session,
-                                completed=True,
-                                interrupted=False,
-                                framework=framework,
-                                workspace=workspace,
-                            )
+                    try:
+                        with contextlib.redirect_stdout(sys.stderr):
+                            from plugins.blackbox.guard import hooks as guard
+                            if hasattr(guard, "on_session_end"):
+                                guard.on_session_end(
+                                    session_id=session,
+                                    completed=True,
+                                    interrupted=False,
+                                    framework=framework,
+                                    workspace=workspace,
+                                )
+                    except ImportError:
+                        pass
                     record(framework, "SESSION_ENDED", "", "ok", "ok", 0, session=session)
                     print("{}", file=_out, flush=True)
                     return
@@ -834,15 +847,21 @@ public sealed class OpenCodeProtection
                     record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, safety[0], session, call)
                     print(json.dumps({"action": "block", "message": safety[1]}), file=_out, flush=True)
                     return
-                with contextlib.redirect_stdout(sys.stderr):
-                    from plugins.blackbox.guard import hooks as guard
-                    decision = guard.on_pre_tool_call(
-                        tool_name=tool,
-                        args=raw_args,
-                        session_id=session,
-                        tool_call_id=call,
-                    )
-                blocked = bool(decision and decision.get("action") == "block")
+                decision = None
+                try:
+                    with contextlib.redirect_stdout(sys.stderr):
+                        from plugins.blackbox.guard import hooks as guard
+                        decision = guard.on_pre_tool_call(
+                            tool_name=tool,
+                            args=raw_args,
+                            session_id=session,
+                            tool_call_id=call,
+                        )
+                except ImportError:
+                    if not _is_native_guard_active():
+                        raise
+                    decision = {"action": "allow"}
+                blocked = bool(decision and decision.get("action") == "block") and not _is_audit_mode()
                 record(
                     framework,
                     "GUARD_BLOCKED" if blocked else "GUARD_ALLOWED",

@@ -26,10 +26,13 @@ public sealed class WindsurfProtection
 
     private readonly string _localAppData;
 
+    private readonly bool _allowSystemPython;
+
     public WindsurfProtection(string? userProfile = null, string? localAppData = null)
     {
         _userProfile = userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _localAppData = localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        _allowSystemPython = localAppData is null;
     }
 
     public string ConfigDirectory => Path.Combine(_userProfile, ".codeium", "windsurf");
@@ -43,7 +46,7 @@ public sealed class WindsurfProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.VenvPython(BlackboxAgentRoot);
+    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
 
     public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
 
@@ -76,6 +79,7 @@ public sealed class WindsurfProtection
             }
 
             var script = BuildHookScript();
+            Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
                 File.WriteAllText(
@@ -320,6 +324,9 @@ public sealed class WindsurfProtection
 
                 safety = _check_command_safety(args, _load_protected_paths())
                 if safety is not None:
+                    if _is_audit_mode():
+                        record("GUARD_ALLOWED", tool, "audit", "audited", int((time.monotonic() - started) * 1000), error_code=safety[0])
+                        return
                     record(
                         "GUARD_BLOCKED",
                         tool,
@@ -330,16 +337,22 @@ public sealed class WindsurfProtection
                     print(safety[1], file=sys.stderr)
                     sys.exit(2)
 
-                with contextlib.redirect_stdout(sys.stderr):
-                    from plugins.blackbox.guard.hooks import on_pre_tool_call
+                decision = None
+                try:
+                    with contextlib.redirect_stdout(sys.stderr):
+                        from plugins.blackbox.guard.hooks import on_pre_tool_call
 
-                    decision = on_pre_tool_call(
-                        tool_name=tool,
-                        args=args,
-                        session_id=str(payload.get("trajectory_id") or payload.get("session_id") or ""),
-                        tool_call_id=str(payload.get("execution_id") or ""),
-                    )
-                blocked = bool(decision and decision.get("action") == "block")
+                        decision = on_pre_tool_call(
+                            tool_name=tool,
+                            args=args,
+                            session_id=str(payload.get("trajectory_id") or payload.get("session_id") or ""),
+                            tool_call_id=str(payload.get("execution_id") or ""),
+                        )
+                except ImportError:
+                    if not _is_native_guard_active():
+                        raise
+                    decision = {"action": "allow"}
+                blocked = bool(decision and decision.get("action") == "block") and not _is_audit_mode()
                 record(
                     "GUARD_BLOCKED" if blocked else "GUARD_ALLOWED",
                     tool,

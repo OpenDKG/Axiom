@@ -28,10 +28,13 @@ public sealed class CodexProtection
 
     private readonly string _localAppData;
 
+    private readonly bool _allowSystemPython;
+
     public CodexProtection(string? userProfile = null, string? localAppData = null)
     {
         _userProfile = userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _localAppData = localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        _allowSystemPython = localAppData is null;
     }
 
     public string ConfigDirectory => Path.Combine(_userProfile, ".codex");
@@ -47,7 +50,7 @@ public sealed class CodexProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.VenvPython(BlackboxAgentRoot);
+    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
 
     public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
 
@@ -84,6 +87,7 @@ public sealed class CodexProtection
 
             DeleteLegacyScripts();
             var script = AgentHookScript.Build("codex");
+            Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
                 File.WriteAllText(HookScriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));

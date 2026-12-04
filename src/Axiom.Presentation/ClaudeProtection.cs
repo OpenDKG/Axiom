@@ -27,10 +27,13 @@ public sealed class ClaudeProtection
 
     private readonly string _localAppData;
 
+    private readonly bool _allowSystemPython;
+
     public ClaudeProtection(string? userProfile = null, string? localAppData = null)
     {
         _userProfile = userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _localAppData = localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        _allowSystemPython = localAppData is null;
     }
 
     public string ConfigDirectory => Path.Combine(_userProfile, ".claude");
@@ -44,7 +47,7 @@ public sealed class ClaudeProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.VenvPython(BlackboxAgentRoot);
+    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
 
     public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
 
@@ -73,6 +76,7 @@ public sealed class ClaudeProtection
 
             DeleteLegacyScripts();
             var script = AgentHookScript.Build("claude");
+            Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
                 File.WriteAllText(

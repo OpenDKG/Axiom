@@ -18,10 +18,13 @@ public sealed class ClineProtection
 
     private readonly string _localAppData;
 
+    private readonly bool _allowSystemPython;
+
     public ClineProtection(string? userProfile = null, string? localAppData = null)
     {
         _userProfile = userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _localAppData = localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        _allowSystemPython = localAppData is null;
     }
 
     public string HooksDirectory => Path.Combine(_userProfile, "Documents", "Cline", "Hooks");
@@ -35,7 +38,7 @@ public sealed class ClineProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.VenvPython(BlackboxAgentRoot);
+    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
 
     public bool IsClineDetected => Directory.Exists(Path.Combine(_userProfile, "Documents", "Cline")) || AgentBinaryLocator.IsClineAvailable();
 
@@ -167,6 +170,10 @@ public sealed class ClineProtection
                 parsed_args = call.get("input") or {}
                 safety = _check_command_safety(parsed_args, _load_protected_paths())
                 if safety is not None:
+                    if _is_audit_mode():
+                        record("GUARD_ALLOWED", tool, "audit", "audited", int((time.monotonic() - started) * 1000), error_code=safety[0])
+                        print(json.dumps({"cancel": False}))
+                        return
                     record(
                         "GUARD_BLOCKED",
                         tool,
@@ -179,16 +186,22 @@ public sealed class ClineProtection
                         "errorMessage": safety[1],
                     }))
                     return
-                with contextlib.redirect_stdout(sys.stderr):
-                    from plugins.blackbox.guard.hooks import on_pre_tool_call
+                decision = None
+                try:
+                    with contextlib.redirect_stdout(sys.stderr):
+                        from plugins.blackbox.guard.hooks import on_pre_tool_call
 
-                    decision = on_pre_tool_call(
-                        tool_name=tool,
-                        args=parsed_args,
-                        session_id=str(payload.get("taskId", "")),
-                        tool_call_id=str(call.get("id", "")),
-                    )
-                blocked = bool(decision and decision.get("action") == "block")
+                        decision = on_pre_tool_call(
+                            tool_name=tool,
+                            args=parsed_args,
+                            session_id=str(payload.get("taskId", "")),
+                            tool_call_id=str(call.get("id", "")),
+                        )
+                except ImportError:
+                    if not _is_native_guard_active():
+                        raise
+                    decision = {"action": "allow"}
+                blocked = bool(decision and decision.get("action") == "block") and not _is_audit_mode()
                 record(
                     "GUARD_BLOCKED" if blocked else "GUARD_ALLOWED",
                     tool,

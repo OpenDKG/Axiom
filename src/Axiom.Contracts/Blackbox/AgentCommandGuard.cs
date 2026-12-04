@@ -3095,6 +3095,33 @@ public static class AgentCommandGuard
             return False
 
 
+        def _is_native_guard_active() -> bool:
+            if (os.environ.get("AXIOM_NATIVE_GUARD") or "").strip().lower() in ("1", "true", "yes"):
+                return True
+            for axiom_dir in _local_axiom_dirs():
+                try:
+                    if (axiom_dir / "agent-guard-mode.txt").is_file():
+                        return True
+                except Exception:
+                    pass
+            return False
+
+
+        def _is_audit_mode() -> bool:
+            for axiom_dir in _local_axiom_dirs():
+                mode_file = axiom_dir / "agent-guard-mode.txt"
+                try:
+                    if mode_file.is_file():
+                        value = mode_file.read_text(encoding="utf-8-sig").strip().lower()
+                        if value == "audit":
+                            return True
+                        if value == "block":
+                            return False
+                except Exception:
+                    pass
+            return False
+
+
         def _load_protected_paths():
             merged = list(_DEFAULT_PROTECTED_PATHS)
             seen = {item.lower() for item in merged}
@@ -3105,6 +3132,17 @@ public static class AgentCommandGuard
                     if trimmed and trimmed.lower() not in seen:
                         seen.add(trimmed.lower())
                         merged.append(trimmed)
+
+            for axiom_dir in _local_axiom_dirs():
+                local_paths_file = axiom_dir / "agent-guard-paths.json"
+                try:
+                    if local_paths_file.is_file():
+                        data = json.loads(local_paths_file.read_text(encoding="utf-8-sig"))
+                        if isinstance(data, list):
+                            for item in data:
+                                add_path(item)
+                except Exception:
+                    pass
 
             try:
                 from plugins.blackbox.kernel.config import load_blackbox_config

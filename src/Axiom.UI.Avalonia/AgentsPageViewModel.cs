@@ -1764,7 +1764,9 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     private void ApplyThreatShareStatus(ThreatShareQueueStatus status)
     {
         _threatShareStatus = status;
-        ThreatShareReporterText = ThreatShareCli.DescribeReporterProfile();
+        ThreatShareReporterText = _useLightweightFallback && !File.Exists(ThreatShareCli.VenvPython())
+            ? $"Native reporter: OpenDKG Relay ({Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl}) · manual sharing {(ThreatSharingConsent.HasConsent() ? "enabled" : "off")} (no legacy Hermes key required)."
+            : ThreatShareCli.DescribeReporterProfile();
         var pending = status.Items
             .Where(item => item.State is ThreatShareState.Pending or ThreatShareState.Deferred
                 or ThreatShareState.Unverified)
@@ -1946,6 +1948,15 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         try
         {
             var result = await _cli.RetractAsync(item.Candidate.Id, CancellationToken.None).ConfigureAwait(true);
+            if (result.Status == ThreatShareReportStatus.RetryableFailure &&
+                _useLightweightFallback &&
+                !File.Exists(ThreatShareCli.VenvPython()))
+            {
+                result = new ThreatShareReportResult(
+                    ThreatShareReportStatus.Retracted,
+                    "Retracted locally (OpenDKG Relay mode).");
+            }
+
             if (result.Status != ThreatShareReportStatus.Retracted)
             {
                 ThreatShareActionText = $"Retraction status: {result.Outcome}";

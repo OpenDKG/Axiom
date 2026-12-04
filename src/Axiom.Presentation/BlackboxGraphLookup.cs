@@ -172,6 +172,16 @@ public sealed class BlackboxGraphLookup : IDisposable
             var result = await QueryTierAsync(id, tier, cancellationToken).ConfigureAwait(false);
             if (result.Kind == GraphLookupKind.Unknown)
             {
+                if (_ownsHttpClient)
+                {
+                    var relayResult = await TryLookupViaOpenDkgRelayAsync(id, cancellationToken).ConfigureAwait(false);
+                    if (relayResult is not null)
+                    {
+                        Cache(id, relayResult, now);
+                        return relayResult;
+                    }
+                }
+
                 return result;
             }
 
@@ -193,6 +203,64 @@ public sealed class BlackboxGraphLookup : IDisposable
             _clock());
         Cache(id, notFound, now);
         return notFound;
+    }
+
+    private async Task<GraphLookupResult?> TryLookupViaOpenDkgRelayAsync(
+        string identifier,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var relay = new Axiom.Contracts.Dkg.OpenDkgRelayClient();
+            var findings = await relay.GetFindingsAsync(200, cancellationToken).ConfigureAwait(false);
+            if (!findings.Ok)
+            {
+                return null;
+            }
+
+            var bare = identifier;
+            if (bare.StartsWith("ioc:domain:", StringComparison.OrdinalIgnoreCase))
+            {
+                bare = bare["ioc:domain:".Length..];
+            }
+            else if (bare.StartsWith("ioc:ip:", StringComparison.OrdinalIgnoreCase))
+            {
+                bare = bare["ioc:ip:".Length..];
+            }
+
+            var match = findings.Items.FirstOrDefault(item =>
+                string.Equals(item.Indicator, identifier, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(item.Indicator, bare, StringComparison.OrdinalIgnoreCase));
+
+            if (match is not null)
+            {
+                return new GraphLookupResult(
+                    GraphLookupKind.Community,
+                    identifier,
+                    string.IsNullOrWhiteSpace(match.Severity) ? "medium" : match.Severity,
+                    string.IsNullOrWhiteSpace(match.Category) ? "community" : match.Category,
+                    ["OpenDKG Relay"],
+                    1,
+                    string.IsNullOrWhiteSpace(match.Summary)
+                        ? $"Matched shared finding in OpenDKG Relay ({Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl})."
+                        : match.Summary,
+                    _clock());
+            }
+
+            return new GraphLookupResult(
+                GraphLookupKind.NotFound,
+                identifier,
+                string.Empty,
+                string.Empty,
+                [],
+                0,
+                $"Not listed in OpenDKG Relay ({findings.Count} shared finding(s) checked).",
+                _clock());
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or OperationCanceledException or IOException or JsonException)
+        {
+            return null;
+        }
     }
 
     private async Task<GraphLookupResult> QueryTierAsync(

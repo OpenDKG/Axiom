@@ -32,6 +32,8 @@ public sealed class DeepSeekProtection
 
     private readonly string _localAppData;
 
+    private readonly bool _allowSystemPython;
+
     private readonly string _dshHome;
 
     private readonly string _npmModulesRoot;
@@ -44,6 +46,7 @@ public sealed class DeepSeekProtection
     {
         _userProfile = userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _localAppData = localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        _allowSystemPython = localAppData is null;
         _dshHome = dshHome ?? ResolveDshHome(_userProfile);
         _npmModulesRoot = npmModulesRoot ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -64,7 +67,7 @@ public sealed class DeepSeekProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => AgentPlatform.VenvPython(BlackboxAgentRoot);
+    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
 
     public string HookScriptPath => Path.Combine(BlackboxAgentRoot, "axiom-deepseek-hook.py");
 
@@ -134,6 +137,7 @@ public sealed class DeepSeekProtection
             }
 
             var script = AgentHookScript.Build("deepseek");
+            Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
                 File.WriteAllText(

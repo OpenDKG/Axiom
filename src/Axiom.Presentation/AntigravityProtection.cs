@@ -25,10 +25,13 @@ public sealed class AntigravityProtection
 
     private readonly string _localAppData;
 
+    private readonly bool _allowSystemPython;
+
     public AntigravityProtection(string? userProfile = null, string? localAppData = null)
     {
         _userProfile = userProfile ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         _localAppData = localAppData ?? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        _allowSystemPython = localAppData is null;
     }
 
     public string ConfigDirectory => Path.Combine(_userProfile, ".gemini", "config");
@@ -42,7 +45,7 @@ public sealed class AntigravityProtection
         "blackbox",
         "agent-blackbox");
 
-    private string PythonPath => Path.Combine(BlackboxAgentRoot, "venv", "Scripts", "python.exe");
+    private string PythonPath => AgentPlatform.ResolveHookPython(BlackboxAgentRoot, _allowSystemPython);
 
     public string HookScriptPath => Path.Combine(BlackboxAgentRoot, Marker);
 
@@ -81,6 +84,7 @@ public sealed class AntigravityProtection
             }
 
             var script = BuildScript();
+            Directory.CreateDirectory(BlackboxAgentRoot);
             if (!File.Exists(HookScriptPath) || File.ReadAllText(HookScriptPath) != script)
             {
                 File.WriteAllText(
@@ -365,6 +369,10 @@ public sealed class AntigravityProtection
                 parsed_args = args if isinstance(args, dict) else {}
                 safety = _check_command_safety(parsed_args, _load_protected_paths())
                 if safety is not None:
+                    if _is_audit_mode():
+                        record("GUARD_ALLOWED", tool, "audit", "audited", int((time.monotonic() - started) * 1000), error_code=safety[0], session=session, call=call)
+                        print(json.dumps({"decision": "allow"}))
+                        return
                     record(
                         "GUARD_BLOCKED",
                         tool,
@@ -377,17 +385,23 @@ public sealed class AntigravityProtection
                     )
                     print(json.dumps({"decision": "deny", "reason": safety[1]}))
                     return
-                with contextlib.redirect_stdout(sys.stderr):
-                    from plugins.blackbox.guard import hooks as guard
-                    decision = guard.on_pre_tool_call(
-                        tool_name=tool,
-                        args=parsed_args,
-                        session_id=session,
-                        tool_call_id=call,
-                        framework="antigravity",
-                        workspace=workspace,
-                    )
-                blocked = bool(decision and str(decision.get("action") or "").lower() == "block")
+                decision = None
+                try:
+                    with contextlib.redirect_stdout(sys.stderr):
+                        from plugins.blackbox.guard import hooks as guard
+                        decision = guard.on_pre_tool_call(
+                            tool_name=tool,
+                            args=parsed_args,
+                            session_id=session,
+                            tool_call_id=call,
+                            framework="antigravity",
+                            workspace=workspace,
+                        )
+                except ImportError:
+                    if not _is_native_guard_active():
+                        raise
+                    decision = {"action": "allow"}
+                blocked = bool(decision and str(decision.get("action") or "").lower() == "block") and not _is_audit_mode()
                 record(
                     "GUARD_BLOCKED" if blocked else "GUARD_ALLOWED",
                     tool,

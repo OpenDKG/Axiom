@@ -346,6 +346,9 @@ install_macos() {
         osascript -e 'tell application "Axiom" to quit' >/dev/null 2>&1 || true
         sleep 1
         pkill -x Axiom 2>/dev/null || true
+        pkill -x membridged 2>/dev/null || true
+        pkill -x membridge-mcp 2>/dev/null || true
+        pkill -x Axiom.McpGuard 2>/dev/null || true
         mv "$application" "$backup" || fail 'Could not stage existing /Applications/Axiom.app for update.'
         if ! mv "$bundle" "$application"; then
             mv "$backup" "$application" >/dev/null 2>&1 || true

@@ -32,7 +32,7 @@ public sealed class FirstRunDialog : Window
     {
         Content = new TextBlock
         {
-            Text = "I understand this is a development build and accept the third-party and Blackbox Reporter Terms for the selections above.",
+            Text = "I accept the third-party and Reporter Terms for the optional selections above.",
             Foreground = ForegroundBrush,
             TextWrapping = TextWrapping.Wrap,
         },

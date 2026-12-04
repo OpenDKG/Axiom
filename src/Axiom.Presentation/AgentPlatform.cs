@@ -13,6 +13,63 @@ public static class AgentPlatform
     /// <summary>Python interpreter of a virtual environment rooted at <paramref name="root"/>.</summary>
     public static string VenvPython(string root) => VenvPython(root, IsWindows);
 
+    /// <summary>
+    /// Resolves the Python interpreter for Axiom's agent hooks: prefers the legacy Blackbox venv
+    /// interpreter when present, and optionally falls back to a system <c>python3</c>/<c>python</c>
+    /// executable on PATH so lightweight installs without legacy Blackbox still protect AI agents.
+    /// </summary>
+    public static string ResolveHookPython(string root, bool allowSystemFallback = true)
+    {
+        var venv = VenvPython(root);
+        if (File.Exists(venv) || !allowSystemFallback)
+        {
+            return venv;
+        }
+
+        return FindSystemPython() ?? venv;
+    }
+
+    public static string? FindSystemPython()
+    {
+        var names = IsWindows ? new[] { "python.exe", "python3.exe" } : new[] { "python3", "python" };
+        var dirs = new List<string>();
+        var envPath = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(envPath))
+        {
+            dirs.AddRange(envPath.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        }
+
+        if (OperatingSystem.IsMacOS())
+        {
+            dirs.AddRange(MacExtraSearchDirectories(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile)));
+        }
+
+        foreach (var dir in dirs)
+        {
+            if (IsWindows && dir.Contains("WindowsApps", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            foreach (var name in names)
+            {
+                try
+                {
+                    var candidate = Path.Combine(dir, name);
+                    if (File.Exists(candidate))
+                    {
+                        return candidate;
+                    }
+                }
+                catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+
+        return null;
+    }
+
     public static string VenvPython(string root, bool windows) =>
         windows ? Path.Combine(root, "venv", "Scripts", "python.exe") : PosixVenvPython(root, File.Exists);
 

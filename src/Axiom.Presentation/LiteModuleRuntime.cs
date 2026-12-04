@@ -142,6 +142,21 @@ public static class LiteModuleRuntime
         return "block";
     }
 
+    public static void EnsureLocalGuardModeInitialized()
+    {
+        try
+        {
+            if (!File.Exists(LocalGuardModePath))
+            {
+                Directory.CreateDirectory(AxiomPaths.UserDataDirectory);
+                File.WriteAllText(LocalGuardModePath, "block");
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+    }
+
     public static bool SetLocalGuardMode(string mode)
     {
         if (mode is not ("audit" or "block"))

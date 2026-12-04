@@ -491,7 +491,8 @@ internal static class SetupInstaller
                 var mcpGuardBinary = LiteModuleRuntime.FindMcpGuardExecutable(options.InstallDir);
                 if (!string.IsNullOrWhiteSpace(mcpGuardBinary))
                 {
-                    Report($"Axiom MCP Guard ready: {mcpGuardBinary}");
+                    LiteModuleRuntime.EnsureLocalGuardModeInitialized();
+                    Report($"Native Agent Guard & Axiom MCP Guard ready: {mcpGuardBinary}");
                 }
 
                 if (LiteModuleRuntime.TryEnsureMembridgedStarted(options.InstallDir))

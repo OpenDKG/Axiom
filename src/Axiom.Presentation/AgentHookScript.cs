@@ -167,10 +167,13 @@ public static class AgentHookScript
                 call = tool_call_id(payload)
 
                 if event in ("sessionstart", "session_start"):
-                    with contextlib.redirect_stdout(sys.stderr):
-                        from plugins.blackbox.guard import hooks as guard
-                        if hasattr(guard, "on_session_start"):
-                            guard.on_session_start(session_id=sid, framework=FRAMEWORK, workspace=ws)
+                    try:
+                        with contextlib.redirect_stdout(sys.stderr):
+                            from plugins.blackbox.guard import hooks as guard
+                            if hasattr(guard, "on_session_start"):
+                                guard.on_session_start(session_id=sid, framework=FRAMEWORK, workspace=ws)
+                    except ImportError:
+                        pass
                     record("SESSION_STARTED", "", "", "ok", int((time.monotonic() - started) * 1000),
                            session=sid)
                     return
@@ -178,19 +181,22 @@ public static class AgentHookScript
                 if event in ("userpromptsubmit", "user_prompt_submit"):
                     value = prompt(payload)
                     request_messages = [{"role": "user", "content": value}] if value else []
-                    with contextlib.redirect_stdout(sys.stderr):
-                        from plugins.blackbox.guard import hooks as guard
-                        if hasattr(guard, "on_pre_api_request"):
-                            guard.on_pre_api_request(
-                                user_message=value,
-                                request_messages=request_messages,
-                                session_id=sid,
-                                turn_id=tid,
-                                model=payload.get("model"),
-                                provider=FRAMEWORK,
-                                framework=FRAMEWORK,
-                                workspace=ws,
-                            )
+                    try:
+                        with contextlib.redirect_stdout(sys.stderr):
+                            from plugins.blackbox.guard import hooks as guard
+                            if hasattr(guard, "on_pre_api_request"):
+                                guard.on_pre_api_request(
+                                    user_message=value,
+                                    request_messages=request_messages,
+                                    session_id=sid,
+                                    turn_id=tid,
+                                    model=payload.get("model"),
+                                    provider=FRAMEWORK,
+                                    framework=FRAMEWORK,
+                                    workspace=ws,
+                                )
+                    except ImportError:
+                        pass
                     record("PROMPT_SCANNED", "", "", "ok", int((time.monotonic() - started) * 1000),
                            session=sid)
                     return
@@ -199,6 +205,18 @@ public static class AgentHookScript
                     parsed_args = tool_args(payload)
                     safety = _check_command_safety(parsed_args, _load_protected_paths())
                     if safety is not None:
+                        if _is_audit_mode():
+                            record(
+                                "GUARD_ALLOWED",
+                                tool,
+                                "audit",
+                                "audited",
+                                int((time.monotonic() - started) * 1000),
+                                error_code=safety[0],
+                                session=sid,
+                                call=call,
+                            )
+                            return
                         record(
                             "GUARD_BLOCKED",
                             tool,
@@ -212,18 +230,24 @@ public static class AgentHookScript
                         sys.stdout.write(json.dumps(deny(safety[1]), separators=(",", ":")))
                         sys.stdout.flush()
                         return
-                    with contextlib.redirect_stdout(sys.stderr):
-                        from plugins.blackbox.guard import hooks as guard
-                        decision = guard.on_pre_tool_call(
-                            tool_name=tool,
-                            args=parsed_args,
-                            session_id=sid,
-                            task_id=tid,
-                            tool_call_id=tool_call_id(payload),
-                            framework=FRAMEWORK,
-                            workspace=ws,
-                        )
-                    blocked = bool(decision and decision.get("action") == "block")
+                    decision = None
+                    try:
+                        with contextlib.redirect_stdout(sys.stderr):
+                            from plugins.blackbox.guard import hooks as guard
+                            decision = guard.on_pre_tool_call(
+                                tool_name=tool,
+                                args=parsed_args,
+                                session_id=sid,
+                                task_id=tid,
+                                tool_call_id=tool_call_id(payload),
+                                framework=FRAMEWORK,
+                                workspace=ws,
+                            )
+                    except ImportError:
+                        if not _is_native_guard_active():
+                            raise
+                        decision = {"action": "allow"}
+                    blocked = bool(decision and decision.get("action") == "block") and not _is_audit_mode()
                     record(
                         "GUARD_BLOCKED" if blocked else "GUARD_ALLOWED",
                         tool,
@@ -245,19 +269,22 @@ public static class AgentHookScript
                         result = payload.get("tool_result")
                     if result is None:
                         result = payload.get("tool_output")
-                    with contextlib.redirect_stdout(sys.stderr):
-                        from plugins.blackbox.guard import hooks as guard
-                        if hasattr(guard, "on_post_tool_call"):
-                            guard.on_post_tool_call(
-                                tool_name=tool,
-                                args=tool_args(payload),
-                                result=result,
-                                session_id=sid,
-                                task_id=tid,
-                                tool_call_id=tool_call_id(payload),
-                                framework=FRAMEWORK,
-                                workspace=ws,
-                            )
+                    try:
+                        with contextlib.redirect_stdout(sys.stderr):
+                            from plugins.blackbox.guard import hooks as guard
+                            if hasattr(guard, "on_post_tool_call"):
+                                guard.on_post_tool_call(
+                                    tool_name=tool,
+                                    args=tool_args(payload),
+                                    result=result,
+                                    session_id=sid,
+                                    task_id=tid,
+                                    tool_call_id=tool_call_id(payload),
+                                    framework=FRAMEWORK,
+                                    workspace=ws,
+                                )
+                    except ImportError:
+                        pass
                     record("POST_TOOL", tool, "", "ok", int((time.monotonic() - started) * 1000),
                            session=sid, call=call)
                     return
@@ -269,16 +296,19 @@ public static class AgentHookScript
                     return
 
                 if event in ("sessionend", "session_end"):
-                    with contextlib.redirect_stdout(sys.stderr):
-                        from plugins.blackbox.guard import hooks as guard
-                        if hasattr(guard, "on_session_end"):
-                            guard.on_session_end(
-                                session_id=sid,
-                                completed=True,
-                                interrupted=False,
-                                framework=FRAMEWORK,
-                                workspace=ws,
-                            )
+                    try:
+                        with contextlib.redirect_stdout(sys.stderr):
+                            from plugins.blackbox.guard import hooks as guard
+                            if hasattr(guard, "on_session_end"):
+                                guard.on_session_end(
+                                    session_id=sid,
+                                    completed=True,
+                                    interrupted=False,
+                                    framework=FRAMEWORK,
+                                    workspace=ws,
+                                )
+                    except ImportError:
+                        pass
                     record("SESSION_ENDED", "", "", "ok", int((time.monotonic() - started) * 1000),
                            session=sid)
                     return

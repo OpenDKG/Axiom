@@ -692,9 +692,10 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
     private static OptionalModuleStatus ResolveNativeGuardModuleStatus(OptionalModuleStatus fallback)
     {
         var mcpGuard = LiteModuleRuntime.FindMcpGuardExecutable();
-        var mode = LiteModuleRuntime.GetLocalGuardMode();
         if (!string.IsNullOrWhiteSpace(mcpGuard))
         {
+            LiteModuleRuntime.EnsureLocalGuardModeInitialized();
+            var mode = LiteModuleRuntime.GetLocalGuardMode();
             return new OptionalModuleStatus
             {
                 Status = "Connected",
@@ -2288,7 +2289,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             Modules.Add(new SecurityModule(
                 "Blackbox",
                 "CHECKING",
-                "Looking for a local Blackbox dashboard on 127.0.0.1:9700.",
+                "Checking Native Agent Guard & local Blackbox...",
                 "\uE7BA",
                 false,
                 true,
@@ -2301,7 +2302,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             Modules.Add(new SecurityModule(
                 "OriginTrail DKG",
                 "CHECKING",
-                "Looking for a local DKG node on 127.0.0.1:9200.",
+                "Checking DKG Edge Lite & OpenDKG Relay...",
                 "\uE968",
                 false,
                 true,
@@ -2405,6 +2406,16 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                     : $"Blackbox local guard or ruleset is unavailable; detected agents are not protected by graph rules. {continuity.Summary}";
             }
 
+            return;
+        }
+
+        if (!LocalModuleRuntime.IsPortListening(LocalModuleRuntime.BlackboxPort, timeoutMilliseconds: 200))
+        {
+            var hooked = ProtectedAgents.Count(agent =>
+                agent.Status is "VERIFIED BLOCKING" or "HOOK LOADED" or "HOOK INSTALLED" or "AUDIT ONLY");
+            AgentsStatusText = ProtectedAgents.Count == 0
+                ? $"Native Agent Guard ({BlackboxModeText} mode) active. No local AI coding agent workspaces detected yet."
+                : $"Native Agent Guard ({BlackboxModeText} mode) active · {hooked} of {ProtectedAgents.Count} detected agent(s) hooked.";
             return;
         }
 
