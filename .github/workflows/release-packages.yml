@@ -50,6 +50,22 @@ jobs:
             -o "$env:RUNNER_TEMP/axiom-mcp-guard-out"
           if ($LASTEXITCODE -ne 0) { throw 'Failed to publish Axiom.McpGuard' }
           Copy-Item "$env:RUNNER_TEMP/axiom-mcp-guard-out/Axiom.McpGuard.exe" "$companionDir/Axiom.McpGuard.exe" -Force
+      - name: Build bundled membridged companion (win-x64)
+        run: |
+          $companionDir = "$PWD/artifacts/publish/companions"
+          New-Item -ItemType Directory -Force -Path $companionDir | Out-Null
+          $mbDir = "$env:RUNNER_TEMP/membridge"
+          git clone --depth 1 https://github.com/OpenDKG/membridge.git $mbDir
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone OpenDKG/membridge' }
+          Push-Location $mbDir
+          try {
+            cargo build --release -p membridged -p membridge-mcp
+            if ($LASTEXITCODE -ne 0) { throw 'Failed to build membridged / membridge-mcp' }
+            Copy-Item "$mbDir/target/release/membridged.exe" "$companionDir/membridged.exe" -Force
+            Copy-Item "$mbDir/target/release/membridge-mcp.exe" "$companionDir/membridge-mcp.exe" -Force
+          } finally {
+            Pop-Location
+          }
       - name: Package Windows x64
         run: |
           ./scripts/build-release.ps1 -OutputDir "$PWD/release"
