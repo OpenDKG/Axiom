@@ -1,3 +1,8 @@
+## What's in 1.7.5
+
+- **2030 Spatial Theme Collection across all 6 Axiom themes:** Added bespoke architectural 2030 backgrounds and translucent spatial depth for **Dark** (*Carbon Slate*), **Light** (*Arctic Slate-Glass*), **Dark Midnight** (*Obsidian Titanium & Ice-Teal*), **Light Warm** (*Golden-Hour Sandstone & Brushed Bronze*), **Axiom Glass Dark** (*Atlantic Sapphire & Emerald-Teal*), and **Axiom Glass Light** (*Architectural Matte Frosted Glass*).
+- **Zero-lag tactile controls & editorial typography:** Upgraded all 6 themes with `Segoe UI Variable Display` headings/KPIs, tracked uppercase HUD labels, 3px active sidebar accent rails, rounded `data-list` rows, and signature per-theme primary buttons using lightweight `BrushTransition` only (zero hover shadow-blur or transform lag).
+
 ## What's in 1.7.4
 
 - **Fixed empty Agent Dashboard activity & blocked findings in native lightweight mode:** Wired `AgentsPageViewModel` (`ApplyLightweightActivityAndFindings` / `BuildLightweightAuditAndFindings`) to populate **Sessions**, **Tool Calls**, **Blocked Findings**, **Flagged**, **Blocked actions by agent**, **Agent activity**, **Security findings**, **Last blocked**, and tray block alerts directly from local hook evidence (`agent-evidence.jsonl`) when legacy Blackbox (`127.0.0.1:9700`) is absent or returns an empty audit.
