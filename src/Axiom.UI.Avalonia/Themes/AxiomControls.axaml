@@ -646,4 +646,233 @@
   <Style Selector="Button.website-logo:pointerover Border.website-logo-highlight">
     <Setter Property="Opacity" Value="0.22" />
   </Style>
+
+  <!-- ====================================================================== -->
+  <!-- 2030 Zero-Lag Spatial UI System — ALL 6 THEMES                         -->
+  <!-- Zero BoxShadowsTransition / zero scale() jitter -> butter-smooth 120fps -->
+  <!-- ====================================================================== -->
+
+  <!-- Editorial 2030 Typography across all 6 themes -->
+  <Style Selector=":is(TextBlock).page-title">
+    <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI Variable Text, Inter, Segoe UI" />
+    <Setter Property="FontSize" Value="23" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.4" />
+  </Style>
+  <Style Selector=":is(TextBlock).page-subtitle">
+    <Setter Property="FontFamily" Value="Segoe UI Variable Text, Inter, Segoe UI" />
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="LetterSpacing" Value="0.1" />
+  </Style>
+  <Style Selector=":is(TextBlock).section-title">
+    <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI Variable Text, Inter, Segoe UI" />
+    <Setter Property="FontSize" Value="15.5" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.2" />
+  </Style>
+  <Style Selector=":is(TextBlock).kpi-value">
+    <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI Variable Text, Inter, Segoe UI" />
+    <Setter Property="FontSize" Value="30" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.8" />
+  </Style>
+  <Style Selector=":is(TextBlock).kpi-label">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.15" />
+  </Style>
+  <Style Selector=":is(TextBlock).eyebrow">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="1.2" />
+  </Style>
+  <Style Selector=":is(TextBlock).table-header">
+    <Setter Property="FontSize" Value="10" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="0.95" />
+  </Style>
+
+  <!-- Unified 2030 spatial card geometry & zero-lag hover rim across all 6 themes -->
+  <Style Selector="Grid#RootLayout Border.card">
+    <Setter Property="CornerRadius" Value="13" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.CardBorder}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BoxShadow" Value="0 8 22 0 #38000000" />
+  </Style>
+  <Style Selector="Grid#RootLayout.light Border.card, Grid#RootLayout.warm Border.card, Grid#RootLayout.glasslight Border.card">
+    <Setter Property="BoxShadow" Value="0 6 18 0 #16241C14" />
+  </Style>
+  <Style Selector="Grid#RootLayout Border.card:pointerover">
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.BorderStrong}" />
+  </Style>
+
+  <!-- Unified 2030 zero-lag tactile buttons (fast BrushTransition only, zero shadow/scale lag) -->
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo)">
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="FontFamily" Value="Segoe UI Variable Text, Inter, Segoe UI" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="0.1" />
+    <Setter Property="Background" Value="{DynamicResource Axiom.GlassControl}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo) /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.11" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.11" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Axiom.GlassControlHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.Accent}" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):pressed /template/ ContentPresenter">
+    <Setter Property="Opacity" Value="0.88" />
+  </Style>
+
+  <!-- Theme-Signature Primary CTA Buttons (zero lag, luxury contrast) -->
+  <!-- Dark & Dark Midnight: Liquid Platinum-White Primary -->
+  <Style Selector="Grid.dark Button.primary, Grid.midnight Button.primary">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#FFFFFF" Offset="0" />
+        <GradientStop Color="#E2E8F0" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#FFFFFFFF" />
+    <Setter Property="Foreground" Value="#07090D" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.dark Button.primary:pointerover /template/ ContentPresenter, Grid.midnight Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#FFFFFF" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.Accent}" />
+    <Setter Property="Foreground" Value="#05070A" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Light: Deep Cobalt-Navy Primary -->
+  <Style Selector="Grid.light Button.primary">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#2563EB" Offset="0" />
+        <GradientStop Color="#1D4ED8" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#6693C5FD" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.light Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#1E40AF" />
+    <Setter Property="BorderBrush" Value="#93C5FD" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Light Warm: Rich Espresso-Bronze Primary -->
+  <Style Selector="Grid.warm Button.primary">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#36271E" Offset="0" />
+        <GradientStop Color="#211711" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#7AD9A679" />
+    <Setter Property="Foreground" Value="#FAF5ED" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.warm Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#4D3729" />
+    <Setter Property="BorderBrush" Value="#E0B184" />
+    <Setter Property="Foreground" Value="#FAF5ED" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Glass Dark: Cultured Atlantic Sapphire-Teal Primary (zero purple!) -->
+  <Style Selector="Grid.glassdark Button.primary">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#0284C7" Offset="0" />
+        <GradientStop Color="#0D9488" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#887DD3FC" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.glassdark Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#0EA5E9" Offset="0" />
+        <GradientStop Color="#14B8A6" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#BAE6FD" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Glass Light: Cultured Deep Sea-Glass Teal Primary (zero purple!) -->
+  <Style Selector="Grid.glasslight Button.primary">
+    <Setter Property="Background">
+      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#0F766E" Offset="0" />
+        <GradientStop Color="#1E293B" Offset="1" />
+      </LinearGradientBrush>
+    </Setter>
+    <Setter Property="BorderBrush" Value="#885EEAD4" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.glasslight Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#115E59" />
+    <Setter Property="BorderBrush" Value="#99F6E4" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Unified 2030 Sidebar Nav Pills with 3px Accent Left Rail (all 6 themes) -->
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem Border.nav-item">
+    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:pointerover Border.nav-item">
+    <Setter Property="Background" Value="{DynamicResource Axiom.NavHover}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.Border}" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:selected Border.nav-item">
+    <Setter Property="Background" Value="{DynamicResource Axiom.NavSelected}" />
+    <Setter Property="BorderThickness" Value="3,1,1,1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.Accent}" />
+  </Style>
+
+  <!-- Unified 2030 Data-List Rows & Rounded Inputs (all 6 themes, zero lag) -->
+  <Style Selector="Grid#RootLayout ListBox.data-list > ListBoxItem">
+    <Setter Property="CornerRadius" Value="7" />
+    <Setter Property="Margin" Value="0,1" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.data-list > ListBoxItem:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Axiom.NavHover}" />
+    <Setter Property="CornerRadius" Value="7" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.data-list > ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Axiom.AccentSoft}" />
+    <Setter Property="CornerRadius" Value="7" />
+  </Style>
+  <Style Selector="Grid#RootLayout TextBox, Grid#RootLayout ComboBox">
+    <Setter Property="CornerRadius" Value="9" />
+  </Style>
+  <Style Selector="Grid#RootLayout TextBox /template/ Border#PART_BorderElement, Grid#RootLayout ComboBox /template/ Border#Background">
+    <Setter Property="CornerRadius" Value="9" />
+  </Style>
+  <Style Selector="Grid#RootLayout TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.Accent}" />
+  </Style>
+  <Style Selector="Grid#RootLayout ProgressBar">
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
 </Styles>

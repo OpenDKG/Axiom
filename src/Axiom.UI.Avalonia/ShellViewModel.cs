@@ -270,8 +270,23 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// <summary>True only for the two Axiom Glass palettes; the window requests blur for these.</summary>
     public bool IsGlassTheme => _theme.Current is UiTheme.GlassDark or UiTheme.GlassLight;
 
+    /// <summary>True for the dark glass palette.</summary>
+    public bool IsGlassDarkTheme => _theme.Current == UiTheme.GlassDark;
+
     /// <summary>True for the light glass palette, which uses a softer shadow.</summary>
     public bool IsGlassLight => _theme.Current == UiTheme.GlassLight;
+
+    /// <summary>True for the default Dark Carbon-Slate 2030 theme.</summary>
+    public bool IsDarkTheme => _theme.Current == UiTheme.Dark;
+
+    /// <summary>True for the default Light Arctic-Frost 2030 theme.</summary>
+    public bool IsLightTheme => _theme.Current == UiTheme.Light;
+
+    /// <summary>True for the Dark Midnight 2030 spatial theme.</summary>
+    public bool IsMidnightTheme => _theme.Current == UiTheme.DarkMidnight;
+
+    /// <summary>True for the Light Warm 2030 golden-hour sandstone theme.</summary>
+    public bool IsWarmTheme => _theme.Current == UiTheme.LightWarm;
 
     [ObservableProperty]
     private string _selectedTheme;
@@ -611,7 +626,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         SelectedTheme = ThemeLabel(_theme.Current);
         _updatingTheme = false;
         OnPropertyChanged(nameof(IsGlassTheme));
+        OnPropertyChanged(nameof(IsGlassDarkTheme));
         OnPropertyChanged(nameof(IsGlassLight));
+        OnPropertyChanged(nameof(IsDarkTheme));
+        OnPropertyChanged(nameof(IsLightTheme));
+        OnPropertyChanged(nameof(IsMidnightTheme));
+        OnPropertyChanged(nameof(IsWarmTheme));
     }
 
     private static string ThemeLabel(UiTheme theme) => theme switch

@@ -104,11 +104,46 @@
   </Window.DataTemplates>
 
   <Grid x:Name="RootLayout" ColumnDefinitions="252,*" RowDefinitions="44,*"
+        Classes.dark="{Binding IsDarkTheme}"
+        Classes.light="{Binding IsLightTheme}"
+        Classes.midnight="{Binding IsMidnightTheme}"
+        Classes.warm="{Binding IsWarmTheme}"
         Classes.glass="{Binding IsGlassTheme}"
+        Classes.glassdark="{Binding IsGlassDarkTheme}"
         Classes.glasslight="{Binding IsGlassLight}">
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.Window}" />
-    <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.AmbientGlow}" />
-    <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.AmbientWash}" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Axiom.UI.Avalonia/Assets/theme-dark-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
+           IsVisible="{Binding IsDarkTheme}"
+           RenderOptions.BitmapInterpolationMode="HighQuality" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Axiom.UI.Avalonia/Assets/theme-light-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
+           IsVisible="{Binding IsLightTheme}"
+           RenderOptions.BitmapInterpolationMode="HighQuality" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Axiom.UI.Avalonia/Assets/theme-midnight-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
+           IsVisible="{Binding IsMidnightTheme}"
+           RenderOptions.BitmapInterpolationMode="HighQuality" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Axiom.UI.Avalonia/Assets/theme-warm-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="1.0" IsHitTestVisible="False"
+           IsVisible="{Binding IsWarmTheme}"
+           RenderOptions.BitmapInterpolationMode="HighQuality" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Axiom.UI.Avalonia/Assets/theme-glass-dark-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="0.82" IsHitTestVisible="False"
+           IsVisible="{Binding IsGlassDarkTheme}"
+           RenderOptions.BitmapInterpolationMode="HighQuality" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Axiom.UI.Avalonia/Assets/theme-glass-light-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="0.68" IsHitTestVisible="False"
+           IsVisible="{Binding IsGlassLight}"
+           RenderOptions.BitmapInterpolationMode="HighQuality" />
+    <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.AmbientGlow}" IsHitTestVisible="False" />
+    <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.AmbientWash}" IsHitTestVisible="False" />
     <Border Classes="glass-chrome" Grid.Row="0" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.Nav}" BorderBrush="{DynamicResource Axiom.Border}"
             BorderThickness="0,0,0,1" chrome:WindowDecorationProperties.ElementRole="TitleBar">
       <Grid ColumnDefinitions="*,Auto" Margin="18,0,4,0">
