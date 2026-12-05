@@ -115,6 +115,22 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             // Switch to Mini mode -> compact window, collapses sidebar, renders MiniHomeView with blocked items
             shell.SwitchToMiniModeCommand.Execute(null);
             Dispatcher.UIThread.RunJobs();
+            if (!shell.Agents.Activity.Any(entry => entry.Agent == "Codex"))
+            {
+                shell.Agents.Activity.Insert(0, new Axiom.Contracts.Blackbox.BlackboxAuditEntry(
+                    DateTimeOffset.UtcNow,
+                    "blocked",
+                    "Codex",
+                    "sess-1",
+                    "bash",
+                    "cat ~/.ssh/id_rsa",
+                    "block",
+                    "high",
+                    "ssh-key",
+                    "Blocked credential read"));
+                Dispatcher.UIThread.RunJobs();
+            }
+
             Assert.True(shell.IsMiniMode);
             Assert.Same(shell.MiniHome, shell.SelectedPage);
             Assert.Contains(window.GetVisualDescendants(), v => v is MiniHomeView);

@@ -876,8 +876,16 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
     internal void ApplyLightweightActivityAndFindings(DateTimeOffset checkedAt, AgentEvidenceStore? evidenceStore = null)
     {
         var (auditPage, findingPage) = BuildLightweightAuditAndFindings(evidenceStore);
-        ApplyPolledActivity(auditPage, checkedAt);
-        ApplyFindings(findingPage);
+        if (auditPage.Entries.Count > 0)
+        {
+            ApplyPolledActivity(auditPage, checkedAt);
+            ApplyFindings(findingPage);
+        }
+        else if (Activity.Count == 0 && Findings.Count == 0)
+        {
+            ApplyPolledActivity(auditPage, checkedAt);
+            ApplyFindings(findingPage);
+        }
     }
 
     internal (BlackboxAuditPage Audit, BlackboxFindingPage Findings) BuildLightweightAuditAndFindings(AgentEvidenceStore? evidenceStore = null)
