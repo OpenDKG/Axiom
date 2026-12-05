@@ -1,3 +1,8 @@
+## What's in 1.7.4
+
+- **Fixed empty Agent Dashboard activity & blocked findings in native lightweight mode:** Wired `AgentsPageViewModel` (`ApplyLightweightActivityAndFindings` / `BuildLightweightAuditAndFindings`) to populate **Sessions**, **Tool Calls**, **Blocked Findings**, **Flagged**, **Blocked actions by agent**, **Agent activity**, **Security findings**, **Last blocked**, and tray block alerts directly from local hook evidence (`agent-evidence.jsonl`) when legacy Blackbox (`127.0.0.1:9700`) is absent or returns an empty audit.
+- **Full OriginTrail DKG ruleset & triples telemetry via OpenDKG Relay:** Added `OpenDkgRelayNetworkStats` to `OpenDkgRelayClient.GetHealthAsync`, raised `GetFindingsAsync` limit to `500`, and updated `ApplyLightweightVerifiedSync` to display live verified rule, triple, and Knowledge Asset counts from `https://relay.opendkg.org`.
+
 ## What's in 1.7.3
 
 - **Fixed locked `membridged.exe` during Windows in-app updates & uninstall:** Updated `SetupInstaller` (and Linux/macOS `install-from-github.sh`) to cleanly stop `membridged`, `membridge-mcp`, and `Axiom.McpGuard` before overwriting or removing files.
