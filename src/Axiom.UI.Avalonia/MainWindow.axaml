@@ -16,33 +16,45 @@
         WindowStartupLocation="CenterScreen">
   <Window.Styles>
     <Style Selector="Button.caption">
-      <Setter Property="Width" Value="46" />
-      <Setter Property="Height" Value="44" />
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
       <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="2,0" />
+      <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="Background" Value="Transparent" />
       <Setter Property="BorderThickness" Value="0" />
-      <Setter Property="CornerRadius" Value="0" />
-      <Setter Property="Foreground" Value="{DynamicResource Axiom.TextPrimary}" />
-      <Setter Property="FontFamily" Value="Segoe MDL2 Assets" />
-      <Setter Property="FontSize" Value="10" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Foreground" Value="{DynamicResource Axiom.TextSecondary}" />
       <Setter Property="HorizontalContentAlignment" Value="Center" />
       <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+    <Style Selector="Button.caption /template/ ContentPresenter">
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Transitions">
+        <Transitions>
+          <BrushTransition Property="Background" Duration="0:0:0.10" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.caption:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource Axiom.TextPrimary}" />
+    </Style>
     <Style Selector="Button.caption:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="{DynamicResource Axiom.SurfaceAlt}" />
+      <Setter Property="Background" Value="{DynamicResource Axiom.NavHover}" />
     </Style>
     <Style Selector="Button.caption:pressed /template/ ContentPresenter">
       <Setter Property="Background" Value="{DynamicResource Axiom.Border}" />
     </Style>
     <Style Selector="Button.caption.close:pointerover /template/ ContentPresenter">
-      <Setter Property="Background" Value="#C42B1C" />
+      <Setter Property="Background" Value="#E5484D" />
       <Setter Property="TextElement.Foreground" Value="#FFFFFF" />
     </Style>
     <Style Selector="Button.caption.close:pointerover">
       <Setter Property="Foreground" Value="#FFFFFF" />
     </Style>
     <Style Selector="Button.caption.close:pressed /template/ ContentPresenter">
-      <Setter Property="Background" Value="#9F1D14" />
+      <Setter Property="Background" Value="#C93B40" />
       <Setter Property="TextElement.Foreground" Value="#FFFFFF" />
     </Style>
     <Style Selector="Button.caption.close:pressed">
@@ -113,16 +125,6 @@
         Classes.glasslight="{Binding IsGlassLight}">
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.Window}" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
-           Source="avares://Axiom.UI.Avalonia/Assets/theme-dark-2030-bg.jpg"
-           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
-           IsVisible="{Binding IsDarkTheme}"
-           RenderOptions.BitmapInterpolationMode="HighQuality" />
-    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
-           Source="avares://Axiom.UI.Avalonia/Assets/theme-light-2030-bg.jpg"
-           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
-           IsVisible="{Binding IsLightTheme}"
-           RenderOptions.BitmapInterpolationMode="HighQuality" />
-    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
            Source="avares://Axiom.UI.Avalonia/Assets/theme-midnight-2030-bg.jpg"
            Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
            IsVisible="{Binding IsMidnightTheme}"
@@ -179,17 +181,17 @@
           </Border>
           <Button x:Name="AlertsButton" Classes="caption" Click="OnAlertsClicked" ToolTip.Tip="Notifications"
                   chrome:WindowDecorationProperties.ElementRole="User">
-            <Grid Width="46" Height="44">
-              <TextBlock x:Name="BellGlyph" Text="&#xE7E7;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+            <Grid Width="34" Height="28">
+              <TextBlock x:Name="BellGlyph" Text="&#xE7E7;" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
                          Foreground="{DynamicResource Axiom.TextPrimary}"
                          HorizontalAlignment="Center" VerticalAlignment="Center" />
               <!-- Segoe MDL2 Assets exists only on Windows; other platforms show this vector bell. -->
-              <PathIcon x:Name="BellIcon" IsVisible="False" Width="15" Height="15"
+              <PathIcon x:Name="BellIcon" IsVisible="False" Width="13.5" Height="13.5"
                         Foreground="{DynamicResource Axiom.TextPrimary}"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         Data="M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21H14Z" />
-              <Border IsVisible="{Binding HasUnreadAlerts}" Background="#C42B1C" CornerRadius="7"
-                      MinWidth="14" Height="14" Padding="3,0" Margin="0,5,7,0"
+              <Border IsVisible="{Binding HasUnreadAlerts}" Background="#E5484D" CornerRadius="7"
+                      MinWidth="13" Height="13" Padding="3,0" Margin="0,1,2,0"
                       HorizontalAlignment="Right" VerticalAlignment="Top">
                 <TextBlock Text="{Binding UnreadAlertCount}" FontSize="8" FontWeight="Bold"
                            Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" />
@@ -201,29 +203,51 @@
                   ToolTip.Tip="{Binding UpdateTooltip}"
                   AutomationProperties.Name="Available update"
                   chrome:WindowDecorationProperties.ElementRole="User">
-            <Grid Width="46" Height="44">
-              <TextBlock x:Name="UpdateGlyph" Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="13"
+            <Grid Width="34" Height="28">
+              <TextBlock x:Name="UpdateGlyph" Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
                          Foreground="{DynamicResource Axiom.Accent}"
                          HorizontalAlignment="Center" VerticalAlignment="Center" />
               <!-- Segoe MDL2 Assets exists only on Windows; other platforms show this vector arrow. -->
-              <PathIcon x:Name="UpdateIcon" IsVisible="False" Width="14" Height="14"
+              <PathIcon x:Name="UpdateIcon" IsVisible="False" Width="13" Height="13"
                         Foreground="{DynamicResource Axiom.Accent}"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         Data="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z" />
               <Border Background="{DynamicResource Axiom.Accent}" CornerRadius="4"
-                      Width="8" Height="8" Margin="0,7,9,0"
+                      Width="7" Height="7" Margin="0,2,3,0"
                       HorizontalAlignment="Right" VerticalAlignment="Top" />
             </Grid>
           </Button>
-          <Button x:Name="MinimizeButton" Classes="caption" Content="&#xE921;" ToolTip.Tip="Minimize"
+          <Border Width="1" Height="14" Background="{DynamicResource Axiom.Border}" Margin="4,0,4,0" VerticalAlignment="Center" />
+          <Button x:Name="MinimizeButton" Classes="caption" ToolTip.Tip="Minimize"
                   chrome:WindowDecorationProperties.ElementRole="MinimizeButton"
-                  Click="OnMinimizeClicked" />
-          <Button x:Name="MaximizeButton" Classes="caption" Content="&#xE922;" ToolTip.Tip="Maximize"
+                  Click="OnMinimizeClicked">
+            <Path Data="M 1,5.5 L 9,5.5" Width="10" Height="10" Stretch="None"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="1.35" StrokeLineCap="Round"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
+          <Button x:Name="MaximizeButton" Classes="caption" ToolTip.Tip="Maximize"
                   chrome:WindowDecorationProperties.ElementRole="MaximizeButton"
-                  Click="OnMaximizeClicked" />
-          <Button x:Name="CloseButton" Classes="caption close" Content="&#xE8BB;" ToolTip.Tip="Close"
+                  Click="OnMaximizeClicked">
+            <Grid Width="10" Height="10">
+              <Border x:Name="MaximizeIcon" Width="9" Height="9" CornerRadius="1.5"
+                      BorderBrush="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                      BorderThickness="1.3" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <Path x:Name="RestoreIcon" IsVisible="False" Width="10" Height="10" Stretch="Uniform"
+                    Data="M 2.5,3.5 H 7.5 V 8.5 H 2.5 Z M 4,2 H 9 V 7"
+                    Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                    StrokeThickness="1.25" StrokeLineCap="Round" StrokeJoin="Round"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+          </Button>
+          <Button x:Name="CloseButton" Classes="caption close" Margin="2,0,4,0" ToolTip.Tip="Close"
                   chrome:WindowDecorationProperties.ElementRole="CloseButton"
-                  Click="OnCloseClicked" />
+                  Click="OnCloseClicked">
+            <Path Data="M 1.5,1.5 L 8.5,8.5 M 8.5,1.5 L 1.5,8.5" Width="10" Height="10" Stretch="None"
+                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                  StrokeThickness="1.4" StrokeLineCap="Round"
+                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Button>
         </StackPanel>
       </Grid>
     </Border>

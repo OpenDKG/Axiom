@@ -459,9 +459,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        MaximizeButton.Content = WindowState == WindowState.Maximized ? "\uE923" : "\uE922";
+        var maximized = WindowState == WindowState.Maximized;
+        if (MaximizeIcon is not null)
+        {
+            MaximizeIcon.IsVisible = !maximized;
+        }
+
+        if (RestoreIcon is not null)
+        {
+            RestoreIcon.IsVisible = maximized;
+        }
+
         ToolTip.SetTip(
             MaximizeButton,
-            WindowState == WindowState.Maximized ? "Restore" : "Maximize");
+            maximized ? "Restore" : "Maximize");
     }
 }

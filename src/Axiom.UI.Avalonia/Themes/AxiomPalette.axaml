@@ -2,125 +2,82 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:themes="using:Axiom.UI.Avalonia">
   <ResourceDictionary.ThemeDictionaries>
-    <!-- 1. DARK — Carbon Slate 2030 (Neutral Graphite + Smoked Chrome + Arctic Sky) -->
+    <!-- 1. DARK — Apple macOS Dark HIG (Zero-noise pure clarity, System Blue #0A84FF) -->
     <ResourceDictionary x:Key="Dark">
-      <LinearGradientBrush x:Key="Axiom.Window" StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#090C11" Offset="0" />
-        <GradientStop Color="#0E131B" Offset="0.52" />
-        <GradientStop Color="#080A0F" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="Axiom.Nav" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#C40B0F16" Offset="0" />
-        <GradientStop Color="#D6080B10" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="Axiom.Header" StartPoint="0%,0%" EndPoint="100%,0%">
-        <GradientStop Color="#BE0C1119" Offset="0" />
-        <GradientStop Color="#AD090D14" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="Axiom.StatusBar" StartPoint="0%,0%" EndPoint="100%,0%">
-        <GradientStop Color="#CC080B11" Offset="0" />
-        <GradientStop Color="#BD0B1018" Offset="1" />
-      </LinearGradientBrush>
+      <SolidColorBrush x:Key="Axiom.Window" Color="#1C1C1E" />
+      <SolidColorBrush x:Key="Axiom.Nav" Color="#161618" />
+      <SolidColorBrush x:Key="Axiom.Header" Color="#1C1C1E" />
+      <SolidColorBrush x:Key="Axiom.StatusBar" Color="#161618" />
       <LinearGradientBrush x:Key="Axiom.Surface" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#BA161D28" Offset="0" />
-        <GradientStop Color="#CC0F141D" Offset="1" />
+        <GradientStop Color="#28282B" Offset="0" />
+        <GradientStop Color="#242427" Offset="1" />
       </LinearGradientBrush>
-      <SolidColorBrush x:Key="Axiom.SurfaceAlt" Color="#BD1B2330" />
-      <SolidColorBrush x:Key="Axiom.GlassControl" Color="#D61C2432" />
-      <SolidColorBrush x:Key="Axiom.GlassControlHover" Color="#EB263144" />
-      <SolidColorBrush x:Key="Axiom.GlassInput" Color="#D40C1018" />
-      <SolidColorBrush x:Key="Axiom.PopupSurface" Color="#F710151F" />
-      <SolidColorBrush x:Key="Axiom.Border" Color="#22FFFFFF" />
-      <SolidColorBrush x:Key="Axiom.BorderStrong" Color="#42FFFFFF" />
-      <SolidColorBrush x:Key="Axiom.TextPrimary" Color="#F8FAFC" />
-      <SolidColorBrush x:Key="Axiom.TextSecondary" Color="#CBD5E1" />
+      <SolidColorBrush x:Key="Axiom.SurfaceAlt" Color="#2C2C2E" />
+      <SolidColorBrush x:Key="Axiom.GlassControl" Color="#323235" />
+      <SolidColorBrush x:Key="Axiom.GlassControlHover" Color="#3E3E42" />
+      <SolidColorBrush x:Key="Axiom.GlassInput" Color="#1C1C1E" />
+      <SolidColorBrush x:Key="Axiom.PopupSurface" Color="#2C2C2E" />
+      <SolidColorBrush x:Key="Axiom.Border" Color="#38383A" />
+      <SolidColorBrush x:Key="Axiom.BorderStrong" Color="#4A4A4D" />
+      <SolidColorBrush x:Key="Axiom.TextPrimary" Color="#F5F5F7" />
+      <SolidColorBrush x:Key="Axiom.TextSecondary" Color="#D1D1D6" />
       <SolidColorBrush x:Key="Axiom.TextMuted" Color="#9AA8BC" />
-      <SolidColorBrush x:Key="Axiom.Accent" Color="#38BDF8" />
-      <SolidColorBrush x:Key="Axiom.AccentSoft" Color="#2638BDF8" />
-      <SolidColorBrush x:Key="Axiom.AccentStrong" Color="#7DD3FC" />
-      <SolidColorBrush x:Key="Axiom.AccentContrast" Color="#070A10" />
-      <SolidColorBrush x:Key="Axiom.Upload" Color="#7DD3FC" />
-      <SolidColorBrush x:Key="Axiom.Download" Color="#A5B4FC" />
+      <SolidColorBrush x:Key="Axiom.Accent" Color="#0A84FF" />
+      <SolidColorBrush x:Key="Axiom.AccentSoft" Color="#280A84FF" />
+      <SolidColorBrush x:Key="Axiom.AccentStrong" Color="#409CFF" />
+      <SolidColorBrush x:Key="Axiom.AccentContrast" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.Upload" Color="#64D2FF" />
+      <SolidColorBrush x:Key="Axiom.Download" Color="#5E5CE6" />
       <SolidColorBrush x:Key="Axiom.Success" Color="#4ADE80" />
       <SolidColorBrush x:Key="Axiom.Warning" Color="#FBBF24" />
       <SolidColorBrush x:Key="Axiom.Critical" Color="#FB7185" />
-      <SolidColorBrush x:Key="Axiom.NavHover" Color="#18FFFFFF" />
-      <SolidColorBrush x:Key="Axiom.NavSelected" Color="#26FFFFFF" />
-      <SolidColorBrush x:Key="Axiom.GridLine" Color="#1EFFFFFF" />
-      <SolidColorBrush x:Key="Axiom.DangerBackground" Color="#BE123C" />
-      <SolidColorBrush x:Key="Axiom.GlassTint" Color="#BF121822" />
-      <SolidColorBrush x:Key="Axiom.GlassHighlight" Color="#30FFFFFF" />
-      <SolidColorBrush x:Key="Axiom.GlassBorder" Color="#26FFFFFF" />
-      <LinearGradientBrush x:Key="Axiom.CardBorder" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#38FFFFFF" Offset="0" />
-        <GradientStop Color="#16FFFFFF" Offset="0.35" />
-        <GradientStop Color="#0AFFFFFF" Offset="1" />
-      </LinearGradientBrush>
-      <RadialGradientBrush x:Key="Axiom.AmbientGlow" Center="86%,12%" GradientOrigin="86%,12%" RadiusX="52%" RadiusY="50%">
-        <GradientStop Color="#1638BDF8" Offset="0" />
-        <GradientStop Color="#00000000" Offset="1" />
-      </RadialGradientBrush>
+      <SolidColorBrush x:Key="Axiom.NavHover" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.NavSelected" Color="#2B0A84FF" />
+      <SolidColorBrush x:Key="Axiom.GridLine" Color="#2F2F32" />
+      <SolidColorBrush x:Key="Axiom.DangerBackground" Color="#FF453A" />
+      <SolidColorBrush x:Key="Axiom.GlassTint" Color="#242427" />
+      <SolidColorBrush x:Key="Axiom.GlassHighlight" Color="#3A3A3D" />
+      <SolidColorBrush x:Key="Axiom.GlassBorder" Color="#38383A" />
+      <SolidColorBrush x:Key="Axiom.CardBorder" Color="#38383A" />
+      <SolidColorBrush x:Key="Axiom.AmbientGlow" Color="#00000000" />
       <SolidColorBrush x:Key="Axiom.AmbientWash" Color="#00000000" />
     </ResourceDictionary>
 
-    <!-- 2. LIGHT — Arctic Slate-Glass 2030 (Richer Nordic Stone-Mist + Glacier Crystal) -->
+    <!-- 2. LIGHT — Apple macOS Light HIG (Pure #F5F5F7 canvas, #FFFFFF grouped cards, #007AFF) -->
     <ResourceDictionary x:Key="Light">
-      <LinearGradientBrush x:Key="Axiom.Window" StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#CFD9E6" Offset="0" />
-        <GradientStop Color="#C4D0E0" Offset="0.52" />
-        <GradientStop Color="#B8C6D9" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="Axiom.Nav" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#9CE0E7F1" Offset="0" />
-        <GradientStop Color="#B0CFD9E8" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="Axiom.Header" StartPoint="0%,0%" EndPoint="100%,0%">
-        <GradientStop Color="#99E3EAF3" Offset="0" />
-        <GradientStop Color="#8AD4DDEA" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="Axiom.StatusBar" StartPoint="0%,0%" EndPoint="100%,0%">
-        <GradientStop Color="#ADD3DCEA" Offset="0" />
-        <GradientStop Color="#9EC7D3E3" Offset="1" />
-      </LinearGradientBrush>
-      <LinearGradientBrush x:Key="Axiom.Surface" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#A6F5F8FC" Offset="0" />
-        <GradientStop Color="#B8E9EFF7" Offset="1" />
-      </LinearGradientBrush>
-      <SolidColorBrush x:Key="Axiom.SurfaceAlt" Color="#A3DCE5F2" />
-      <SolidColorBrush x:Key="Axiom.GlassControl" Color="#C9EEF3FA" />
-      <SolidColorBrush x:Key="Axiom.GlassControlHover" Color="#EBFFFFFF" />
-      <SolidColorBrush x:Key="Axiom.GlassInput" Color="#CCF2F6FC" />
-      <SolidColorBrush x:Key="Axiom.PopupSurface" Color="#F5EEF3FA" />
-      <SolidColorBrush x:Key="Axiom.Border" Color="#2E1E293B" />
-      <SolidColorBrush x:Key="Axiom.BorderStrong" Color="#521E293B" />
-      <SolidColorBrush x:Key="Axiom.TextPrimary" Color="#0C1322" />
-      <SolidColorBrush x:Key="Axiom.TextSecondary" Color="#243044" />
+      <SolidColorBrush x:Key="Axiom.Window" Color="#F5F5F7" />
+      <SolidColorBrush x:Key="Axiom.Nav" Color="#ECECEF" />
+      <SolidColorBrush x:Key="Axiom.Header" Color="#F5F5F7" />
+      <SolidColorBrush x:Key="Axiom.StatusBar" Color="#ECECEF" />
+      <SolidColorBrush x:Key="Axiom.Surface" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.SurfaceAlt" Color="#E8E8ED" />
+      <SolidColorBrush x:Key="Axiom.GlassControl" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.GlassControlHover" Color="#F2F2F7" />
+      <SolidColorBrush x:Key="Axiom.GlassInput" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.PopupSurface" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.Border" Color="#DCDCE1" />
+      <SolidColorBrush x:Key="Axiom.BorderStrong" Color="#C7C7CC" />
+      <SolidColorBrush x:Key="Axiom.TextPrimary" Color="#1D1D1F" />
+      <SolidColorBrush x:Key="Axiom.TextSecondary" Color="#48484A" />
       <SolidColorBrush x:Key="Axiom.TextMuted" Color="#475569" />
-      <SolidColorBrush x:Key="Axiom.Accent" Color="#1D4ED8" />
-      <SolidColorBrush x:Key="Axiom.AccentSoft" Color="#261D4ED8" />
-      <SolidColorBrush x:Key="Axiom.AccentStrong" Color="#1E40AF" />
+      <SolidColorBrush x:Key="Axiom.Accent" Color="#007AFF" />
+      <SolidColorBrush x:Key="Axiom.AccentSoft" Color="#1F007AFF" />
+      <SolidColorBrush x:Key="Axiom.AccentStrong" Color="#0062CC" />
       <SolidColorBrush x:Key="Axiom.AccentContrast" Color="#FFFFFF" />
-      <SolidColorBrush x:Key="Axiom.Upload" Color="#0284C7" />
-      <SolidColorBrush x:Key="Axiom.Download" Color="#334155" />
+      <SolidColorBrush x:Key="Axiom.Upload" Color="#007AFF" />
+      <SolidColorBrush x:Key="Axiom.Download" Color="#5856D6" />
       <SolidColorBrush x:Key="Axiom.Success" Color="#059669" />
       <SolidColorBrush x:Key="Axiom.Warning" Color="#B45309" />
       <SolidColorBrush x:Key="Axiom.Critical" Color="#DC2626" />
-      <SolidColorBrush x:Key="Axiom.NavHover" Color="#241E293B" />
-      <SolidColorBrush x:Key="Axiom.NavSelected" Color="#C9FFFFFF" />
-      <SolidColorBrush x:Key="Axiom.GridLine" Color="#241E293B" />
-      <SolidColorBrush x:Key="Axiom.DangerBackground" Color="#DC2626" />
-      <SolidColorBrush x:Key="Axiom.GlassTint" Color="#A8EBF1F9" />
-      <SolidColorBrush x:Key="Axiom.GlassHighlight" Color="#D6FFFFFF" />
-      <SolidColorBrush x:Key="Axiom.GlassBorder" Color="#331E293B" />
-      <LinearGradientBrush x:Key="Axiom.CardBorder" StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#E0FFFFFF" Offset="0" />
-        <GradientStop Color="#2B1E293B" Offset="0.45" />
-        <GradientStop Color="#201E293B" Offset="1" />
-      </LinearGradientBrush>
-      <RadialGradientBrush x:Key="Axiom.AmbientGlow" Center="86%,12%" GradientOrigin="86%,12%" RadiusX="52%" RadiusY="50%">
-        <GradientStop Color="#1C3B82F6" Offset="0" />
-        <GradientStop Color="#00CFD9E6" Offset="1" />
-      </RadialGradientBrush>
+      <SolidColorBrush x:Key="Axiom.NavHover" Color="#0E000000" />
+      <SolidColorBrush x:Key="Axiom.NavSelected" Color="#1F007AFF" />
+      <SolidColorBrush x:Key="Axiom.GridLine" Color="#E5E5EA" />
+      <SolidColorBrush x:Key="Axiom.DangerBackground" Color="#FF3B30" />
+      <SolidColorBrush x:Key="Axiom.GlassTint" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.GlassHighlight" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.GlassBorder" Color="#DCDCE1" />
+      <SolidColorBrush x:Key="Axiom.CardBorder" Color="#E0E0E5" />
+      <SolidColorBrush x:Key="Axiom.AmbientGlow" Color="#00000000" />
       <SolidColorBrush x:Key="Axiom.AmbientWash" Color="#00000000" />
     </ResourceDictionary>
 

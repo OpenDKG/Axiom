@@ -652,26 +652,26 @@
   <!-- Zero BoxShadowsTransition / zero scale() jitter -> butter-smooth 120fps -->
   <!-- ====================================================================== -->
 
-  <!-- Editorial 2030 Typography across all 6 themes -->
+  <!-- Editorial Cross-Platform Typography (macOS SF Pro / Windows Segoe UI Variable / Linux Inter) -->
   <Style Selector=":is(TextBlock).page-title">
-    <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI Variable Text, Inter, Segoe UI" />
+    <Setter Property="FontFamily" Value="SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI" />
     <Setter Property="FontSize" Value="23" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="LetterSpacing" Value="-0.4" />
   </Style>
   <Style Selector=":is(TextBlock).page-subtitle">
-    <Setter Property="FontFamily" Value="Segoe UI Variable Text, Inter, Segoe UI" />
+    <Setter Property="FontFamily" Value="SF Pro Text, Segoe UI Variable Text, Inter, Cantarell, Ubuntu, Segoe UI" />
     <Setter Property="FontSize" Value="12.5" />
-    <Setter Property="LetterSpacing" Value="0.1" />
+    <Setter Property="LetterSpacing" Value="0.05" />
   </Style>
   <Style Selector=":is(TextBlock).section-title">
-    <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI Variable Text, Inter, Segoe UI" />
+    <Setter Property="FontFamily" Value="SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI" />
     <Setter Property="FontSize" Value="15.5" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="LetterSpacing" Value="-0.2" />
   </Style>
   <Style Selector=":is(TextBlock).kpi-value">
-    <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI Variable Text, Inter, Segoe UI" />
+    <Setter Property="FontFamily" Value="SF Pro Display, Segoe UI Variable Display, Inter, Cantarell, Ubuntu, Segoe UI" />
     <Setter Property="FontSize" Value="30" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="LetterSpacing" Value="-0.8" />
@@ -733,9 +733,45 @@
     <Setter Property="Opacity" Value="0.88" />
   </Style>
 
+  <!-- Apple macOS HIG Dark & Light: clean low-elevation cards, native Apple blue primary, soft Finder sidebar pills -->
+  <Style Selector="Grid#RootLayout.dark Border.card">
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BoxShadow" Value="0 2 8 0 #30000000" />
+  </Style>
+  <Style Selector="Grid#RootLayout.light Border.card">
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BoxShadow" Value="0 1 4 0 #14000000" />
+  </Style>
+  <Style Selector="Grid#RootLayout.dark Button:not(.caption):not(.ghost):not(.website-logo), Grid#RootLayout.light Button:not(.caption):not(.ghost):not(.website-logo)">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="FontFamily" Value="SF Pro Text, Segoe UI Variable Text, Inter, Cantarell, Ubuntu, Segoe UI" />
+  </Style>
+  <Style Selector="Grid#RootLayout.dark Button:not(.caption):not(.ghost):not(.website-logo) /template/ ContentPresenter, Grid#RootLayout.light Button:not(.caption):not(.ghost):not(.website-logo) /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="8" />
+  </Style>
+  <Style Selector="Grid#RootLayout.dark ListBox.nav-list > ListBoxItem:selected Border.nav-item, Grid#RootLayout.light ListBox.nav-list > ListBoxItem:selected Border.nav-item">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+
   <!-- Theme-Signature Primary CTA Buttons (zero lag, luxury contrast) -->
-  <!-- Dark & Dark Midnight: Liquid Platinum-White Primary -->
-  <Style Selector="Grid.dark Button.primary, Grid.midnight Button.primary">
+  <!-- Apple Dark: Apple System Blue #0A84FF -->
+  <Style Selector="Grid.dark Button.primary">
+    <Setter Property="Background" Value="#0A84FF" />
+    <Setter Property="BorderBrush" Value="#0A84FF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.dark Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#2194FF" />
+    <Setter Property="BorderBrush" Value="#409CFF" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Dark Midnight: Liquid Platinum-White Primary -->
+  <Style Selector="Grid.midnight Button.primary">
     <Setter Property="Background">
       <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
         <GradientStop Color="#FFFFFF" Offset="0" />
@@ -746,28 +782,23 @@
     <Setter Property="Foreground" Value="#07090D" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
-  <Style Selector="Grid.dark Button.primary:pointerover /template/ ContentPresenter, Grid.midnight Button.primary:pointerover /template/ ContentPresenter">
+  <Style Selector="Grid.midnight Button.primary:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="#FFFFFF" />
     <Setter Property="BorderBrush" Value="{DynamicResource Axiom.Accent}" />
     <Setter Property="Foreground" Value="#05070A" />
     <Setter Property="Opacity" Value="1" />
   </Style>
 
-  <!-- Light: Deep Cobalt-Navy Primary -->
+  <!-- Apple Light: Apple System Blue #007AFF -->
   <Style Selector="Grid.light Button.primary">
-    <Setter Property="Background">
-      <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-        <GradientStop Color="#2563EB" Offset="0" />
-        <GradientStop Color="#1D4ED8" Offset="1" />
-      </LinearGradientBrush>
-    </Setter>
-    <Setter Property="BorderBrush" Value="#6693C5FD" />
+    <Setter Property="Background" Value="#007AFF" />
+    <Setter Property="BorderBrush" Value="#007AFF" />
     <Setter Property="Foreground" Value="#FFFFFF" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Grid.light Button.primary:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#1E40AF" />
-    <Setter Property="BorderBrush" Value="#93C5FD" />
+    <Setter Property="Background" Value="#0066D6" />
+    <Setter Property="BorderBrush" Value="#0062CC" />
     <Setter Property="Foreground" Value="#FFFFFF" />
     <Setter Property="Opacity" Value="1" />
   </Style>

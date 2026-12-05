@@ -1,7 +1,7 @@
 ## What's in 1.7.5
 
-- **2030 Spatial Theme Collection across all 6 Axiom themes:** Added bespoke architectural 2030 backgrounds and translucent spatial depth for **Dark** (*Carbon Slate*), **Light** (*Arctic Slate-Glass*), **Dark Midnight** (*Obsidian Titanium & Ice-Teal*), **Light Warm** (*Golden-Hour Sandstone & Brushed Bronze*), **Axiom Glass Dark** (*Atlantic Sapphire & Emerald-Teal*), and **Axiom Glass Light** (*Architectural Matte Frosted Glass*).
-- **Zero-lag tactile controls & editorial typography:** Upgraded all 6 themes with `Segoe UI Variable Display` headings/KPIs, tracked uppercase HUD labels, 3px active sidebar accent rails, rounded `data-list` rows, and signature per-theme primary buttons using lightweight `BrushTransition` only (zero hover shadow-blur or transform lag).
+- **Pure Apple HIG `Dark` & `Light` + 2030 Spatial Themes (`Dark Midnight`, `Light Warm`, `Axiom Glass Dark`, `Axiom Glass Light`):** Redesigned **Dark** (`#1C1C1E`, `#0A84FF`) and **Light** (`#F5F5F7`, `#FFFFFF`, `#007AFF`) in clean Apple macOS HIG style without background clutter, while giving **Dark Midnight** (*Obsidian Titanium & Ice-Teal*), **Light Warm** (*Golden-Hour Sandstone & Brushed Bronze*), **Axiom Glass Dark** (*Atlantic Sapphire & Emerald-Teal*), and **Axiom Glass Light** (*Architectural Matte Frosted Glass*) bespoke 2030 spatial backgrounds and translucent glass depth across Windows, Linux, and macOS.
+- **Refined vector titlebar controls, editorial typography & zero-lag hover:** Replaced oversized titlebar buttons with compact `34×28` rounded vector `Minimize` / `Maximize` / `Restore` / `Close` / `Alerts` controls, added cross-platform display typography (`SF Pro` / `Segoe UI Variable` / `Inter` / `Cantarell` / `Ubuntu`), and engineered all hover transitions with lightweight `BrushTransition` only (zero hover lag).
 
 ## What's in 1.7.4
 
