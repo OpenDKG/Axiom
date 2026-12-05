@@ -87,7 +87,7 @@ public sealed class SimpleAndAdvancedModeTests : IDisposable
             Assert.Same(shell.SimpleHome, shell.SelectedPage);
 
             // SimpleHome surfaces AI agent activity cleanly and OpenAgents switches to Advanced -> Agents
-            shell.Agents.Activity.Add(new Axiom.Contracts.Blackbox.BlackboxAuditEntry(
+            shell.Agents.Activity.Insert(0, new Axiom.Contracts.Blackbox.BlackboxAuditEntry(
                 DateTimeOffset.UtcNow,
                 "blocked",
                 "Codex",

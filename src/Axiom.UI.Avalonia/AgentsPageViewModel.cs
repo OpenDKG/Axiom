@@ -672,10 +672,29 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
 
                 if (auditTask.Result is { } auditPage)
                 {
-                    ApplyPolledActivity(auditPage, now);
+                    if (_useLightweightFallback && auditPage.Entries.Count == 0 && _agentEvidence.ReadRecent(1).Count > 0)
+                    {
+                        var (localAudit, localFindings) = BuildLightweightAuditAndFindings();
+                        ApplyPolledActivity(localAudit, now);
+                        if (findingsTask.Result.Findings.Count == 0 && localFindings.Findings.Count > 0)
+                        {
+                            ApplyFindings(localFindings);
+                        }
+                        else
+                        {
+                            ApplyFindings(findingsTask.Result);
+                        }
+                    }
+                    else
+                    {
+                        ApplyPolledActivity(auditPage, now);
+                        ApplyFindings(findingsTask.Result);
+                    }
                 }
-
-                ApplyFindings(findingsTask.Result);
+                else
+                {
+                    ApplyFindings(findingsTask.Result);
+                }
                 var effectiveSettings = settingsTask.Result;
                 if (BlackboxAutomaticSharingProvisioner.IsPending())
                 {
@@ -767,7 +786,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             relayHealth = await relay.GetHealthAsync(token).ConfigureAwait(true);
             if (relayHealth.Ok)
             {
-                relayFindings = await relay.GetFindingsAsync(100, token).ConfigureAwait(true);
+                relayFindings = await relay.GetFindingsAsync(250, token).ConfigureAwait(true);
             }
         }
         catch (Exception exception) when (exception is
@@ -838,7 +857,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                 Ecosystems: item.IndicatorType,
                 Source: "OpenDKG Relay")).ToArray()
             : Array.Empty<BlackboxGraphThreat>();
-        ApplyLightweightVerifiedSync(relayOk, membridgeUp, Math.Max(communityCount, threats.Length), threats);
+        ApplyLightweightVerifiedSync(relayOk, membridgeUp, Math.Max(communityCount, threats.Length), threats, relayHealth?.NetworkStats);
 
         _blackboxSharingKnown = true;
         BlackboxAutomaticSharing = false;
@@ -846,11 +865,126 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         CanToggleBlackboxAutomaticSharing = false;
         UpdateThreatSharingPermission();
         ApplyHookEvidence();
+        ApplyLightweightActivityAndFindings(DateTimeOffset.UtcNow);
         await RefreshEnforcementAsync(guardAvailable: true, hookMode: mode).ConfigureAwait(true);
         if (!_disposed)
         {
             await RefreshSessionsAsync().ConfigureAwait(true);
         }
+    }
+
+    internal void ApplyLightweightActivityAndFindings(DateTimeOffset checkedAt, AgentEvidenceStore? evidenceStore = null)
+    {
+        var (auditPage, findingPage) = BuildLightweightAuditAndFindings(evidenceStore);
+        ApplyPolledActivity(auditPage, checkedAt);
+        ApplyFindings(findingPage);
+    }
+
+    internal (BlackboxAuditPage Audit, BlackboxFindingPage Findings) BuildLightweightAuditAndFindings(AgentEvidenceStore? evidenceStore = null)
+    {
+        var evidence = (evidenceStore ?? _agentEvidence).ReadRecent(ActivityMax)
+            .OrderByDescending(entry => entry.Timestamp)
+            .ToList();
+        var entries = new List<BlackboxAuditEntry>(evidence.Count);
+        var findings = new List<BlackboxFinding>();
+
+        foreach (var ev in evidence)
+        {
+            var agent = string.IsNullOrWhiteSpace(ev.Framework) ? "agent" : ev.Framework.Trim();
+            var tool = string.IsNullOrWhiteSpace(ev.Tool) ? "tool" : ev.Tool.Trim();
+            var channel = ev.EffectiveChannel;
+            var isBlocked = string.Equals(ev.EventType, "GUARD_BLOCKED", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(ev.Decision, "block", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(channel, "HOST_DENY_SENT", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(channel, "FAILED_CLOSED", StringComparison.OrdinalIgnoreCase);
+            var isFlagged = !isBlocked && (
+                            string.Equals(ev.Decision, "flag", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(ev.GuardStatus, "audit", StringComparison.OrdinalIgnoreCase) ||
+                            ev.IsFailure);
+            var decision = isBlocked ? "block" : isFlagged ? "flag" : "allow";
+            var severity = isBlocked ? "high" : isFlagged ? "medium" : "info";
+            var identifier = !string.IsNullOrWhiteSpace(ev.ErrorCode) ? ev.ErrorCode : ev.EventType;
+            var timestamp = ev.Timestamp == DateTimeOffset.MinValue ? (DateTimeOffset?)null : ev.Timestamp;
+            var session = !string.IsNullOrWhiteSpace(ev.Session)
+                ? ev.Session
+                : timestamp is { } ts
+                    ? $"{agent}-{ts.ToLocalTime():yyyyMMdd-HH}"
+                    : agent;
+            var action = !string.IsNullOrWhiteSpace(ev.ErrorCode)
+                ? $"{tool} · {ev.ErrorCode}"
+                : $"{tool} ({(string.IsNullOrWhiteSpace(ev.GuardStatus) ? decision : ev.GuardStatus)})";
+            var details = $"Native Agent Guard · {channel} · {ev.DurationMs} ms";
+
+            entries.Add(new BlackboxAuditEntry(
+                Timestamp: timestamp,
+                Event: "pre_tool_call",
+                Agent: agent,
+                Session: session,
+                Tool: tool,
+                Action: action,
+                Decision: decision,
+                Severity: severity,
+                Identifier: identifier,
+                Details: details)
+            {
+                Detail = new BlackboxActivityDetail(
+                    SessionId: session,
+                    ToolCallId: ev.Call,
+                    TaskId: string.Empty,
+                    Workspace: string.Empty,
+                    Model: string.Empty,
+                    Provider: string.Empty,
+                    Command: string.Empty,
+                    Path: string.Empty,
+                    Mode: string.Empty,
+                    Url: string.Empty,
+                    Query: string.Empty,
+                    Ecosystem: string.Empty,
+                    Package: string.Empty,
+                    Version: string.Empty,
+                    ResultStatus: string.IsNullOrWhiteSpace(ev.GuardStatus) ? decision : ev.GuardStatus,
+                    ResultText: string.Empty,
+                    DurationMs: ev.DurationMs > 0 ? ev.DurationMs : null,
+                    FindingTitle: isBlocked ? $"Blocked {tool} ({channel})" : isFlagged ? $"Flagged {tool} ({channel})" : string.Empty,
+                    FindingIdentifier: isBlocked || isFlagged ? identifier : string.Empty,
+                    FindingCategory: isBlocked || isFlagged
+                        ? (ev.ErrorCode.Contains("path", StringComparison.OrdinalIgnoreCase) ? "fileaccess" : ev.IsFailure ? "guard-failure" : "command")
+                        : string.Empty,
+                    FindingEvidence: details,
+                    FindingSource: "Native Agent Guard",
+                    Confirmed: isBlocked),
+            });
+
+            if (isBlocked || isFlagged)
+            {
+                var category = ev.ErrorCode.Contains("path", StringComparison.OrdinalIgnoreCase)
+                    ? "fileaccess"
+                    : ev.IsFailure
+                        ? "guard-failure"
+                        : "command";
+                var title = isBlocked
+                    ? $"Blocked {tool} ({channel})"
+                    : ev.IsFailure
+                        ? $"Guard error on {tool} ({identifier})"
+                        : $"Flagged {tool} ({ev.GuardStatus})";
+                findings.Add(new BlackboxFinding(
+                    Timestamp: timestamp,
+                    Identifier: identifier,
+                    Category: category,
+                    Severity: severity,
+                    Title: title,
+                    Agent: agent,
+                    Session: session,
+                    Tool: tool,
+                    Decision: decision,
+                    Source: "Native Agent Guard",
+                    Confirmed: isBlocked));
+            }
+        }
+
+        return (
+            new BlackboxAuditPage(entries, entries.Count),
+            new BlackboxFindingPage(findings, findings.Count));
     }
 
     private async Task RefreshTrayActivityAsync()
@@ -875,7 +1009,11 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                      (_disposed && exception is OperationCanceledException or ObjectDisposedException) ||
                      (exception is ObjectDisposedException && !_trayMonitoring))
         {
-            // A temporarily unavailable dashboard will be retried on the next tray tick.
+            if (!_disposed && _trayMonitoring && _useLightweightFallback)
+            {
+                ApplyHookEvidence();
+                ApplyLightweightActivityAndFindings(DateTimeOffset.UtcNow);
+            }
         }
         finally
         {
@@ -942,7 +1080,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                 try
                 {
                     using var relay = new Axiom.Contracts.Dkg.OpenDkgRelayClient();
-                    var findings = await relay.GetFindingsAsync(100, CancellationToken.None).ConfigureAwait(true);
+                    var health = await relay.GetHealthAsync(CancellationToken.None).ConfigureAwait(true);
+                    var findings = await relay.GetFindingsAsync(250, CancellationToken.None).ConfigureAwait(true);
                     if (findings.Ok && !_disposed)
                     {
                         var threats = findings.Items.Select(item => new BlackboxGraphThreat(
@@ -953,7 +1092,12 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                             Ecosystems: item.IndicatorType,
                             Source: "OpenDKG Relay")).ToArray();
                         var membridgeUp = LocalModuleRuntime.IsPortListening(LiteModuleRuntime.DefaultMembridgePort, timeoutMilliseconds: 200);
-                        ApplyLightweightVerifiedSync(relayOk: true, membridgeUp, Math.Max(findings.Count, threats.Length), threats);
+                        ApplyLightweightVerifiedSync(
+                            relayOk: true,
+                            membridgeUp,
+                            Math.Max(health.FindingsCount, Math.Max(findings.Count, threats.Length)),
+                            threats,
+                            health.NetworkStats);
                         return;
                     }
                 }
@@ -2641,7 +2785,8 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         bool relayOk,
         bool membridgeUp,
         int communityCount,
-        BlackboxGraphThreat[] threats)
+        BlackboxGraphThreat[] threats,
+        Axiom.Contracts.Dkg.OpenDkgRelayNetworkStats? networkStats = null)
     {
         var checkedAt = DateTimeOffset.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
         VerifiedSyncState = "SYNCED";
@@ -2649,17 +2794,28 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         VerifiedSyncProgressText = relayOk
             ? "100% synced · OpenDKG Relay"
             : "100% ready · DKG Edge Lite";
-        VerifiedSyncCountsText = relayOk
-            ? $"{CountText(communityCount)} shared finding(s) · OpenDKG Relay"
-            : $"DKG Edge Lite (127.0.0.1:{LiteModuleRuntime.DefaultMembridgePort}) · local store";
+        if (relayOk && networkStats is { VerifiedRules: > 0 })
+        {
+            VerifiedSyncCountsText =
+                $"{CountText(networkStats.VerifiedRules)} rules · {CountText(networkStats.DownloadedTriples)} triples · {CountText(networkStats.GraphAssets)} assets · {CountText(communityCount)} relay findings";
+            VerifiedSyncStateDetail =
+                $"Synced {CountText(networkStats.VerifiedRules)} verified rules ({CountText(networkStats.DownloadedTriples)} triples, {CountText(networkStats.GraphAssets)} Knowledge Assets) + {CountText(communityCount)} relay finding(s) via OpenDKG Relay ({Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl}). Last checked {checkedAt}.";
+        }
+        else
+        {
+            VerifiedSyncCountsText = relayOk
+                ? $"{CountText(communityCount)} shared finding(s) · OpenDKG Relay"
+                : $"DKG Edge Lite (127.0.0.1:{LiteModuleRuntime.DefaultMembridgePort}) · local store";
+            VerifiedSyncStateDetail = relayOk
+                ? $"Synced {CountText(communityCount)} shared finding(s) from OpenDKG Relay ({Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl}). Last checked {checkedAt}."
+                : $"DKG Edge Lite is active locally on port {LiteModuleRuntime.DefaultMembridgePort}. Last checked {checkedAt}.";
+        }
+
         VerifiedSyncLookupText = relayOk
             ? (membridgeUp
                 ? "Verified-answer lookups: OpenDKG Relay + DKG Edge Lite"
                 : "Verified-answer lookups: OpenDKG Relay")
             : "Verified-answer lookups: DKG Edge Lite (local)";
-        VerifiedSyncStateDetail = relayOk
-            ? $"Synced {CountText(communityCount)} shared finding(s) from OpenDKG Relay ({Axiom.Contracts.Dkg.OpenDkgRelayClient.DefaultRelayUrl}). Last checked {checkedAt}."
-            : $"DKG Edge Lite is active locally on port {LiteModuleRuntime.DefaultMembridgePort}. Last checked {checkedAt}.";
         ApplyVerifiedGraph(new BlackboxGraphPage(threats, threats.Length, Partial: false));
     }
 

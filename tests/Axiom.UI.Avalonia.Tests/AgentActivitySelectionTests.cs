@@ -22,6 +22,51 @@ namespace Axiom.UI.Avalonia.Tests;
 public sealed class AgentActivitySelectionTests
 {
     [Fact]
+    public void Lightweight_mode_populates_agent_dashboard_activity_and_findings_from_local_hook_evidence()
+    {
+        var tempFile = System.IO.Path.Combine(System.IO.Path.GetTempPath(), $"axiom-ev-{Guid.NewGuid():N}.jsonl");
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var lines = new[]
+            {
+                $$"""{"timestampUtc":"{{now.AddSeconds(-30):O}}","framework":"claude","eventType":"GUARD_ALLOWED","tool":"read_file","decision":"allowed","guardStatus":"allowed","durationMs":12,"errorCode":"","session":"sess-a","call":"call-1","channel":"DETECTOR_ONLY"}""",
+                $$"""{"timestampUtc":"{{now.AddSeconds(-20):O}}","framework":"antigravity","eventType":"GUARD_BLOCKED","tool":"run_command","decision":"block","guardStatus":"blocked","durationMs":8,"errorCode":"native_guard_block","session":"sess-b","call":"call-2","channel":"HOST_DENY_SENT"}""",
+                $$"""{"timestampUtc":"{{now.AddSeconds(-10):O}}","framework":"opencode","eventType":"GUARD_FAILED","tool":"bash","decision":"","guardStatus":"error","durationMs":25,"errorCode":"bridge_timeout","session":"sess-c","call":"call-3","channel":"FAILED_OPEN"}""",
+            };
+            System.IO.File.WriteAllLines(tempFile, lines);
+
+            TestAppBuilder.RunOnUiThread(() =>
+            {
+                var ui = new RecordingUserInteraction();
+                using var shell = CreateShell(ui);
+                var agents = shell.Agents;
+
+                agents.ApplyLightweightActivityAndFindings(now, new AgentEvidenceStore(tempFile));
+
+                Assert.Equal(3, agents.SessionCount);
+                Assert.Equal(3, agents.ToolCallCount);
+                Assert.Equal(1, agents.BlockedFindingCount);
+                Assert.Equal(1, agents.FlaggedFindingCount);
+                Assert.Equal(3, agents.Activity.Count);
+                Assert.Equal(2, agents.Findings.Count);
+                Assert.Contains("antigravity", agents.LastBlockedText, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("run_command", agents.LastBlockedText, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains(agents.Activity, row => row.IsBlocked && row.Agent == "antigravity");
+                Assert.Contains(agents.Findings, row => row.IsBlocked && row.Identifier == "native_guard_block");
+                Assert.Contains(agents.Findings, row => row.IsFlagged && row.Identifier == "bridge_timeout");
+            });
+        }
+        finally
+        {
+            if (System.IO.File.Exists(tempFile))
+            {
+                System.IO.File.Delete(tempFile);
+            }
+        }
+    }
+
+    [Fact]
     public void Clicking_and_right_clicking_row_cells_on_agent_dashboard_selects_the_row_and_updates_details()
     {
         TestAppBuilder.RunOnUiThread(() =>

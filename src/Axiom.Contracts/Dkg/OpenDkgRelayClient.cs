@@ -26,6 +26,23 @@ public sealed record OpenDkgRelayFindingRequest
     public string ObservedUtc { get; init; } = string.Empty;
 }
 
+public sealed record OpenDkgRelayNetworkStats
+{
+    public string ContextGraphId { get; init; } = string.Empty;
+
+    public int GraphAssets { get; init; }
+
+    public long DownloadedTriples { get; init; }
+
+    public int VerifiedRules { get; init; }
+
+    public int CommunityThreats { get; init; }
+
+    public int FindingsLogged { get; init; }
+
+    public string SyncedAtUtc { get; init; } = string.Empty;
+}
+
 public sealed record OpenDkgRelayHealthResult
 {
     public bool Ok { get; init; }
@@ -37,6 +54,8 @@ public sealed record OpenDkgRelayHealthResult
     public int FindingsCount { get; init; }
 
     public int QueuedCount { get; init; }
+
+    public OpenDkgRelayNetworkStats? NetworkStats { get; init; }
 }
 
 public sealed record OpenDkgRelayFindingItem
@@ -161,7 +180,7 @@ public sealed class OpenDkgRelayClient : IDisposable
         int limit = 100,
         CancellationToken cancellationToken = default)
     {
-        var bounded = Math.Clamp(limit, 1, 200);
+        var bounded = Math.Clamp(limit, 1, 500);
         using var message = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseUri, $"/v1/findings?limit={bounded}"));
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         message.Headers.UserAgent.ParseAdd("Axiom/1.7");

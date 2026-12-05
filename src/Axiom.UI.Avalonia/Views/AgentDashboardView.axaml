@@ -67,7 +67,7 @@
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Grid.Column="0" Spacing="2">
               <controls:AxiomSelectableTextBlock Text="Agent activity" Classes="section-title" />
-              <controls:AxiomSelectableTextBlock Text="Recorded sessions, API calls, tool calls and installs from the local Blackbox audit."
+              <controls:AxiomSelectableTextBlock Text="Recorded sessions, API calls, tool calls and guard decisions from the local audit."
                          FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
             </StackPanel>
             <Border Grid.Column="1" Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="5" Padding="8,3" VerticalAlignment="Center">
