@@ -20,4 +20,10 @@ public static class AxiomThemeVariants
 
     public static ThemeVariant GlassLight { get; } =
         new("GlassLight", ThemeVariant.Light);
+
+    public static ThemeVariant MatteCarbon { get; } =
+        new("MatteCarbon", ThemeVariant.Dark);
+
+    public static ThemeVariant BrushedPlatinum { get; } =
+        new("BrushedPlatinum", ThemeVariant.Light);
 }

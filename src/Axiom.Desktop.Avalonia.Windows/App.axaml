@@ -6,6 +6,7 @@
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="avares://Axiom.UI.Avalonia/Themes/AxiomPalette.axaml" />
+        <ResourceInclude Source="avares://Axiom.UI.Avalonia/Themes/AxiomIcons.axaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>

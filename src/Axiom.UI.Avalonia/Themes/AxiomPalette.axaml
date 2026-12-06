@@ -324,5 +324,97 @@
       </RadialGradientBrush>
       <SolidColorBrush x:Key="Axiom.AmbientWash" Color="#00000000" />
     </ResourceDictionary>
+
+    <!-- 7. MATTE CARBON — Bead-Blasted Volcanic Basalt & Warm Alabaster Ink (DKG Sidekick Edition) -->
+    <ResourceDictionary x:Key="{x:Static themes:AxiomThemeVariants.MatteCarbon}">
+      <SolidColorBrush x:Key="Axiom.Window" Color="#151619" />
+      <SolidColorBrush x:Key="Axiom.Nav" Color="#111215" />
+      <SolidColorBrush x:Key="Axiom.Header" Color="#151619" />
+      <SolidColorBrush x:Key="Axiom.StatusBar" Color="#111215" />
+      <LinearGradientBrush x:Key="Axiom.Surface" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#1F2126" Offset="0" />
+        <GradientStop Color="#1B1D22" Offset="1" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="Axiom.SurfaceAlt" Color="#25272D" />
+      <SolidColorBrush x:Key="Axiom.GlassControl" Color="#2B2D34" />
+      <SolidColorBrush x:Key="Axiom.GlassControlHover" Color="#353841" />
+      <SolidColorBrush x:Key="Axiom.GlassInput" Color="#141518" />
+      <SolidColorBrush x:Key="Axiom.PopupSurface" Color="#1E2025" />
+      <SolidColorBrush x:Key="Axiom.Border" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="Axiom.BorderStrong" Color="#33FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.TextPrimary" Color="#F2F1ED" />
+      <SolidColorBrush x:Key="Axiom.TextSecondary" Color="#CBC9C2" />
+      <SolidColorBrush x:Key="Axiom.TextMuted" Color="#929089" />
+      <SolidColorBrush x:Key="Axiom.Accent" Color="#34D399" />
+      <SolidColorBrush x:Key="Axiom.AccentSoft" Color="#2634D399" />
+      <SolidColorBrush x:Key="Axiom.AccentStrong" Color="#6EE7B7" />
+      <SolidColorBrush x:Key="Axiom.AccentContrast" Color="#071711" />
+      <SolidColorBrush x:Key="Axiom.Upload" Color="#38BDF8" />
+      <SolidColorBrush x:Key="Axiom.Download" Color="#34D399" />
+      <SolidColorBrush x:Key="Axiom.Success" Color="#34D399" />
+      <SolidColorBrush x:Key="Axiom.Warning" Color="#FBBF24" />
+      <SolidColorBrush x:Key="Axiom.Critical" Color="#FB7185" />
+      <SolidColorBrush x:Key="Axiom.NavHover" Color="#14FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.NavSelected" Color="#2434D399" />
+      <SolidColorBrush x:Key="Axiom.GridLine" Color="#1AFFFFFF" />
+      <SolidColorBrush x:Key="Axiom.DangerBackground" Color="#DC2626" />
+      <SolidColorBrush x:Key="Axiom.GlassTint" Color="#1E2025" />
+      <SolidColorBrush x:Key="Axiom.GlassHighlight" Color="#22FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.GlassBorder" Color="#1EFFFFFF" />
+      <LinearGradientBrush x:Key="Axiom.CardBorder" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#26FFFFFF" Offset="0" />
+        <GradientStop Color="#12FFFFFF" Offset="1" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="Axiom.AmbientGlow" Color="#00000000" />
+      <SolidColorBrush x:Key="Axiom.AmbientWash" Color="#00000000" />
+    </ResourceDictionary>
+
+    <!-- 8. BRUSHED PLATINUM — Precision Machined Apple Pro Aluminum & Slate Ink (DKG Sidekick Edition) -->
+    <ResourceDictionary x:Key="{x:Static themes:AxiomThemeVariants.BrushedPlatinum}">
+      <LinearGradientBrush x:Key="Axiom.Window" StartPoint="0%,0%" EndPoint="100%,100%">
+        <GradientStop Color="#DCE2EA" Offset="0" />
+        <GradientStop Color="#D2DAE4" Offset="0.52" />
+        <GradientStop Color="#C9D3DF" Offset="1" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="Axiom.Nav" Color="#C8D2DE" />
+      <SolidColorBrush x:Key="Axiom.Header" Color="#D7DFE8" />
+      <SolidColorBrush x:Key="Axiom.StatusBar" Color="#C8D2DE" />
+      <LinearGradientBrush x:Key="Axiom.Surface" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#F3F6FA" Offset="0" />
+        <GradientStop Color="#E8EEF5" Offset="1" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="Axiom.SurfaceAlt" Color="#DCE3EC" />
+      <SolidColorBrush x:Key="Axiom.GlassControl" Color="#F5F8FB" />
+      <SolidColorBrush x:Key="Axiom.GlassControlHover" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.GlassInput" Color="#F8FAFC" />
+      <SolidColorBrush x:Key="Axiom.PopupSurface" Color="#EEF2F7" />
+      <SolidColorBrush x:Key="Axiom.Border" Color="#2E1E293B" />
+      <SolidColorBrush x:Key="Axiom.BorderStrong" Color="#521E293B" />
+      <SolidColorBrush x:Key="Axiom.TextPrimary" Color="#0F172A" />
+      <SolidColorBrush x:Key="Axiom.TextSecondary" Color="#334155" />
+      <SolidColorBrush x:Key="Axiom.TextMuted" Color="#4F5F75" />
+      <SolidColorBrush x:Key="Axiom.Accent" Color="#0369A1" />
+      <SolidColorBrush x:Key="Axiom.AccentSoft" Color="#240369A1" />
+      <SolidColorBrush x:Key="Axiom.AccentStrong" Color="#0284C7" />
+      <SolidColorBrush x:Key="Axiom.AccentContrast" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.Upload" Color="#0369A1" />
+      <SolidColorBrush x:Key="Axiom.Download" Color="#047857" />
+      <SolidColorBrush x:Key="Axiom.Success" Color="#047857" />
+      <SolidColorBrush x:Key="Axiom.Warning" Color="#B45309" />
+      <SolidColorBrush x:Key="Axiom.Critical" Color="#DC2626" />
+      <SolidColorBrush x:Key="Axiom.NavHover" Color="#52FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.NavSelected" Color="#B8FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.GridLine" Color="#241E293B" />
+      <SolidColorBrush x:Key="Axiom.DangerBackground" Color="#DC2626" />
+      <SolidColorBrush x:Key="Axiom.GlassTint" Color="#E6ECF3" />
+      <SolidColorBrush x:Key="Axiom.GlassHighlight" Color="#E6FFFFFF" />
+      <SolidColorBrush x:Key="Axiom.GlassBorder" Color="#331E293B" />
+      <LinearGradientBrush x:Key="Axiom.CardBorder" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#EBFFFFFF" Offset="0" />
+        <GradientStop Color="#2B1E293B" Offset="1" />
+      </LinearGradientBrush>
+      <SolidColorBrush x:Key="Axiom.AmbientGlow" Color="#00000000" />
+      <SolidColorBrush x:Key="Axiom.AmbientWash" Color="#00000000" />
+    </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>

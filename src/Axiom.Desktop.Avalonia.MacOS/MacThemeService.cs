@@ -83,6 +83,8 @@ public sealed class MacThemeService : IThemeService
         UiTheme.LightWarm => AxiomThemeVariants.LightWarm,
         UiTheme.GlassDark => AxiomThemeVariants.GlassDark,
         UiTheme.GlassLight => AxiomThemeVariants.GlassLight,
+        UiTheme.MatteCarbon => AxiomThemeVariants.MatteCarbon,
+        UiTheme.BrushedPlatinum => AxiomThemeVariants.BrushedPlatinum,
         _ => ThemeVariant.Dark,
     };
 

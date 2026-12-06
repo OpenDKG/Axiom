@@ -10,6 +10,16 @@ public enum UiTheme
     LightWarm,
     GlassDark,
     GlassLight,
+    MatteCarbon,
+    BrushedPlatinum,
+}
+
+/// <summary>User-facing interface scale preference (inspired by Apple Display scaling).</summary>
+public enum UiScale
+{
+    Compact,
+    Comfortable,
+    Large,
 }
 
 /// <summary>Host theme application and persistence.</summary>

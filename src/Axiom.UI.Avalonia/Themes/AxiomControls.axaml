@@ -692,64 +692,120 @@
     <Setter Property="LetterSpacing" Value="0.95" />
   </Style>
 
-  <!-- Unified 2030 spatial card geometry & zero-lag hover rim across all 6 themes -->
+  <!-- Unified 2030 spatial card geometry & zero-blur 120fps scroll across all 8 themes -->
+  <!-- Zero Gaussian BoxShadow on scrolling cards eliminates Skia per-frame blur stutter -->
   <Style Selector="Grid#RootLayout Border.card">
-    <Setter Property="CornerRadius" Value="13" />
+    <Setter Property="CornerRadius" Value="12" />
     <Setter Property="BorderBrush" Value="{DynamicResource Axiom.CardBorder}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BoxShadow" Value="0 8 22 0 #38000000" />
+    <Setter Property="BoxShadow" Value="0 0 0 0 #00000000" />
   </Style>
-  <Style Selector="Grid#RootLayout.light Border.card, Grid#RootLayout.warm Border.card, Grid#RootLayout.glasslight Border.card">
-    <Setter Property="BoxShadow" Value="0 6 18 0 #16241C14" />
+  <Style Selector="Border.floating-card">
+    <Setter Property="Background" Value="{DynamicResource Axiom.PopupSurface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="BoxShadow" Value="0 16 40 0 #48000000" />
   </Style>
   <Style Selector="Grid#RootLayout Border.card:pointerover">
     <Setter Property="BorderBrush" Value="{DynamicResource Axiom.BorderStrong}" />
   </Style>
 
-  <!-- Unified 2030 zero-lag tactile buttons (fast BrushTransition only, zero shadow/scale lag) -->
-  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo)">
-    <Setter Property="CornerRadius" Value="9" />
-    <Setter Property="FontFamily" Value="Segoe UI Variable Text, Inter, Segoe UI" />
+  <!-- Apple macOS Auto-Hiding Thin Pill ScrollBars (6px -> 8px on hover, zero track clutter) -->
+  <Style Selector="ScrollBar">
+    <Setter Property="AllowAutoHide" Value="True" />
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ScrollBar:vertical">
+    <Setter Property="Width" Value="10" />
+    <Setter Property="MinWidth" Value="10" />
+  </Style>
+  <Style Selector="ScrollBar:horizontal">
+    <Setter Property="Height" Value="10" />
+    <Setter Property="MinHeight" Value="10" />
+  </Style>
+  <Style Selector="ScrollBar /template/ RepeatButton#PART_LineUpButton, ScrollBar /template/ RepeatButton#PART_LineDownButton">
+    <Setter Property="IsVisible" Value="False" />
+    <Setter Property="Height" Value="0" />
+    <Setter Property="Width" Value="0" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Border#TrackRect">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb#thumb">
+    <Setter Property="Background" Value="{DynamicResource Axiom.BorderStrong}" />
+    <Setter Property="Opacity" Value="0.45" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Margin" Value="2" />
+  </Style>
+  <Style Selector="ScrollBar /template/ Thumb#thumb:pointerover">
+    <Setter Property="Opacity" Value="0.80" />
+  </Style>
+
+  <!-- Apple macOS/iOS Pill ToggleSwitch -->
+  <Style Selector="ToggleSwitch">
+    <Setter Property="FontSize" Value="12.5" />
+    <Setter Property="Foreground" Value="{DynamicResource Axiom.TextPrimary}" />
+  </Style>
+  <Style Selector="ToggleSwitch /template/ Border#SwitchKnobBounds">
+    <Setter Property="CornerRadius" Value="11" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.BorderStrong}" />
+  </Style>
+  <Style Selector="ToggleSwitch:checked /template/ Border#SwitchKnobBounds">
+    <Setter Property="Background" Value="{DynamicResource Axiom.Accent}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.Accent}" />
+  </Style>
+
+  <!-- Apple macOS Segmented Mode Switcher -->
+  <Style Selector="Border.segmented-control">
+    <Setter Property="Background" Value="{DynamicResource Axiom.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="2" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button.segment">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="FontSize" Value="11" />
     <Setter Property="FontWeight" Value="Medium" />
-    <Setter Property="LetterSpacing" Value="0.1" />
+    <Setter Property="Foreground" Value="{DynamicResource Axiom.TextSecondary}" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button.segment /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="6" />
+  </Style>
+  <Style Selector="Grid#RootLayout Button.segment:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Axiom.NavHover}" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Axiom.TextPrimary}" />
+  </Style>
+
+  <!-- Unified 2030 zero-lag tactile buttons (fast BrushTransition only on chrome, zero shadow/scale lag) -->
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):not(.segment)">
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="FontFamily" Value="SF Pro Text, Segoe UI Variable Text, Inter, Cantarell, Ubuntu, Segoe UI" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LetterSpacing" Value="0.05" />
     <Setter Property="Background" Value="{DynamicResource Axiom.GlassControl}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Axiom.BorderStrong}" />
     <Setter Property="BorderThickness" Value="1" />
   </Style>
-  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo) /template/ ContentPresenter">
-    <Setter Property="CornerRadius" Value="9" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.11" />
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.11" />
-      </Transitions>
-    </Setter>
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):not(.segment) /template/ ContentPresenter">
+    <Setter Property="CornerRadius" Value="8" />
   </Style>
-  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):pointerover /template/ ContentPresenter">
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):not(.segment):pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Axiom.GlassControlHover}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Axiom.Accent}" />
   </Style>
-  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):pressed /template/ ContentPresenter">
+  <Style Selector="Grid#RootLayout Button:not(.caption):not(.ghost):not(.website-logo):not(.segment):pressed /template/ ContentPresenter">
     <Setter Property="Opacity" Value="0.88" />
   </Style>
 
-  <!-- Apple macOS HIG Dark & Light: clean low-elevation cards, native Apple blue primary, soft Finder sidebar pills -->
-  <Style Selector="Grid#RootLayout.dark Border.card">
-    <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="BoxShadow" Value="0 2 8 0 #30000000" />
-  </Style>
-  <Style Selector="Grid#RootLayout.light Border.card">
-    <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="BoxShadow" Value="0 1 4 0 #14000000" />
-  </Style>
-  <Style Selector="Grid#RootLayout.dark Button:not(.caption):not(.ghost):not(.website-logo), Grid#RootLayout.light Button:not(.caption):not(.ghost):not(.website-logo)">
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="FontFamily" Value="SF Pro Text, Segoe UI Variable Text, Inter, Cantarell, Ubuntu, Segoe UI" />
-  </Style>
-  <Style Selector="Grid#RootLayout.dark Button:not(.caption):not(.ghost):not(.website-logo) /template/ ContentPresenter, Grid#RootLayout.light Button:not(.caption):not(.ghost):not(.website-logo) /template/ ContentPresenter">
-    <Setter Property="CornerRadius" Value="8" />
-  </Style>
-  <Style Selector="Grid#RootLayout.dark ListBox.nav-list > ListBoxItem:selected Border.nav-item, Grid#RootLayout.light ListBox.nav-list > ListBoxItem:selected Border.nav-item">
+  <!-- Apple macOS HIG Dark & Light: crisp flat cards, native Apple blue primary, soft Finder sidebar pills -->
+  <Style Selector="Grid#RootLayout.dark ListBox.nav-list > ListBoxItem:selected Border.nav-item, Grid#RootLayout.light ListBox.nav-list > ListBoxItem:selected Border.nav-item, Grid#RootLayout.matte ListBox.nav-list > ListBoxItem:selected Border.nav-item, Grid#RootLayout.platinum ListBox.nav-list > ListBoxItem:selected Border.nav-item">
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="BorderBrush" Value="Transparent" />
@@ -865,11 +921,52 @@
     <Setter Property="Opacity" Value="1" />
   </Style>
 
-  <!-- Unified 2030 Sidebar Nav Pills with 3px Accent Left Rail (all 6 themes) -->
+  <!-- Matte Carbon: Crisp Emerald-Mint Primary (DKG Sidekick Edition) -->
+  <Style Selector="Grid.matte Button.primary">
+    <Setter Property="Background" Value="#10B981" />
+    <Setter Property="BorderBrush" Value="#34D399" />
+    <Setter Property="Foreground" Value="#04150E" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.matte Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#34D399" />
+    <Setter Property="BorderBrush" Value="#6EE7B7" />
+    <Setter Property="Foreground" Value="#04150E" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Brushed Platinum: Precision Deep Steel-Sapphire Primary (DKG Sidekick Edition) -->
+  <Style Selector="Grid.platinum Button.primary">
+    <Setter Property="Background" Value="#0369A1" />
+    <Setter Property="BorderBrush" Value="#0284C7" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Grid.platinum Button.primary:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#0284C7" />
+    <Setter Property="BorderBrush" Value="#38BDF8" />
+    <Setter Property="Foreground" Value="#FFFFFF" />
+    <Setter Property="Opacity" Value="1" />
+  </Style>
+
+  <!-- Unified 2030 Sidebar Nav Pills with Crisp Vector Icon Tinting (all 8 themes) -->
   <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem Border.nav-item">
-    <Setter Property="CornerRadius" Value="9" />
+    <Setter Property="CornerRadius" Value="8" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="Padding" Value="10,7,10,7" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem PathIcon.nav-icon">
+    <Setter Property="Foreground" Value="{DynamicResource Axiom.TextMuted}" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:pointerover PathIcon.nav-icon">
+    <Setter Property="Foreground" Value="{DynamicResource Axiom.TextPrimary}" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:selected PathIcon.nav-icon">
+    <Setter Property="Foreground" Value="{DynamicResource Axiom.Accent}" />
+  </Style>
+  <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:selected TextBlock.nav-label">
+    <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
   <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:pointerover Border.nav-item">
     <Setter Property="Background" Value="{DynamicResource Axiom.NavHover}" />
@@ -877,11 +974,29 @@
   </Style>
   <Style Selector="Grid#RootLayout ListBox.nav-list > ListBoxItem:selected Border.nav-item">
     <Setter Property="Background" Value="{DynamicResource Axiom.NavSelected}" />
-    <Setter Property="BorderThickness" Value="3,1,1,1" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.Accent}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Axiom.BorderStrong}" />
   </Style>
 
-  <!-- Unified 2030 Data-List Rows & Rounded Inputs (all 6 themes, zero lag) -->
+  <!-- Virtualized display-only flat list (replaces non-virtualized ItemsControl inside ScrollViewer) -->
+  <Style Selector="ListBox.flat-list">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled" />
+    <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto" />
+  </Style>
+  <Style Selector="ListBox.flat-list > ListBoxItem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="ListBox.flat-list > ListBoxItem:pointerover /template/ ContentPresenter, ListBox.flat-list > ListBoxItem:selected /template/ ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+
+  <!-- Unified 2030 Data-List Rows & Rounded Inputs (all 8 themes, zero lag) -->
   <Style Selector="Grid#RootLayout ListBox.data-list > ListBoxItem">
     <Setter Property="CornerRadius" Value="7" />
     <Setter Property="Margin" Value="0,1" />
