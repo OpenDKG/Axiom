@@ -217,14 +217,25 @@ public sealed class AgentActivitySelectionTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
-            var lists = window.GetVisualDescendants().OfType<ListBox>().ToList();
-            var activityList = lists.First(list => ReferenceEquals(list.ItemsSource, agents.Activity));
-            var findingsList = lists.First(list => ReferenceEquals(list.ItemsSource, agents.Findings));
+            var activityList = window.GetVisualDescendants()
+                .OfType<ListBox>()
+                .First(list => ReferenceEquals(list.ItemsSource, agents.Activity));
 
             var secondCell = GetRowCell(activityList, 1, "second_cmd");
             Assert.NotNull(secondCell);
             ClickControl(window, secondCell!, MouseButton.Left);
             Assert.Equal(entry2, agents.SelectedActivity);
+
+            var tabs = window.GetVisualDescendants().OfType<TabControl>().FirstOrDefault();
+            if (tabs is not null)
+            {
+                tabs.SelectedIndex = 1;
+                Dispatcher.UIThread.RunJobs();
+            }
+
+            var findingsList = window.GetVisualDescendants()
+                .OfType<ListBox>()
+                .First(list => ReferenceEquals(list.ItemsSource, agents.Findings));
 
             var findingCell = GetRowCell(findingsList, 0, finding1.Title);
             Assert.NotNull(findingCell);
