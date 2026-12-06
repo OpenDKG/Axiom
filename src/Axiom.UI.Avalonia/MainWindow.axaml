@@ -125,6 +125,11 @@
         Classes.glasslight="{Binding IsGlassLight}">
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.Window}" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
+           Source="avares://Axiom.UI.Avalonia/Assets/theme-dark-2030-bg.jpg"
+           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
+           IsVisible="{Binding IsDarkTheme}"
+           RenderOptions.BitmapInterpolationMode="HighQuality" />
+    <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
            Source="avares://Axiom.UI.Avalonia/Assets/theme-midnight-2030-bg.jpg"
            Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
            IsVisible="{Binding IsMidnightTheme}"
@@ -136,7 +141,7 @@
            RenderOptions.BitmapInterpolationMode="HighQuality" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
            Source="avares://Axiom.UI.Avalonia/Assets/theme-glass-dark-2030-bg.jpg"
-           Stretch="UniformToFill" Opacity="0.82" IsHitTestVisible="False"
+           Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
            IsVisible="{Binding IsGlassDarkTheme}"
            RenderOptions.BitmapInterpolationMode="HighQuality" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
