@@ -25,7 +25,18 @@
               <Button Content="Light" Command="{Binding UseLightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsLightTheme}" />
               <Button Content="Dark Midnight" Command="{Binding UseDarkMidnightThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsDarkMidnightTheme}" />
               <Button Content="Light Warm" Command="{Binding UseLightWarmThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsLightWarmTheme}" />
+              <Button Content="Matte Carbon" Command="{Binding UseMatteCarbonThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsMatteCarbonTheme}" />
+              <Button Content="Brushed Platinum" Command="{Binding UseBrushedPlatinumThemeCommand}" Padding="14,6" Margin="0,0,8,8" Classes.primary="{Binding IsBrushedPlatinumTheme}" />
             </WrapPanel>
+            <controls:AxiomSelectableTextBlock Text="Interface scale" FontSize="12"
+                                               Foreground="{DynamicResource Axiom.TextSecondary}" Margin="0,4,0,0" />
+            <Border Classes="segmented-control" HorizontalAlignment="Left">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Compact" Command="{Binding UseCompactScaleCommand}" Classes="segment" Classes.primary="{Binding IsCompactScale}" Padding="12,4" />
+                <Button Content="Comfortable" Command="{Binding UseComfortableScaleCommand}" Classes="segment" Classes.primary="{Binding IsComfortableScale}" Padding="12,4" />
+                <Button Content="Large" Command="{Binding UseLargeScaleCommand}" Classes="segment" Classes.primary="{Binding IsLargeScale}" Padding="12,4" />
+              </StackPanel>
+            </Border>
             <controls:AxiomSelectableTextBlock Text="Visual effects" FontSize="12"
                                                Foreground="{DynamicResource Axiom.TextSecondary}" Margin="0,4,0,0" />
             <WrapPanel Orientation="Horizontal">

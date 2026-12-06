@@ -115,40 +115,43 @@
     </DataTemplate>
   </Window.DataTemplates>
 
-  <Grid x:Name="RootLayout" ColumnDefinitions="252,*" RowDefinitions="44,*"
+  <LayoutTransformControl x:Name="ScaleHost">
+  <Grid x:Name="RootLayout" ColumnDefinitions="244,*" RowDefinitions="44,*"
         Classes.dark="{Binding IsDarkTheme}"
         Classes.light="{Binding IsLightTheme}"
         Classes.midnight="{Binding IsMidnightTheme}"
         Classes.warm="{Binding IsWarmTheme}"
         Classes.glass="{Binding IsGlassTheme}"
         Classes.glassdark="{Binding IsGlassDarkTheme}"
-        Classes.glasslight="{Binding IsGlassLight}">
+        Classes.glasslight="{Binding IsGlassLight}"
+        Classes.matte="{Binding IsMatteCarbonTheme}"
+        Classes.platinum="{Binding IsBrushedPlatinumTheme}">
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.Window}" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
            Source="avares://Axiom.UI.Avalonia/Assets/theme-dark-2030-bg.jpg"
            Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
            IsVisible="{Binding IsDarkTheme}"
-           RenderOptions.BitmapInterpolationMode="HighQuality" />
+           RenderOptions.BitmapInterpolationMode="MediumQuality" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
            Source="avares://Axiom.UI.Avalonia/Assets/theme-midnight-2030-bg.jpg"
            Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
            IsVisible="{Binding IsMidnightTheme}"
-           RenderOptions.BitmapInterpolationMode="HighQuality" />
+           RenderOptions.BitmapInterpolationMode="MediumQuality" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
            Source="avares://Axiom.UI.Avalonia/Assets/theme-warm-2030-bg.jpg"
            Stretch="UniformToFill" Opacity="1.0" IsHitTestVisible="False"
            IsVisible="{Binding IsWarmTheme}"
-           RenderOptions.BitmapInterpolationMode="HighQuality" />
+           RenderOptions.BitmapInterpolationMode="MediumQuality" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
            Source="avares://Axiom.UI.Avalonia/Assets/theme-glass-dark-2030-bg.jpg"
            Stretch="UniformToFill" Opacity="0.96" IsHitTestVisible="False"
            IsVisible="{Binding IsGlassDarkTheme}"
-           RenderOptions.BitmapInterpolationMode="HighQuality" />
+           RenderOptions.BitmapInterpolationMode="MediumQuality" />
     <Image Grid.RowSpan="2" Grid.ColumnSpan="2"
            Source="avares://Axiom.UI.Avalonia/Assets/theme-glass-light-2030-bg.jpg"
            Stretch="UniformToFill" Opacity="0.68" IsHitTestVisible="False"
            IsVisible="{Binding IsGlassLight}"
-           RenderOptions.BitmapInterpolationMode="HighQuality" />
+           RenderOptions.BitmapInterpolationMode="MediumQuality" />
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.AmbientGlow}" IsHitTestVisible="False" />
     <Border Grid.RowSpan="2" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.AmbientWash}" IsHitTestVisible="False" />
     <Border Classes="glass-chrome" Grid.Row="0" Grid.ColumnSpan="2" Background="{DynamicResource Axiom.Nav}" BorderBrush="{DynamicResource Axiom.Border}"
@@ -157,44 +160,38 @@
         <StackPanel x:Name="TitleContent" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
           <Image Source="avares://Axiom.UI.Avalonia/Assets/axiom-icon.png" Width="22" Height="22" Stretch="Uniform"
                  RenderOptions.BitmapInterpolationMode="HighQuality" />
-          <TextBlock Text="AXIOM" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource Axiom.TextPrimary}" />
+          <TextBlock Text="AXIOM" FontSize="12" FontWeight="Bold" LetterSpacing="0.8" Foreground="{DynamicResource Axiom.TextPrimary}" />
           <TextBlock Text="Free Open-Source Network &amp; AI Agent Security" FontSize="10.5"
                      IsVisible="{Binding !IsMiniMode}"
                      Foreground="{DynamicResource Axiom.TextMuted}" />
         </StackPanel>
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="0" VerticalAlignment="Stretch">
-          <Border Background="{DynamicResource Axiom.SurfaceAlt}"
-                  BorderBrush="{DynamicResource Axiom.Border}"
-                  BorderThickness="1" CornerRadius="6" Padding="2"
-                  Margin="0,0,8,0" VerticalAlignment="Center"
+          <Border Classes="segmented-control"
+                  Margin="0,0,10,0" VerticalAlignment="Center"
                   chrome:WindowDecorationProperties.ElementRole="User"
                   ToolTip.Tip="Switch between Mini (compact), Simple (everyday), and Advanced (full technical) views">
             <StackPanel Orientation="Horizontal" Spacing="2">
-              <Button x:Name="MiniModeButton" Content="Mini"
+              <Button x:Name="MiniModeButton" Content="Mini" Classes="segment"
                       Command="{Binding SwitchToMiniModeCommand}"
-                      Classes.primary="{Binding IsMiniMode}"
-                      Padding="8,3" FontSize="11" CornerRadius="4" BorderThickness="0" />
-              <Button x:Name="SimpleModeButton" Content="Simple"
+                      Classes.primary="{Binding IsMiniMode}" />
+              <Button x:Name="SimpleModeButton" Content="Simple" Classes="segment"
                       Command="{Binding SwitchToSimpleModeCommand}"
-                      Classes.primary="{Binding IsSimpleMode}"
-                      Padding="8,3" FontSize="11" CornerRadius="4" BorderThickness="0" />
-              <Button x:Name="AdvancedModeButton" Content="Advanced"
+                      Classes.primary="{Binding IsSimpleMode}" />
+              <Button x:Name="AdvancedModeButton" Content="Advanced" Classes="segment"
                       Command="{Binding SwitchToAdvancedModeCommand}"
-                      Classes.primary="{Binding IsAdvancedMode}"
-                      Padding="8,3" FontSize="11" CornerRadius="4" BorderThickness="0" />
+                      Classes.primary="{Binding IsAdvancedMode}" />
             </StackPanel>
           </Border>
           <Button x:Name="AlertsButton" Classes="caption" Click="OnAlertsClicked" ToolTip.Tip="Notifications"
                   chrome:WindowDecorationProperties.ElementRole="User">
             <Grid Width="34" Height="28">
-              <TextBlock x:Name="BellGlyph" Text="&#xE7E7;" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
+              <TextBlock x:Name="BellGlyph" IsVisible="False" Text="&#xE7E7;" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
                          Foreground="{DynamicResource Axiom.TextPrimary}"
                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-              <!-- Segoe MDL2 Assets exists only on Windows; other platforms show this vector bell. -->
-              <PathIcon x:Name="BellIcon" IsVisible="False" Width="13.5" Height="13.5"
+              <PathIcon x:Name="BellIcon" IsVisible="True" Width="13.5" Height="13.5"
                         Foreground="{DynamicResource Axiom.TextPrimary}"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Data="M21,19V20H3V19L5,17V11C5,7.9 7.03,5.17 10,4.29C10,4.19 10,4.1 10,4A2,2 0 0,1 12,2A2,2 0 0,1 14,4C14,4.1 14,4.19 14,4.29C16.97,5.17 19,7.9 19,11V17L21,19M14,21A2,2 0 0,1 12,23A2,2 0 0,1 10,21H14Z" />
+                        Data="{DynamicResource Axiom.Icon.Bell}" />
               <Border IsVisible="{Binding HasUnreadAlerts}" Background="#E5484D" CornerRadius="7"
                       MinWidth="13" Height="13" Padding="3,0" Margin="0,1,2,0"
                       HorizontalAlignment="Right" VerticalAlignment="Top">
@@ -209,14 +206,13 @@
                   AutomationProperties.Name="Available update"
                   chrome:WindowDecorationProperties.ElementRole="User">
             <Grid Width="34" Height="28">
-              <TextBlock x:Name="UpdateGlyph" Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
+              <TextBlock x:Name="UpdateGlyph" IsVisible="False" Text="&#xE896;" FontFamily="Segoe MDL2 Assets" FontSize="12.5"
                          Foreground="{DynamicResource Axiom.Accent}"
                          HorizontalAlignment="Center" VerticalAlignment="Center" />
-              <!-- Segoe MDL2 Assets exists only on Windows; other platforms show this vector arrow. -->
-              <PathIcon x:Name="UpdateIcon" IsVisible="False" Width="13" Height="13"
+              <PathIcon x:Name="UpdateIcon" IsVisible="True" Width="13.5" Height="13.5"
                         Foreground="{DynamicResource Axiom.Accent}"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
-                        Data="M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z" />
+                        Data="{DynamicResource Axiom.Icon.Update}" />
               <Border Background="{DynamicResource Axiom.Accent}" CornerRadius="4"
                       Width="7" Height="7" Margin="0,2,3,0"
                       HorizontalAlignment="Right" VerticalAlignment="Top" />
@@ -262,7 +258,7 @@
            Placement="BottomEdgeAlignedRight"
            IsLightDismissEnabled="True"
            HorizontalOffset="0" VerticalOffset="4">
-      <Border Classes="card" Background="{DynamicResource Axiom.PopupSurface}" Width="440" Padding="18,16">
+      <Border Classes="floating-card" Width="440" Padding="18,16">
         <StackPanel Spacing="12">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Grid.Column="0" Text="New version available" FontSize="14" FontWeight="SemiBold"
@@ -324,7 +320,7 @@
            Placement="BottomEdgeAlignedRight"
            IsLightDismissEnabled="True"
            HorizontalOffset="0" VerticalOffset="4">
-      <Border Classes="card" Background="{DynamicResource Axiom.PopupSurface}" Width="430" MaxHeight="470" Padding="12">
+      <Border Classes="floating-card" Width="430" MaxHeight="470" Padding="12">
         <Grid RowDefinitions="Auto,*,Auto">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
@@ -374,32 +370,37 @@
 
     <Border Classes="glass-chrome" Grid.Row="1" Grid.Column="0" IsVisible="{Binding !IsMiniMode}" Background="{DynamicResource Axiom.Nav}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,0,1,0">
       <Grid RowDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Row="0" Margin="20,18,20,14" Spacing="9">
-          <Image Source="avares://Axiom.UI.Avalonia/Assets/axiom-lockup.png" Height="56" Stretch="Uniform"
-                 HorizontalAlignment="Center" RenderOptions.BitmapInterpolationMode="HighQuality" />
-          <Border Classes="glass-pill" Background="{DynamicResource Axiom.AccentSoft}" CornerRadius="6" Padding="8,3"
-                  HorizontalAlignment="Center">
-            <TextBlock Text="LOCAL-FIRST · NO TELEMETRY" Foreground="{DynamicResource Axiom.Accent}"
-                       FontSize="9" FontWeight="SemiBold" />
-          </Border>
+        <StackPanel Grid.Row="0" Margin="16,14,16,10" Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Border Width="32" Height="32" CornerRadius="8" Background="{DynamicResource Axiom.AccentSoft}" Padding="4">
+              <Image Source="avares://Axiom.UI.Avalonia/Assets/axiom-icon.png" Stretch="Uniform"
+                     RenderOptions.BitmapInterpolationMode="HighQuality" />
+            </Border>
+            <StackPanel VerticalAlignment="Center" Spacing="1">
+              <TextBlock Text="Axiom" FontSize="14.5" FontWeight="SemiBold" LetterSpacing="-0.2"
+                         Foreground="{DynamicResource Axiom.TextPrimary}" />
+              <TextBlock Text="LOCAL-FIRST · NO TELEMETRY" Foreground="{DynamicResource Axiom.Accent}"
+                         FontSize="8.5" FontWeight="SemiBold" LetterSpacing="0.6" />
+            </StackPanel>
+          </StackPanel>
         </StackPanel>
 
         <ListBox Grid.Row="1" Classes="nav-list" ItemsSource="{Binding NavigationPages}" SelectedItem="{Binding SelectedNavigationPage, Mode=TwoWay}"
-                 Background="Transparent" BorderThickness="0" Margin="10,0">
+                 Background="Transparent" BorderThickness="0" Margin="10,2">
           <ListBox.ItemTemplate>
             <DataTemplate>
               <StackPanel>
                 <TextBlock Text="{Binding GroupLabel}" IsVisible="{Binding HasGroupLabel}"
-                           FontSize="9" FontWeight="Bold" Foreground="{DynamicResource Axiom.TextMuted}"
-                           Margin="10,8,0,3" />
+                           FontSize="9.5" FontWeight="SemiBold" LetterSpacing="0.9"
+                           Foreground="{DynamicResource Axiom.TextMuted}"
+                           Margin="10,10,0,4" />
                 <Border Classes="nav-item">
-                  <Grid ColumnDefinitions="3,10,*">
-                    <Border Grid.Column="0" Width="3" Height="18" CornerRadius="1.5"
-                            Background="{DynamicResource Axiom.Accent}"
-                            VerticalAlignment="Center"
-                            IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
-                    <TextBlock Grid.Column="2" Text="{Binding Title}" FontSize="13"
-                               VerticalAlignment="Center"
+                  <Grid ColumnDefinitions="20,10,*">
+                    <PathIcon Grid.Column="0" Classes="nav-icon" Width="15" Height="15"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Data="{Binding ., Converter={x:Static controls:PageIconConverter.Instance}}" />
+                    <TextBlock Grid.Column="2" Classes="nav-label" Text="{Binding Title}" FontSize="12.5"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
                                Foreground="{DynamicResource Axiom.TextPrimary}" />
                   </Grid>
                 </Border>
@@ -408,63 +409,68 @@
           </ListBox.ItemTemplate>
         </ListBox>
 
-        <StackPanel Grid.Row="2" Margin="16,0,16,10" Spacing="8">
+        <StackPanel Grid.Row="2" Margin="14,6,14,12" Spacing="8">
           <Border Height="1" Background="{DynamicResource Axiom.Border}" />
           <Button Command="{Binding OpenWebsiteCommand}" Classes="website-logo"
-                  HorizontalAlignment="Center" Cursor="Hand"
+                  HorizontalAlignment="Stretch" Cursor="Hand"
                   ToolTip.Tip="Open opendkg.org/axiom"
                   AutomationProperties.Name="Open the Axiom website">
-            <StackPanel Orientation="Horizontal" Spacing="10" HorizontalAlignment="Center">
-              <Grid Width="40" Height="40">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <Grid Grid.Column="0" Width="28" Height="28">
                 <Image Source="avares://Axiom.UI.Avalonia/Assets/axiom-icon.png" Stretch="Uniform"
                        RenderOptions.BitmapInterpolationMode="HighQuality" />
                 <Border Classes="website-logo-highlight" OpacityMask="{StaticResource Axiom.WebsiteLogoMask}"
                         RenderOptions.BitmapInterpolationMode="HighQuality" />
               </Grid>
-              <StackPanel VerticalAlignment="Center" Spacing="2">
-                <TextBlock Text="Axiom" FontWeight="SemiBold" FontSize="13"
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="Axiom Security" FontWeight="SemiBold" FontSize="11.5"
                            Foreground="{DynamicResource Axiom.TextPrimary}" />
-                <TextBlock Text="{Binding VersionText}" FontSize="10"
+                <TextBlock Text="{Binding VersionText}" FontSize="9.5"
                            Foreground="{DynamicResource Axiom.TextMuted}" />
               </StackPanel>
-            </StackPanel>
+              <Border Grid.Column="2" Background="{DynamicResource Axiom.AccentSoft}" CornerRadius="5" Padding="6,2" VerticalAlignment="Center">
+                <TextBlock Text="OSS" FontSize="8.5" FontWeight="Bold" Foreground="{DynamicResource Axiom.Accent}" />
+              </Border>
+            </Grid>
           </Button>
-          <TextBlock Text="Free Open-Source Network &amp; AI Agent Security" FontSize="10"
-                     Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap"
-                     TextAlignment="Center" HorizontalAlignment="Center" />
-          <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-            <Button Content="GitHub" Command="{Binding OpenGitHubCommand}" Padding="9,4" FontSize="11" />
-            <Button Command="{Binding OpenSupportCommand}" Padding="8,4" FontSize="11">
-              <TextBlock Text="♥ Donate" Foreground="{DynamicResource Axiom.Accent}" FontSize="12" />
+          <UniformGrid Columns="3" HorizontalAlignment="Stretch">
+            <Button Content="GitHub" Command="{Binding OpenGitHubCommand}" Padding="6,4" FontSize="10.5" Margin="0,0,4,0" HorizontalAlignment="Stretch" />
+            <Button Command="{Binding OpenSupportCommand}" Padding="6,4" FontSize="10.5" Margin="2,0,2,0" HorizontalAlignment="Stretch">
+              <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+                <PathIcon Width="11" Height="11" Foreground="{DynamicResource Axiom.Accent}" Data="{DynamicResource Axiom.Icon.Heart}" />
+                <TextBlock Text="Donate" FontSize="10.5" VerticalAlignment="Center" />
+              </StackPanel>
             </Button>
-            <Button Content="Contact" Command="{Binding OpenContactCommand}" Padding="8,4" FontSize="11"
+            <Button Content="Contact" Command="{Binding OpenContactCommand}" Padding="6,4" FontSize="10.5" Margin="4,0,0,0" HorizontalAlignment="Stretch"
                     AutomationProperties.Name="Contact Axiom"
                     ToolTip.Tip="Email contact@opendkg.org" />
-          </StackPanel>
+          </UniformGrid>
         </StackPanel>
       </Grid>
     </Border>
 
     <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*,Auto">
-      <Border Classes="glass-chrome" Grid.Row="0" IsVisible="{Binding !IsMiniMode}" MinHeight="74" Background="{DynamicResource Axiom.Header}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,0,0,1">
-        <Grid Margin="24,8,20,8" ColumnDefinitions="*,0.95*,Auto" ColumnSpacing="14">
+      <Border Classes="glass-chrome" Grid.Row="0" IsVisible="{Binding !IsMiniMode}" MinHeight="66" Background="{DynamicResource Axiom.Header}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,0,0,1">
+        <Grid Margin="24,8,20,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
           <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
             <controls:AxiomSelectableTextBlock x:Name="HeaderPageTitle" Text="{Binding SelectedPage.Title}" Classes="page-title" TextTrimming="CharacterEllipsis" />
             <controls:AxiomSelectableTextBlock x:Name="HeaderPageSubtitle" Text="{Binding SelectedPage.Subtitle}" Classes="page-subtitle" TextWrapping="Wrap" />
           </StackPanel>
-          <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center"
-                MaxWidth="420" IsVisible="{Binding IsAdvancedMode}">
-            <Border Grid.Column="0" Width="3" MinHeight="28" CornerRadius="1.5" Background="{DynamicResource Axiom.Accent}" />
-            <StackPanel Grid.Column="1" Spacing="2">
-              <controls:AxiomSelectableTextBlock Text="SYSTEM STATUS" Classes="kpi-label" />
-              <controls:AxiomSelectableTextBlock Text="{Binding Overview.StatusText}" FontSize="10.5"
-                                                 Foreground="{DynamicResource Axiom.TextSecondary}"
-                                                 TextWrapping="Wrap" />
+          <Border Grid.Column="1" IsVisible="{Binding IsAdvancedMode}"
+                  Background="{DynamicResource Axiom.SurfaceAlt}" BorderBrush="{DynamicResource Axiom.Border}"
+                  BorderThickness="1" CornerRadius="16" Padding="11,5" VerticalAlignment="Center" MaxWidth="340"
+                  ToolTip.Tip="{Binding Overview.StatusText}">
+            <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+              <PathIcon Width="13" Height="13" Foreground="{DynamicResource Axiom.Success}"
+                        Data="{DynamicResource Axiom.Icon.ShieldCheck}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding HeaderProtectionStatusText}" FontSize="11" FontWeight="Medium"
+                         Foreground="{DynamicResource Axiom.TextSecondary}" TextTrimming="CharacterEllipsis"
+                         MaxWidth="280" VerticalAlignment="Center" />
             </StackPanel>
-          </Grid>
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-            <ComboBox Width="156" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
-                      ToolTip.Tip="Choose a theme. Axiom Glass is the new visual system." />
+          </Border>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <ComboBox Width="168" ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}"
+                      ToolTip.Tip="Switch Axiom surface theme" />
           </StackPanel>
         </Grid>
       </Border>
@@ -473,11 +479,15 @@
         <Button Grid.Row="0" Content="{Binding ContextualReturnText}" Command="{Binding GoBackCommand}"
                 IsVisible="{Binding HasContextualReturn}" HorizontalAlignment="Left" Margin="24,8,0,0"
                 Padding="12,5" FontSize="11" />
-        <ContentControl Grid.Row="1" Content="{Binding SelectedPage}" />
+        <ContentControl x:Name="PageHost" Grid.Row="1" Content="{Binding SelectedPage}">
+          <ContentControl.RenderTransform>
+            <TranslateTransform />
+          </ContentControl.RenderTransform>
+        </ContentControl>
       </Grid>
 
-      <Border Classes="glass-chrome" Grid.Row="2" IsVisible="{Binding !IsMiniMode}" MinHeight="34" Background="{DynamicResource Axiom.StatusBar}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,1,0,0">
-        <Grid Margin="28,0,22,0" ColumnDefinitions="*,Auto">
+      <Border Classes="glass-chrome" Grid.Row="2" IsVisible="{Binding !IsMiniMode}" MinHeight="32" Background="{DynamicResource Axiom.StatusBar}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,1,0,0">
+        <Grid Margin="24,0,20,0" ColumnDefinitions="*,Auto">
           <WrapPanel VerticalAlignment="Center" ItemHeight="13"
                      ClipToBounds="False">
             <controls:AxiomSelectableTextBlock Text="{Binding StatusMonitoringText}" Foreground="{DynamicResource Axiom.TextSecondary}" FontSize="10" Margin="0,0,16,0" />
@@ -486,16 +496,16 @@
             <controls:AxiomSelectableTextBlock Text="{Binding StatusSourceText}" Foreground="{DynamicResource Axiom.Accent}" FontSize="10" IsVisible="{Binding IsAdvancedMode}" />
           </WrapPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Border Background="{DynamicResource Axiom.Surface}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="1" CornerRadius="4" Padding="7,2" IsVisible="{Binding IsAdvancedMode}">
+            <Border Background="{DynamicResource Axiom.Surface}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="1" CornerRadius="10" Padding="8,2" IsVisible="{Binding IsAdvancedMode}">
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <Ellipse Width="6" Height="6" Fill="{DynamicResource Axiom.Accent}" VerticalAlignment="Center" />
-                <controls:AxiomSelectableTextBlock Text="{Binding StatusModeText}" Foreground="{DynamicResource Axiom.TextSecondary}" FontSize="9" />
+                <controls:AxiomSelectableTextBlock Text="{Binding StatusModeText}" Foreground="{DynamicResource Axiom.TextSecondary}" FontSize="9.5" />
               </StackPanel>
             </Border>
-            <Border Background="{DynamicResource Axiom.Surface}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="1" CornerRadius="4" Padding="7,2">
+            <Border Background="{DynamicResource Axiom.Surface}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="1" CornerRadius="10" Padding="8,2">
               <StackPanel Orientation="Horizontal" Spacing="5">
                 <Ellipse Width="6" Height="6" Fill="{Binding StatusFirewallBadgeBrush}" VerticalAlignment="Center" />
-                <controls:AxiomSelectableTextBlock Text="{Binding StatusFirewallBadgeText}" Foreground="{DynamicResource Axiom.TextSecondary}" FontSize="9" />
+                <controls:AxiomSelectableTextBlock Text="{Binding StatusFirewallBadgeText}" Foreground="{DynamicResource Axiom.TextSecondary}" FontSize="9.5" />
               </StackPanel>
             </Border>
             <controls:AxiomSelectableTextBlock Text="{Binding StatusIpcText}" Foreground="{DynamicResource Axiom.TextSecondary}" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsAdvancedMode}" />
@@ -504,4 +514,5 @@
       </Border>
     </Grid>
   </Grid>
+  </LayoutTransformControl>
 </Window>

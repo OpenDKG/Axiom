@@ -507,6 +507,47 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
 
     public bool IsLightWarmTheme => _theme.Current == UiTheme.LightWarm;
 
+    public bool IsMatteCarbonTheme => _theme.Current == UiTheme.MatteCarbon;
+
+    public bool IsBrushedPlatinumTheme => _theme.Current == UiTheme.BrushedPlatinum;
+
+    private UiScale _uiScale = UiScaleSettingsStore.Load();
+
+    public event EventHandler<double>? UiScaleChanged;
+
+    public double UiScaleFactor => UiScaleSettingsStore.ToFactor(_uiScale);
+
+    public bool IsCompactScale => _uiScale == UiScale.Compact;
+
+    public bool IsComfortableScale => _uiScale == UiScale.Comfortable;
+
+    public bool IsLargeScale => _uiScale == UiScale.Large;
+
+    [RelayCommand]
+    private void UseCompactScale() => ApplyUiScale(UiScale.Compact);
+
+    [RelayCommand]
+    private void UseComfortableScale() => ApplyUiScale(UiScale.Comfortable);
+
+    [RelayCommand]
+    private void UseLargeScale() => ApplyUiScale(UiScale.Large);
+
+    private void ApplyUiScale(UiScale scale)
+    {
+        if (_uiScale == scale)
+        {
+            return;
+        }
+
+        _uiScale = scale;
+        UiScaleSettingsStore.Save(scale);
+        OnPropertyChanged(nameof(UiScaleFactor));
+        OnPropertyChanged(nameof(IsCompactScale));
+        OnPropertyChanged(nameof(IsComfortableScale));
+        OnPropertyChanged(nameof(IsLargeScale));
+        UiScaleChanged?.Invoke(this, UiScaleFactor);
+    }
+
     public bool IsAutoEffects => _visualEffects.Current == VisualEffects.Auto;
 
     public bool IsFullEffects => _visualEffects.Current == VisualEffects.Full;
@@ -558,6 +599,12 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
     [RelayCommand]
     private void UseGlassLightTheme() => _theme.Apply(UiTheme.GlassLight);
 
+    [RelayCommand]
+    private void UseMatteCarbonTheme() => _theme.Apply(UiTheme.MatteCarbon);
+
+    [RelayCommand]
+    private void UseBrushedPlatinumTheme() => _theme.Apply(UiTheme.BrushedPlatinum);
+
     private void OnThemeChanged(object? sender, EventArgs e)
     {
         CurrentThemeText = ThemeLabel(_theme.Current);
@@ -567,6 +614,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
         OnPropertyChanged(nameof(IsLightTheme));
         OnPropertyChanged(nameof(IsDarkMidnightTheme));
         OnPropertyChanged(nameof(IsLightWarmTheme));
+        OnPropertyChanged(nameof(IsMatteCarbonTheme));
+        OnPropertyChanged(nameof(IsBrushedPlatinumTheme));
     }
 
     private static string ThemeLabel(UiTheme theme) => theme switch
@@ -576,6 +625,8 @@ public sealed partial class SettingsPageViewModel : PageViewModel, IDisposable
         UiTheme.LightWarm => "Light Warm",
         UiTheme.GlassDark => "Axiom Glass Dark",
         UiTheme.GlassLight => "Axiom Glass Light",
+        UiTheme.MatteCarbon => "Matte Carbon",
+        UiTheme.BrushedPlatinum => "Brushed Platinum",
         _ => "Dark",
     };
 

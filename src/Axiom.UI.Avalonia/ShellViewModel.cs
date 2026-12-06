@@ -137,6 +137,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             eventsTab: Events,
             timers: timers);
         Firewall = new FirewallPageViewModel(IsServiceMode ? serviceClient : null, interaction, _monitor);
+        Overview.AttachFirewall(Firewall);
         if (_serviceClient is null)
         {
             // No service to ask: the shield is simply unavailable (off), not unknown.
@@ -262,7 +263,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 
     public IReadOnlyList<string> Themes { get; } =
-        ["Axiom Glass Dark", "Axiom Glass Light", "Dark", "Light", "Dark Midnight", "Light Warm"];
+        ["Axiom Glass Dark", "Axiom Glass Light", "Dark", "Light", "Dark Midnight", "Light Warm", "Matte Carbon", "Brushed Platinum"];
 
     /// <summary>Visual-effects preference plus the backdrop the host confirmed.</summary>
     public IVisualEffectsService VisualEffects => _visualEffects;
@@ -276,10 +277,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// <summary>True for the light glass palette, which uses a softer shadow.</summary>
     public bool IsGlassLight => _theme.Current == UiTheme.GlassLight;
 
-    /// <summary>True for the default Dark Carbon-Slate 2030 theme.</summary>
+    /// <summary>True for the default Dark Obsidian Liquid Horizon theme.</summary>
     public bool IsDarkTheme => _theme.Current == UiTheme.Dark;
 
-    /// <summary>True for the default Light Arctic-Frost 2030 theme.</summary>
+    /// <summary>True for the default Light Apple HIG theme.</summary>
     public bool IsLightTheme => _theme.Current == UiTheme.Light;
 
     /// <summary>True for the Dark Midnight 2030 spatial theme.</summary>
@@ -287,6 +288,18 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>True for the Light Warm 2030 golden-hour sandstone theme.</summary>
     public bool IsWarmTheme => _theme.Current == UiTheme.LightWarm;
+
+    /// <summary>True for the Matte Carbon tactile theme.</summary>
+    public bool IsMatteCarbonTheme => _theme.Current == UiTheme.MatteCarbon;
+
+    /// <summary>True for the Brushed Platinum tactile theme.</summary>
+    public bool IsBrushedPlatinumTheme => _theme.Current == UiTheme.BrushedPlatinum;
+
+    /// <summary>Concise human-readable status label for the top header protection pill.</summary>
+    public string HeaderProtectionStatusText =>
+        Firewall.ShieldEnabled || PrivacyShield.IsProtectionOn || Agents.Security.BlackboxModeIsBlock
+            ? "Protection active · Local-first"
+            : "Local-first monitor · Ready";
 
     [ObservableProperty]
     private string _selectedTheme;
@@ -305,6 +318,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             "Light Warm" => UiTheme.LightWarm,
             "Axiom Glass Light" => UiTheme.GlassLight,
             "Axiom Glass Dark" => UiTheme.GlassDark,
+            "Matte Carbon" => UiTheme.MatteCarbon,
+            "Brushed Platinum" => UiTheme.BrushedPlatinum,
             _ => UiTheme.Dark,
         });
     }
@@ -632,6 +647,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsLightTheme));
         OnPropertyChanged(nameof(IsMidnightTheme));
         OnPropertyChanged(nameof(IsWarmTheme));
+        OnPropertyChanged(nameof(IsMatteCarbonTheme));
+        OnPropertyChanged(nameof(IsBrushedPlatinumTheme));
     }
 
     private static string ThemeLabel(UiTheme theme) => theme switch
@@ -641,6 +658,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         UiTheme.LightWarm => "Light Warm",
         UiTheme.GlassDark => "Axiom Glass Dark",
         UiTheme.GlassLight => "Axiom Glass Light",
+        UiTheme.MatteCarbon => "Matte Carbon",
+        UiTheme.BrushedPlatinum => "Brushed Platinum",
         _ => "Dark",
     };
 

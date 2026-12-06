@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.ComponentModel;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Axiom.Presentation;
@@ -14,7 +17,7 @@ namespace Axiom.UI.Avalonia;
 public partial class MainWindow : Window
 {
     private const string WindowBrushKey = "Axiom.Window";
-    private const double SidebarExpandedWidth = 252;
+    private const double SidebarExpandedWidth = 244;
     private const double MiniWindowMinWidth = 760;
     private const double MiniWindowMinHeight = 430;
     private const double MiniWindowDefaultWidth = 820;
@@ -38,6 +41,7 @@ public partial class MainWindow : Window
         }
 
         UpdateCaptionGlyph();
+        Controls.ScrollWheelChaining.Attach(this);
         AddHandler(PointerPressedEvent, OnWindowPointerPressed, RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
@@ -118,8 +122,10 @@ public partial class MainWindow : Window
         {
             _shell = shell;
             _shell.PropertyChanged += OnShellPropertyChanged;
+            _shell.Settings.UiScaleChanged += OnUiScaleChanged;
             _effects = shell.VisualEffects;
             _effects.Changed += OnVisualEffectsChanged;
+            ApplyUiScale(_shell.Settings.UiScaleFactor);
             ApplyWindowLayoutForMode(shell.IsMiniMode);
         }
 
@@ -137,6 +143,7 @@ public partial class MainWindow : Window
         if (_shell is not null)
         {
             _shell.PropertyChanged -= OnShellPropertyChanged;
+            _shell.Settings.UiScaleChanged -= OnUiScaleChanged;
             _shell = null;
         }
 
@@ -170,6 +177,75 @@ public partial class MainWindow : Window
         {
             SyncUpdatePopupAutoDisplay();
         }
+
+        if (e.PropertyName == nameof(ShellViewModel.SelectedPage))
+        {
+            RunPageEnterAnimation();
+        }
+    }
+
+    private void OnUiScaleChanged(object? sender, double factor) => ApplyUiScale(factor);
+
+    private void ApplyUiScale(double factor)
+    {
+        if (ScaleHost is null)
+        {
+            return;
+        }
+
+        ScaleHost.LayoutTransform = Math.Abs(factor - 1.0) < 0.005
+            ? null
+            : new ScaleTransform(factor, factor);
+    }
+
+    /// <summary>
+    /// Plays a lightweight one-shot 140ms fade + 4px settle transition on page change,
+    /// leaving zero running animations behind and honoring Reduced/Off visual effects.
+    /// </summary>
+    private void RunPageEnterAnimation()
+    {
+        if (PageHost is null || !IsVisible)
+        {
+            return;
+        }
+
+        var mode = _effects?.Current ?? VisualEffects.Auto;
+        if (mode == VisualEffects.Off)
+        {
+            PageHost.Opacity = 1;
+            return;
+        }
+
+        var reduced = mode == VisualEffects.Reduced;
+        var animation = new Animation
+        {
+            Duration = TimeSpan.FromMilliseconds(reduced ? 95 : 140),
+            Easing = new CubicEaseOut(),
+            FillMode = FillMode.None,
+            Children =
+            {
+                new KeyFrame
+                {
+                    Cue = new Cue(0d),
+                    Setters =
+                    {
+                        new Setter(OpacityProperty, reduced ? 0.90 : 0.84),
+                        new Setter(TranslateTransform.YProperty, reduced ? 0d : 4d),
+                    },
+                },
+                new KeyFrame
+                {
+                    Cue = new Cue(1d),
+                    Setters =
+                    {
+                        new Setter(OpacityProperty, 1d),
+                        new Setter(TranslateTransform.YProperty, 0d),
+                    },
+                },
+            },
+        };
+
+        _ = animation.RunAsync(PageHost);
     }
 
     private void SyncUpdatePopupAutoDisplay()
