@@ -2,6 +2,7 @@
 
 - **Pure Apple HIG `Dark` & `Light` + 2030 Spatial Themes (`Dark Midnight`, `Light Warm`, `Axiom Glass Dark`, `Axiom Glass Light`):** Redesigned **Dark** (`#1C1C1E`, `#0A84FF`) and **Light** (`#F5F5F7`, `#FFFFFF`, `#007AFF`) in clean Apple macOS HIG style without background clutter, while giving **Dark Midnight** (*Obsidian Titanium & Ice-Teal*), **Light Warm** (*Golden-Hour Sandstone & Brushed Bronze*), **Axiom Glass Dark** (*Atlantic Sapphire & Emerald-Teal*), and **Axiom Glass Light** (*Architectural Matte Frosted Glass*) bespoke 2030 spatial backgrounds and translucent glass depth across Windows, Linux, and macOS.
 - **Refined vector titlebar controls, editorial typography & zero-lag hover:** Replaced oversized titlebar buttons with compact `34×28` rounded vector `Minimize` / `Maximize` / `Restore` / `Close` / `Alerts` controls, added cross-platform display typography (`SF Pro` / `Segoe UI Variable` / `Inter` / `Cantarell` / `Ubuntu`), and engineered all hover transitions with lightweight `BrushTransition` only (zero hover lag).
+- **Fixed OpenCode `audit` mode blocking tool calls:** Updated all 11 pre-checks in the OpenCode protection plugin (`OpenCodeProtection`) to honor `agent-guard-mode.txt` (`audit` mode logs `decision="audit"` / `guardStatus="audited"` without blocking) and classified audited events as `FLAGGED` rather than `BLOCKED` on the Agent Dashboard.
 
 ## What's in 1.7.4
 
