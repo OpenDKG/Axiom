@@ -27,9 +27,12 @@
                                                Foreground="{DynamicResource Axiom.TextMuted}"
                                                FontSize="11" TextWrapping="Wrap" />
           </StackPanel>
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-            <Button Content="Refresh" Command="{Binding PrivacyShield.RefreshCommand}" Padding="12,6" />
-            <Button Content="Configure" Command="{Binding OpenSettingsCommand}" Classes="primary" Padding="12,6" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Content="{Binding PrivacyShield.ProtectionToggleText}" Command="{Binding PrivacyShield.ToggleProtectionCommand}"
+                    Classes.primary="{Binding !PrivacyShield.IsProtectionOn}" Classes.danger="{Binding PrivacyShield.IsProtectionOn}"
+                    IsEnabled="{Binding !PrivacyShield.IsBusy}" Padding="14,6" FontSize="11.5" />
+            <Button Content="Refresh" Command="{Binding PrivacyShield.RefreshCommand}" Padding="11,6" />
+            <Button Content="Configure" Command="{Binding OpenSettingsCommand}" Padding="11,6" />
           </StackPanel>
         </Grid>
       </Border>

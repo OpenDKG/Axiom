@@ -99,9 +99,8 @@
                        FontSize="11"
                        Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
           </Border>
-          <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding FileScanResults}">
-              <ItemsControl.ItemTemplate>
+          <ListBox Classes="flat-list" MaxHeight="240" ItemsSource="{Binding FileScanResults}">
+            <ListBox.ItemTemplate>
                 <DataTemplate>
                   <Border Padding="8,6" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,0,0,1"
                           Tag="{Binding $parent[ItemsControl].DataContext}">
@@ -153,9 +152,8 @@
                     </Grid>
                   </Border>
                 </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
+            </ListBox.ItemTemplate>
+          </ListBox>
         </StackPanel>
       </Border>
 
@@ -177,9 +175,8 @@
             <controls:AxiomSelectableTextBlock Grid.Column="2" Text="VERDICT" Classes="table-header" />
             <controls:AxiomSelectableTextBlock Grid.Column="3" Text="SOURCE" Classes="table-header" />
           </Grid>
-          <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding CommunityEntries}">
-              <ItemsControl.ItemTemplate>
+          <ListBox Classes="flat-list" MaxHeight="210" ItemsSource="{Binding CommunityEntries}">
+            <ListBox.ItemTemplate>
                 <DataTemplate>
                   <Grid ColumnDefinitions="200,*,110,110" Margin="0,3"
                         Tag="{Binding $parent[ItemsControl].DataContext}">
@@ -196,9 +193,8 @@
                     <controls:AxiomSelectableTextBlock Grid.Column="3" Text="{Binding Source}" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextTrimming="CharacterEllipsis" />
                   </Grid>
                 </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
+            </ListBox.ItemTemplate>
+          </ListBox>
           <controls:AxiomSelectableTextBlock Text="Reputation and community lookups are opt-in; the local file scan never uploads files. Agent installers and protection live on the Agents page."
                      FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
         </StackPanel>

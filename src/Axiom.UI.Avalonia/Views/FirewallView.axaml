@@ -69,9 +69,8 @@
               <controls:AxiomSelectableTextBlock Grid.Column="1" Text="{Binding PendingCount, StringFormat={}{0} pending}" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
             </Grid>
 
-            <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <ItemsControl ItemsSource="{Binding Pending}">
-                <ItemsControl.ItemTemplate>
+            <ListBox Classes="flat-list" MaxHeight="170" ItemsSource="{Binding Pending}">
+              <ListBox.ItemTemplate>
                   <DataTemplate>
                     <Border Classes="pending-row" Classes.focused="{Binding IsFocused}"
                             Margin="0,2" Padding="6,4" CornerRadius="6" Background="Transparent"
@@ -128,9 +127,8 @@
                       </Grid>
                     </Border>
                   </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
+              </ListBox.ItemTemplate>
+            </ListBox>
           </StackPanel>
         </Border>
 
@@ -154,9 +152,8 @@
             <controls:AxiomSelectableTextBlock
                        Text="Use Block or Unblock on any remembered decision. Block creates an Axiom outbound rule; Unblock removes that rule and records an allow decision. Only Axiom-owned rules are changed. Agent-lockdown decisions are managed by the lockdown button."
                        FontSize="10.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
-            <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-              <ItemsControl ItemsSource="{Binding Decisions}">
-                <ItemsControl.ItemTemplate>
+            <ListBox Classes="flat-list" MaxHeight="170" ItemsSource="{Binding Decisions}">
+              <ListBox.ItemTemplate>
                   <DataTemplate>
                     <Grid ColumnDefinitions="2*,80,96,Auto" Margin="0,3"
                           Tag="{Binding $parent[ItemsControl].DataContext}">
@@ -193,9 +190,8 @@
                       </StackPanel>
                     </Grid>
                   </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
+              </ListBox.ItemTemplate>
+            </ListBox>
           </StackPanel>
         </Border>
       </StackPanel>

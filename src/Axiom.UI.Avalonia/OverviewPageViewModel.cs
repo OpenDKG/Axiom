@@ -21,6 +21,17 @@ public sealed partial class OverviewPageViewModel : PageViewModel, IActivatableP
     private readonly bool _ownsConnectionsTab;
     private readonly bool _ownsAppsTab;
     private readonly bool _ownsEventsTab;
+
+    [ObservableProperty]
+    private FirewallPageViewModel? _firewall;
+
+    public bool HasFirewall => Firewall is not null;
+
+    internal void AttachFirewall(FirewallPageViewModel firewall)
+    {
+        Firewall = firewall;
+        OnPropertyChanged(nameof(HasFirewall));
+    }
     private readonly List<NewConnectionMarkerEvent> _sessionEvents = [];
     private readonly HashSet<string> _seenEventKeys = new(StringComparer.Ordinal);
     private readonly Dictionary<string, AppRow> _topAppRows = new(StringComparer.OrdinalIgnoreCase);
