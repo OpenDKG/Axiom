@@ -279,9 +279,13 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
             new(PrivacyShieldProfile.Balanced, "Balanced · telemetry, ads, tracking"),
             new(PrivacyShieldProfile.Strict, "Strict · all categories"),
         ];
-        _selectedProfile = Profiles[1];
+        _selectedProfile = Profiles[2];
         _selectedResolverOption = ResolverOptions[0];
-        ApplyProfileCategories(PrivacyShieldProfile.Balanced);
+        ApplyProfileCategories(PrivacyShieldProfile.Strict);
+        foreach (var source in Sources)
+        {
+            source.Enabled = true;
+        }
         Adapters = new ObservableCollection<PrivacyShieldAdapterOption>(BuildAdapterOptions());
         _selectedAdapter = Adapters.FirstOrDefault();
 
@@ -441,10 +445,27 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     private bool _analytics = true;
 
     [ObservableProperty]
-    private bool _malware;
+    private bool _malware = true;
 
     [ObservableProperty]
-    private bool _phishing;
+    private bool _phishing = true;
+
+    public bool IsProtectionOn => Enabled || _resolverActive;
+
+    public string ProtectionToggleText => IsProtectionOn
+        ? "Turn Off Privacy Shield"
+        : "Turn On Privacy Shield";
+
+    public string ProtectionToggleShortText => IsProtectionOn
+        ? "Turn Off"
+        : "Turn On";
+
+    partial void OnEnabledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsProtectionOn));
+        OnPropertyChanged(nameof(ProtectionToggleText));
+        OnPropertyChanged(nameof(ProtectionToggleShortText));
+    }
 
     [ObservableProperty]
     private bool _autoUpdateSources = true;
@@ -651,6 +672,48 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         {
             _statsRefreshing = false;
         }
+    }
+
+    [RelayCommand]
+    private async Task ToggleProtectionAsync()
+    {
+        if (IsProtectionOn)
+        {
+            await DisableAsync().ConfigureAwait(true);
+            return;
+        }
+
+        if (_client is null)
+        {
+            StatusBadge = "SERVICE REQUIRED";
+            StatusText = "Privacy Shield requires the local Axiom Service to run DNS on port 53. Launch the installed Axiom app or start the Axiom service.";
+            return;
+        }
+
+        // Enable with full Strict defaults + all lists + automatic adapter DNS when turning on.
+        if (Sources.All(s => !s.Enabled))
+        {
+            foreach (var source in Sources)
+            {
+                source.Enabled = true;
+            }
+        }
+
+        if (!Telemetry && !Ads && !Tracking && !Analytics && !Malware && !Phishing)
+        {
+            SelectedProfile = Profiles[2];
+            ApplyProfileCategories(PrivacyShieldProfile.Strict);
+        }
+
+        Enabled = true;
+        AutoPointAdapterDns = true;
+        EncryptDnsViaDoh = true;
+        if (string.IsNullOrWhiteSpace(_preferredAdapterAlias) && SelectedAdapter is not null)
+        {
+            _preferredAdapterAlias = SelectedAdapter.Name;
+        }
+
+        await ApplyAsync().ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -861,16 +924,38 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
             return;
         }
 
-        if (!_resolverActive)
-        {
-            DnsHelperStatusText = "Start the Privacy Shield resolver on port 53 first.";
-            return;
-        }
-
         if (SelectedAdapter is null)
         {
             DnsHelperStatusText = "Select a network adapter first.";
             return;
+        }
+
+        if (!_resolverActive)
+        {
+            if (_client is null)
+            {
+                DnsHelperStatusText = "Privacy Shield requires the local Axiom Service to run DNS on port 53. Start the installed Axiom service first.";
+                return;
+            }
+
+            // Automatically start the Privacy Shield resolver before pointing the adapter DNS.
+            Enabled = true;
+            AutoPointAdapterDns = true;
+            _preferredAdapterAlias = SelectedAdapter.Name;
+            if (Sources.All(s => !s.Enabled))
+            {
+                foreach (var source in Sources)
+                {
+                    source.Enabled = true;
+                }
+            }
+
+            await ApplyAsync().ConfigureAwait(true);
+            if (!_resolverActive)
+            {
+                DnsHelperStatusText = "Could not start the Privacy Shield resolver on port 53. Check whether another DNS service is using port 53.";
+                return;
+            }
         }
 
         var adapterName = SelectedAdapter.Name;
@@ -1232,15 +1317,20 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
         {
             _resolverActive = status.Running;
             var settings = status.Settings;
+            var isUnconfigured = !settings.Enabled && settings.EnabledSourceIds.Count == 0;
             Enabled = settings.Enabled;
-            SelectedProfile = Profiles.FirstOrDefault(profile => profile.Value == settings.Profile)
-                              ?? Profiles[1];
-            Telemetry = (settings.Categories & PrivacyCategory.Telemetry) != 0;
-            Ads = (settings.Categories & PrivacyCategory.Ads) != 0;
-            Tracking = (settings.Categories & PrivacyCategory.Tracking) != 0;
-            Analytics = (settings.Categories & PrivacyCategory.Analytics) != 0;
-            Malware = (settings.Categories & PrivacyCategory.Malware) != 0;
-            Phishing = (settings.Categories & PrivacyCategory.Phishing) != 0;
+            SelectedProfile = isUnconfigured
+                ? Profiles[2]
+                : Profiles.FirstOrDefault(profile => profile.Value == settings.Profile) ?? Profiles[2];
+            var effectiveCategories = isUnconfigured
+                ? PrivacyShieldCategories.ForProfile(PrivacyShieldProfile.Strict)
+                : settings.Categories;
+            Telemetry = (effectiveCategories & PrivacyCategory.Telemetry) != 0;
+            Ads = (effectiveCategories & PrivacyCategory.Ads) != 0;
+            Tracking = (effectiveCategories & PrivacyCategory.Tracking) != 0;
+            Analytics = (effectiveCategories & PrivacyCategory.Analytics) != 0;
+            Malware = (effectiveCategories & PrivacyCategory.Malware) != 0;
+            Phishing = (effectiveCategories & PrivacyCategory.Phishing) != 0;
             PortText = settings.Port.ToString(CultureInfo.InvariantCulture);
             UpstreamText = settings.UpstreamDns;
             EncryptDnsViaDoh = settings.EncryptDnsViaDoh;
@@ -1269,7 +1359,7 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
             {
                 var state = status.Sources.FirstOrDefault(item =>
                     string.Equals(item.Id, source.Id, StringComparison.OrdinalIgnoreCase));
-                source.Enabled = settings.EnabledSourceIds.Contains(
+                source.Enabled = isUnconfigured || settings.EnabledSourceIds.Contains(
                     source.Id,
                     StringComparer.OrdinalIgnoreCase);
                 source.Entries = state?.Entries ?? 0;
@@ -1284,6 +1374,9 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
             _updating = false;
         }
 
+        OnPropertyChanged(nameof(IsProtectionOn));
+        OnPropertyChanged(nameof(ProtectionToggleText));
+        OnPropertyChanged(nameof(ProtectionToggleShortText));
         ApplyStats(status);
     }
 

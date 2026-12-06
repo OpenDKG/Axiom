@@ -77,40 +77,65 @@ internal static class PrivacyShieldDnsHelper
 
         var script = $$"""
             $ErrorActionPreference = 'Stop'
-            # Restore only from the machine-wide snapshot written by the elevated helper. The
-            # per-user copy is writable by any process of the signed-in user and must never be
-            # applied to an adapter from an elevated script.
+            # Restore from the machine-wide snapshot written by the elevated helper when present
+            # and owned by SYSTEM/Administrators. If no valid backup exists (or any adapter still
+            # points at loopback), fall back to resetting active adapters to automatic DHCP DNS
+            # so the user can always recover internet connectivity in one click.
             $backup = '{{machineBackup}}'
-            if (-not (Test-Path -LiteralPath $backup)) {
-              throw 'No machine-wide Privacy Shield DNS backup exists. The service restores saved DNS automatically when the resolver stops; re-apply the adapter if you need to move it manually.'
-            }
-            $item = Get-Item -LiteralPath $backup -Force
-            if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) {
-              throw 'The DNS backup is a reparse point. Refusing to apply it.'
-            }
-            $ownerSid = (New-Object System.Security.Principal.NTAccount((Get-Acl -LiteralPath $backup).Owner)).Translate([System.Security.Principal.SecurityIdentifier]).Value
-            if ($ownerSid -notin @('S-1-5-18', 'S-1-5-32-544')) {
-              throw "The DNS backup is owned by $ownerSid, not SYSTEM or Administrators."
-            }
-            $snapshot = Get-Content -LiteralPath $backup -Raw | ConvertFrom-Json
-            foreach ($entry in @($snapshot.interfaces)) {
-              $alias = [string]$entry.interfaceAlias
-              if (-not (Get-NetAdapter -Name $alias -ErrorAction SilentlyContinue)) {
-                continue
+            $restoredFromBackup = $false
+            if (Test-Path -LiteralPath $backup) {
+              $item = Get-Item -LiteralPath $backup -Force
+              $isReparse = [bool]($item.Attributes -band [IO.FileAttributes]::ReparsePoint)
+              $ownerSid = $null
+              try {
+                $ownerSid = (New-Object System.Security.Principal.NTAccount((Get-Acl -LiteralPath $backup).Owner)).Translate([System.Security.Principal.SecurityIdentifier]).Value
+              } catch {
+                $ownerSid = $null
               }
-              foreach ($address in @($entry.serverAddresses)) {
-                $parsed = $null
-                if (-not [System.Net.IPAddress]::TryParse([string]$address, [ref]$parsed)) {
-                  throw "The DNS backup contains an invalid address for '$alias': $address"
+              if ((-not $isReparse) -and ($ownerSid -in @('S-1-5-18', 'S-1-5-32-544'))) {
+                $snapshot = Get-Content -LiteralPath $backup -Raw | ConvertFrom-Json
+                foreach ($entry in @($snapshot.interfaces)) {
+                  $alias = [string]$entry.interfaceAlias
+                  if (-not (Get-NetAdapter -Name $alias -ErrorAction SilentlyContinue)) {
+                    continue
+                  }
+                  $clean = @()
+                  foreach ($address in @($entry.serverAddresses)) {
+                    $parsed = $null
+                    $text = [string]$address
+                    if ([System.Net.IPAddress]::TryParse($text, [ref]$parsed) -and $text -notin @('127.0.0.1', '::1')) {
+                      $clean += $text
+                    }
+                  }
+                  if ($clean.Count -eq 0) {
+                    Set-DnsClientServerAddress -InterfaceAlias $alias -ResetServerAddresses
+                  } else {
+                    Set-DnsClientServerAddress -InterfaceAlias $alias -ServerAddresses $clean
+                  }
                 }
-              }
-              if (@($entry.serverAddresses).Count -eq 0) {
-                Set-DnsClientServerAddress -InterfaceAlias $alias -ResetServerAddresses
-              } else {
-                Set-DnsClientServerAddress -InterfaceAlias $alias -ServerAddresses @($entry.serverAddresses)
+                $restoredFromBackup = $true
               }
             }
-            Write-Host 'Original adapter DNS settings restored.'
+
+            # Safety pass: reset any adapter still pointing at loopback (127.0.0.1 / ::1), or if
+            # no backup existed, reset every Up network adapter back to automatic DHCP DNS.
+            $loopbackAdapters = @(Get-DnsClientServerAddress | Where-Object {
+              $_.AddressFamily -in 2,23 -and ($_.ServerAddresses -contains '127.0.0.1' -or $_.ServerAddresses -contains '::1')
+            } | Select-Object -ExpandProperty InterfaceIndex -Unique)
+
+            if ($loopbackAdapters.Count -gt 0) {
+              foreach ($idx in $loopbackAdapters) {
+                Set-DnsClientServerAddress -InterfaceIndex $idx -ResetServerAddresses -ErrorAction SilentlyContinue
+              }
+            } elseif (-not $restoredFromBackup) {
+              $upAdapters = @(Get-NetAdapter | Where-Object { $_.Status -eq 'Up' } | Select-Object -ExpandProperty ifIndex -Unique)
+              foreach ($idx in $upAdapters) {
+                Set-DnsClientServerAddress -InterfaceIndex $idx -ResetServerAddresses -ErrorAction SilentlyContinue
+              }
+            }
+
+            Clear-DnsClientCache -ErrorAction SilentlyContinue
+            Write-Host 'Adapter DNS settings restored to automatic/saved defaults.'
             """;
 
         return await RunElevatedAsync(script, cancellationToken).ConfigureAwait(false);

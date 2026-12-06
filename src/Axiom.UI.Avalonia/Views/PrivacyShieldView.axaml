@@ -5,93 +5,117 @@
              x:Class="Axiom.UI.Avalonia.Views.PrivacyShieldView">
   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <Grid RowDefinitions="Auto,Auto,Auto" Margin="24,18,24,24">
-    <Border Grid.Row="0" Classes="card" Padding="16">
-      <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Grid.Column="0" Spacing="4">
+    <Border Grid.Row="0" Classes="card" Padding="18">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Grid.Column="0" Spacing="5">
           <StackPanel Orientation="Horizontal" Spacing="10">
-            <controls:AxiomSelectableTextBlock Text="Privacy Shield" Classes="section-title" />
-            <Border Background="{DynamicResource Axiom.AccentSoft}" CornerRadius="5" Padding="8,3" VerticalAlignment="Center">
+            <Border Width="30" Height="30" CornerRadius="8" Background="{DynamicResource Axiom.AccentSoft}">
+              <PathIcon Width="15" Height="15" Foreground="{DynamicResource Axiom.Accent}" Data="{DynamicResource Axiom.Icon.Privacy}" />
+            </Border>
+            <controls:AxiomSelectableTextBlock Text="Privacy Shield" Classes="section-title" VerticalAlignment="Center" />
+            <Border Background="{DynamicResource Axiom.AccentSoft}" CornerRadius="10" Padding="9,3" VerticalAlignment="Center">
               <controls:AxiomSelectableTextBlock Text="{Binding StatusBadge}" Foreground="{DynamicResource Axiom.Accent}" FontSize="10" FontWeight="Bold" />
             </Border>
           </StackPanel>
-          <controls:AxiomSelectableTextBlock Text="{Binding StatusText}" Foreground="{DynamicResource Axiom.TextPrimary}" FontSize="11.5" TextWrapping="Wrap" />
+          <controls:AxiomSelectableTextBlock Text="{Binding StatusText}" Foreground="{DynamicResource Axiom.TextPrimary}" FontSize="12" TextWrapping="Wrap" />
           <controls:AxiomSelectableTextBlock Text="{Binding DetailText}" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11" TextWrapping="Wrap" />
         </StackPanel>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
-          <Button Content="Refresh" Command="{Binding RefreshCommand}" Padding="12,6" />
-          <Button Content="Apply" Command="{Binding ApplyCommand}" Classes="primary" Padding="12,6" />
-          <Button Content="Disable" Command="{Binding DisableCommand}" Padding="12,6" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="{Binding ProtectionToggleText}" Command="{Binding ToggleProtectionCommand}"
+                  Classes.primary="{Binding !IsProtectionOn}" Classes.danger="{Binding IsProtectionOn}"
+                  IsEnabled="{Binding !IsBusy}" Padding="16,7" FontSize="12" />
+          <Button Content="Refresh" Command="{Binding RefreshCommand}" Padding="12,7" />
         </StackPanel>
       </Grid>
     </Border>
 
-    <controls:AxiomSelectableTextBlock Grid.Row="1" Text="{Binding BypassText}" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11"
-               TextWrapping="Wrap" Margin="2,10,0,0" />
-
-    <Grid Grid.Row="2" ColumnDefinitions="1.15*,12,*" Margin="0,10,0,0">
+    <Grid Grid.Row="2" ColumnDefinitions="1.15*,14,*" Margin="0,12,0,0">
       <Border Grid.Column="0" Classes="card" Padding="16">
-        <StackPanel Spacing="10">
-            <controls:AxiomSelectableTextBlock Text="Filter settings" Classes="section-title" />
-            <CheckBox Content="Enable Privacy Shield resolver" IsChecked="{Binding Enabled}" Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <controls:AxiomSelectableTextBlock Text="Profile" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" />
-            <controls:AxiomSelectableTextBlock Text="{Binding StarterRulesText}" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <WrapPanel Orientation="Horizontal">
-              <CheckBox Content="Telemetry" IsChecked="{Binding Telemetry}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,14,0" />
-              <CheckBox Content="Ads" IsChecked="{Binding Ads}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,14,0" />
-              <CheckBox Content="Tracking" IsChecked="{Binding Tracking}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,14,0" />
-              <CheckBox Content="Analytics" IsChecked="{Binding Analytics}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,14,0" />
-              <CheckBox Content="Malware" IsChecked="{Binding Malware}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,14,0" />
-              <CheckBox Content="Phishing" IsChecked="{Binding Phishing}" Foreground="{DynamicResource Axiom.TextPrimary}" />
-            </WrapPanel>
-            <controls:AxiomSelectableTextBlock Text="Resolver choice" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <ComboBox ItemsSource="{Binding ResolverOptions}" SelectedItem="{Binding SelectedResolverOption}"
-                      HorizontalAlignment="Stretch" />
-            <controls:AxiomSelectableTextBlock Text="{Binding SelectedResolverOption.Description}"
-                       FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
-            <Grid ColumnDefinitions="*,10,*">
-              <StackPanel Grid.Column="0" Spacing="4">
-                <controls:AxiomSelectableTextBlock Text="Resolver port" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-                <TextBox Text="{Binding PortText}" />
+        <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <controls:AxiomSelectableTextBlock Text="Filter protection" Classes="section-title" />
+                <controls:AxiomSelectableTextBlock Text="Choose a protection preset, categories, and community blocklists." FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
               </StackPanel>
-              <StackPanel Grid.Column="2" Spacing="4">
-                <controls:AxiomSelectableTextBlock Text="Upstream DNS / DoH (comma-separated, or leave empty for automatic DoH)" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-                <TextBox Text="{Binding UpstreamText}" PlaceholderText="1.1.1.1, 9.9.9.9 (encrypted DoH · ISP blind)" />
-              </StackPanel>
+              <Button Grid.Column="1" Content="Save filter changes" Command="{Binding ApplyCommand}"
+                      Classes="primary" IsEnabled="{Binding !IsBusy}" Padding="13,6" VerticalAlignment="Center"
+                      ToolTip.Tip="Save and apply your selected profile, categories, blocklist sources, and custom lists." />
             </Grid>
-            <CheckBox Content="Encrypt upstream DNS via DoH (HTTPS; the port comes from the DoH URL — hides queries from your ISP)" IsChecked="{Binding EncryptDnsViaDoh}" Foreground="{DynamicResource Axiom.TextPrimary}" />
 
-            <controls:AxiomSelectableTextBlock Text="Blocklist sources" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,6,0,0" />
+            <Grid ColumnDefinitions="*,12,Auto">
+              <StackPanel Grid.Column="0" Spacing="4">
+                <controls:AxiomSelectableTextBlock Text="Protection profile" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" HorizontalAlignment="Stretch" />
+              </StackPanel>
+              <CheckBox Grid.Column="2" Content="Auto-update lists (24h)" IsChecked="{Binding AutoUpdateSources}" VerticalAlignment="Bottom" Margin="0,0,0,5" />
+            </Grid>
+
+            <Border Background="{DynamicResource Axiom.SurfaceAlt}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="1" CornerRadius="8" Padding="12,10">
+              <StackPanel Spacing="6">
+                <controls:AxiomSelectableTextBlock Text="BLOCKED CATEGORIES" Classes="kpi-label" />
+                <WrapPanel Orientation="Horizontal">
+                  <CheckBox Content="Telemetry" IsChecked="{Binding Telemetry}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,14,4" />
+                  <CheckBox Content="Ads" IsChecked="{Binding Ads}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,14,4" />
+                  <CheckBox Content="Tracking" IsChecked="{Binding Tracking}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,14,4" />
+                  <CheckBox Content="Analytics" IsChecked="{Binding Analytics}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,14,4" />
+                  <CheckBox Content="Malware" IsChecked="{Binding Malware}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,14,4" />
+                  <CheckBox Content="Phishing" IsChecked="{Binding Phishing}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,0,4" />
+                </WrapPanel>
+                <controls:AxiomSelectableTextBlock Text="{Binding StarterRulesText}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" />
+              </StackPanel>
+            </Border>
+
+            <Grid ColumnDefinitions="*,Auto" Margin="0,2,0,0">
+              <controls:AxiomSelectableTextBlock Grid.Column="0" Text="Blocklist sources" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Content="Update sources now" Command="{Binding UpdateSourcesCommand}" Padding="10,4" FontSize="11" />
+            </Grid>
             <ItemsControl ItemsSource="{Binding Sources}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,3">
                     <CheckBox Grid.Column="0" IsChecked="{Binding Enabled, Mode=TwoWay}" Margin="0,0,8,0" />
-                    <StackPanel Grid.Column="1" Spacing="2">
+                    <StackPanel Grid.Column="1" Spacing="1">
                       <controls:AxiomSelectableTextBlock Text="{Binding Name}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Axiom.TextPrimary}" />
-                      <controls:AxiomSelectableTextBlock Text="{Binding License}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" />
-                      <controls:AxiomSelectableTextBlock Text="{Binding ErrorText}" FontSize="10.5" Foreground="{DynamicResource Axiom.Critical}" TextWrapping="Wrap" />
+                      <controls:AxiomSelectableTextBlock Text="{Binding License}" FontSize="10" Foreground="{DynamicResource Axiom.TextMuted}" />
+                      <controls:AxiomSelectableTextBlock Text="{Binding ErrorText}" FontSize="10" Foreground="{DynamicResource Axiom.Critical}" TextWrapping="Wrap" />
                     </StackPanel>
-                    <controls:AxiomSelectableTextBlock Grid.Column="2" Text="{Binding UpdatedText}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}"
-                               VerticalAlignment="Center" Width="200" TextTrimming="CharacterEllipsis"
+                    <controls:AxiomSelectableTextBlock Grid.Column="2" Text="{Binding UpdatedText}" FontSize="10" Foreground="{DynamicResource Axiom.TextMuted}"
+                               VerticalAlignment="Center" Width="190" TextTrimming="CharacterEllipsis"
                                TextAlignment="Right" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-              <Button Content="Update sources now" Command="{Binding UpdateSourcesCommand}" Padding="12,6" HorizontalAlignment="Left" />
-              <CheckBox Content="Auto-update every 24h" IsChecked="{Binding AutoUpdateSources}" VerticalAlignment="Center" />
-            </StackPanel>
 
-            <controls:AxiomSelectableTextBlock Text="Custom allowlist (one domain per line)" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" Margin="0,6,0,0" />
-            <TextBox Text="{Binding AllowedDomainsText}" AcceptsReturn="True" MinHeight="64" MaxHeight="120" />
-            <controls:AxiomSelectableTextBlock Text="Custom blocklist (one domain per line)" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBox Text="{Binding BlockedDomainsText}" AcceptsReturn="True" MinHeight="64" MaxHeight="140" />
-            <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="Import list…" Command="{Binding ImportBlocklistCommand}" Padding="12,6" />
-              <Button Content="Clear lists" Command="{Binding ClearDomainsCommand}" Padding="12,6" />
-            </StackPanel>
+            <Expander Header="Advanced DNS, Upstream DoH &amp; Custom Lists" IsExpanded="False" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="10" Margin="0,6,0,0">
+                <controls:AxiomSelectableTextBlock Text="Upstream resolver" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                <ComboBox ItemsSource="{Binding ResolverOptions}" SelectedItem="{Binding SelectedResolverOption}" HorizontalAlignment="Stretch" />
+                <controls:AxiomSelectableTextBlock Text="{Binding SelectedResolverOption.Description}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="110,10,*">
+                  <StackPanel Grid.Column="0" Spacing="4">
+                    <controls:AxiomSelectableTextBlock Text="Local port" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                    <TextBox Text="{Binding PortText}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="2" Spacing="4">
+                    <controls:AxiomSelectableTextBlock Text="Custom upstream DNS / DoH" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                    <TextBox Text="{Binding UpstreamText}" PlaceholderText="1.1.1.1, 9.9.9.9 (empty = automatic DoH)" />
+                  </StackPanel>
+                </Grid>
+                <CheckBox Content="Encrypt upstream DNS via DoH (HTTPS — hides queries from your ISP)" IsChecked="{Binding EncryptDnsViaDoh}" Foreground="{DynamicResource Axiom.TextPrimary}" />
+                <controls:AxiomSelectableTextBlock Text="Custom allowlist (one domain per line)" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" Margin="0,4,0,0" />
+                <TextBox Text="{Binding AllowedDomainsText}" AcceptsReturn="True" MinHeight="60" MaxHeight="110" />
+                <controls:AxiomSelectableTextBlock Text="Custom blocklist (one domain per line)" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                <TextBox Text="{Binding BlockedDomainsText}" AcceptsReturn="True" MinHeight="60" MaxHeight="120" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Import list…" Command="{Binding ImportBlocklistCommand}" Padding="10,5" />
+                  <Button Content="Clear lists" Command="{Binding ClearDomainsCommand}" Padding="10,5" />
+                  <Button Content="Save advanced settings" Command="{Binding ApplyCommand}" Classes="primary" Padding="12,5" />
+                </StackPanel>
+                <controls:AxiomSelectableTextBlock Text="{Binding BypassText}" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="10.5" TextWrapping="Wrap" />
+              </StackPanel>
+            </Expander>
+
             <controls:AxiomSelectableTextBlock Text="{Binding LastErrorText}" FontSize="11" Foreground="{DynamicResource Axiom.Critical}" TextWrapping="Wrap" />
         </StackPanel>
       </Border>
@@ -114,7 +138,6 @@
             </Border>
             <controls:AxiomSelectableTextBlock Text="{Binding DohBypassText}" IsVisible="{Binding !HasDohBypass}" FontSize="11"
                                                Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" MaxWidth="420" />
-            <controls:AxiomSelectableTextBlock Text="{Binding DetailText}" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" MaxWidth="420" />
             <controls:AxiomSelectableTextBlock Text="{Binding LastUpdatedText}" FontSize="10.5" Foreground="{DynamicResource Axiom.Accent}" />
           </StackPanel>
         </Border>
@@ -122,21 +145,24 @@
         <Border Grid.Row="2" Classes="card" Padding="16">
           <StackPanel Spacing="8">
             <controls:AxiomSelectableTextBlock Text="{x:Static presentation:PlatformText.AdapterDnsTitle}" Classes="section-title" />
-            <controls:AxiomSelectableTextBlock Text="{Binding ManualSetupText}" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+            <CheckBox Content="Auto-point active adapter DNS to 127.0.0.1 while Privacy Shield runs"
+                      IsChecked="{Binding AutoPointAdapterDns}" FontSize="11.5" />
             <Border IsVisible="{Binding HasDnsOutageRisk}" Background="{DynamicResource Axiom.SurfaceAlt}"
                     BorderBrush="{DynamicResource Axiom.Warning}" BorderThickness="1" CornerRadius="8" Padding="10,8">
               <controls:AxiomSelectableTextBlock Text="{Binding DnsOutageWarningText}" FontSize="11"
                          Foreground="{DynamicResource Axiom.Warning}" TextWrapping="Wrap" />
             </Border>
-            <CheckBox Content="Auto-point active adapter DNS to 127.0.0.1 while resolver runs (click Apply &amp; Save above)"
-                      IsChecked="{Binding AutoPointAdapterDns}" FontSize="11.5" />
             <ComboBox ItemsSource="{Binding Adapters}" SelectedItem="{Binding SelectedAdapter}"
                       HorizontalAlignment="Stretch" MaxWidth="420" />
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <Button Content="Point adapter at resolver" Command="{Binding EnableSystemDnsCommand}" Padding="12,6" />
-              <Button Content="Restore saved DNS" Command="{Binding RestoreSystemDnsCommand}" Padding="12,6" />
+              <Button Content="Point adapter at resolver" Command="{Binding EnableSystemDnsCommand}" Classes="primary" Padding="12,6"
+                      ToolTip.Tip="Starts Privacy Shield if needed and points the selected network adapter DNS at 127.0.0.1 with fallback." />
+              <Button Content="Restore default DNS" Command="{Binding RestoreSystemDnsCommand}" Padding="12,6"
+                      ToolTip.Tip="Emergency recovery: restores saved DNS or resets adapters to automatic DHCP DNS so internet works immediately." />
             </StackPanel>
-            <controls:AxiomSelectableTextBlock Text="{Binding DnsHelperStatusText}" FontSize="11" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
+            <Border Background="{DynamicResource Axiom.SurfaceAlt}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="1" CornerRadius="8" Padding="10,7">
+              <controls:AxiomSelectableTextBlock Text="{Binding DnsHelperStatusText}" FontSize="11" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
+            </Border>
           </StackPanel>
         </Border>
 
@@ -154,9 +180,8 @@
                 <controls:AxiomSelectableTextBlock Grid.Column="3" Text="N" Classes="table-header" />
                 <controls:AxiomSelectableTextBlock Grid.Column="4" Text="DATE / TIME" Classes="table-header" />
               </Grid>
-              <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
-                <ItemsControl ItemsSource="{Binding RecentBlockedGroups}">
-                  <ItemsControl.ItemTemplate>
+              <ListBox Classes="flat-list" MaxHeight="210" ItemsSource="{Binding RecentBlockedGroups}">
+                <ListBox.ItemTemplate>
                     <DataTemplate>
                       <Grid ColumnDefinitions="1.6*,1.1*,72,38,134,Auto,Auto,Auto" Margin="0,2" ToolTip.Tip="{Binding Tooltip}"
                             Tag="{Binding $parent[ItemsControl].DataContext}">
@@ -198,9 +223,8 @@
                                 CommandParameter="{Binding Latest}" />
                       </Grid>
                     </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </ScrollViewer>
+                </ListBox.ItemTemplate>
+              </ListBox>
               <controls:AxiomSelectableTextBlock Text="Top blocked domains" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,6,0,0" />
               <ItemsControl ItemsSource="{Binding TopBlocked}">
                 <ItemsControl.ItemTemplate>
