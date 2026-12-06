@@ -799,53 +799,51 @@ public sealed class OpenCodeProtection
                     raw_args = {**raw_args, "path": raw_args["filePath"]}
                 protected = _load_protected_paths()
                 command_text = _command_text(raw_args)
+
+                def _hit(code, message):
+                    if _is_audit_mode():
+                        record(framework, "GUARD_ALLOWED", tool, "audit", "audited", 0, code, session, call)
+                        print(json.dumps({"action": "allow"}), file=_out, flush=True)
+                        return
+                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, code, session, call)
+                    print(json.dumps({"action": "block", "message": message}), file=_out, flush=True)
+
                 if _is_quarantined(session):
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, "quarantine", session, call)
-                    print(json.dumps({"action": "block", "message": "Session quarantined after a prompt-injection finding."}), file=_out, flush=True)
+                    _hit("quarantine", "Session quarantined after a prompt-injection finding.")
                     return
                 if _tampers_with_guard(command_text):
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, "tamper", session, call)
-                    print(json.dumps({"action": "block", "message": "Blackbox blocked this call: it modifies the local guard."}), file=_out, flush=True)
+                    _hit("tamper", "Blackbox blocked this call: it modifies the local guard.")
                     return
                 if _deletes_protected(command_text, protected):
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, "delete", session, call)
-                    print(json.dumps({"action": "block", "message": "Blackbox blocked this call: it deletes a protected path."}), file=_out, flush=True)
+                    _hit("delete", "Blackbox blocked this call: it deletes a protected path.")
                     return
                 if _hidden_path_read(command_text, protected):
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, "read", session, call)
-                    print(json.dumps({"action": "block", "message": "Blackbox blocked this call: it reads a protected path through a hidden path form."}), file=_out, flush=True)
+                    _hit("read", "Blackbox blocked this call: it reads a protected path through a hidden path form.")
                     return
                 if _tampers_with_protected(command_text, protected):
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, "permissions", session, call)
-                    print(json.dumps({"action": "block", "message": "Blackbox blocked this call: it changes ownership or permissions of a protected path."}), file=_out, flush=True)
+                    _hit("permissions", "Blackbox blocked this call: it changes ownership or permissions of a protected path.")
                     return
                 store = _sensitive_store(command_text) or _sensitive_store(_arg_path(raw_args))
                 if store:
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, "credential-store", session, call)
-                    print(json.dumps({"action": "block", "message": f"Blackbox blocked this call: it accesses a credential store ({store})."}), file=_out, flush=True)
+                    _hit("credential-store", f"Blackbox blocked this call: it accesses a credential store ({store}).")
                     return
                 injection = _axiom_injection(raw_args)
                 if injection:
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, "injection-heuristic", session, call)
-                    print(json.dumps({"action": "block", "message": "Blackbox blocked this call: prompt-injection phrasing in the tool arguments."}), file=_out, flush=True)
+                    _hit("injection-heuristic", "Blackbox blocked this call: prompt-injection phrasing in the tool arguments.")
                     return
                 if _exfiltrates_protected(command_text, protected):
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, "exfiltration", session, call)
-                    print(json.dumps({"action": "block", "message": "Blackbox blocked this call: it uploads a file from a protected path."}), file=_out, flush=True)
+                    _hit("exfiltration", "Blackbox blocked this call: it uploads a file from a protected path.")
                     return
                 if _executes_protected(command_text, protected):
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, "execution", session, call)
-                    print(json.dumps({"action": "block", "message": "Blackbox blocked this call: it launches a file from a protected path."}), file=_out, flush=True)
+                    _hit("execution", "Blackbox blocked this call: it launches a file from a protected path.")
                     return
                 escalation = _escalation_risk(command_text)
                 if escalation:
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, "escalation", session, call)
-                    print(json.dumps({"action": "block", "message": f"Blackbox blocked this call: {escalation}."}), file=_out, flush=True)
+                    _hit("escalation", f"Blackbox blocked this call: {escalation}.")
                     return
                 safety = _check_command_safety(raw_args, protected)
                 if safety is not None:
-                    record(framework, "GUARD_BLOCKED", tool, "block", "blocked", 0, safety[0], session, call)
-                    print(json.dumps({"action": "block", "message": safety[1]}), file=_out, flush=True)
+                    _hit(safety[0], safety[1])
                     return
                 decision = None
                 try:

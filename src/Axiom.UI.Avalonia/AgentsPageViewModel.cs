@@ -907,7 +907,9 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
                             string.Equals(channel, "FAILED_CLOSED", StringComparison.OrdinalIgnoreCase);
             var isFlagged = !isBlocked && (
                             string.Equals(ev.Decision, "flag", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(ev.Decision, "audit", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(ev.GuardStatus, "audit", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(ev.GuardStatus, "audited", StringComparison.OrdinalIgnoreCase) ||
                             ev.IsFailure);
             var decision = isBlocked ? "block" : isFlagged ? "flag" : "allow";
             var severity = isBlocked ? "high" : isFlagged ? "medium" : "info";
