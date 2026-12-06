@@ -61,52 +61,48 @@
   </UserControl.Styles>
   <ScrollViewer x:Name="PageScroll" BringIntoViewOnFocusChange="False"
                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Margin="24,18,24,24" Spacing="14">
+    <StackPanel Margin="20,14,20,20" Spacing="10">
 
-      <Border Classes="card" Padding="14"
+      <Border Classes="card" Padding="12"
               Classes.enforcement-ok="{Binding Enforcement.IsProtected}"
               Classes.enforcement-warn="{Binding Enforcement.IsDegraded}"
               Classes.enforcement-fail="{Binding Enforcement.IsUnprotected}">
-        <StackPanel Spacing="5">
-          <Grid ColumnDefinitions="*,Auto">
-            <controls:AxiomSelectableTextBlock Grid.Column="0" Text="ENFORCEMENT" FontSize="10" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource Axiom.TextMuted}" />
-            <Border Grid.Column="1" Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="6" Padding="8,3">
-              <controls:AxiomSelectableTextBlock Text="{Binding Enforcement.VerificationLabel}" FontSize="9"
-                                                 FontWeight="SemiBold"
-                                                 Classes.tone-ok="{Binding Enforcement.IsProtected}"
-                                                 Classes.tone-warn="{Binding Enforcement.IsDegraded}"
-                                                 Classes.tone-fail="{Binding Enforcement.IsUnprotected}" />
-            </Border>
-          </Grid>
-          <controls:AxiomSelectableTextBlock Text="{Binding Enforcement.Summary}" FontSize="11" FontWeight="SemiBold"
-                                             Foreground="{DynamicResource Axiom.TextPrimary}" TextWrapping="Wrap" />
-          <controls:AxiomSelectableTextBlock Text="{Binding Enforcement.DetectorDetail}" FontSize="10"
-                                             Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
-          <controls:AxiomSelectableTextBlock Text="{Binding Enforcement.BrokerDetail}" FontSize="10"
-                                             Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
-          <controls:AxiomSelectableTextBlock Text="{Binding Enforcement.PolicyDetail}" FontSize="10"
-                                             Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
-          <Border BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,1,0,0" Margin="0,4,0,0" Padding="0,8,0,0">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-              <StackPanel Grid.Column="0" Spacing="3">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <controls:AxiomSelectableTextBlock Text="Guard failure &amp; offline policy" FontSize="11" FontWeight="SemiBold"
-                                                     Foreground="{DynamicResource Axiom.TextPrimary}" VerticalAlignment="Center" />
-                  <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="4" Padding="6,2">
-                    <controls:AxiomSelectableTextBlock Text="{Binding GuardFailurePolicyStatusText}" FontSize="9" FontWeight="SemiBold"
-                                                       Classes.tone-ok="{Binding IsFailClosedMode}"
-                                                       Classes.tone-warn="{Binding !IsFailClosedMode}" />
-                  </Border>
-                </StackPanel>
-                <controls:AxiomSelectableTextBlock Text="{Binding GuardFailurePolicyDetailText}" FontSize="9.5"
-                                                   Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+        <StackPanel Spacing="6">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Grid.Column="0" Spacing="2">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <controls:AxiomSelectableTextBlock Text="ENFORCEMENT" FontSize="9.5" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+                <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="8" Padding="8,2">
+                  <controls:AxiomSelectableTextBlock Text="{Binding Enforcement.VerificationLabel}" FontSize="9.5"
+                                                     FontWeight="SemiBold"
+                                                     Classes.tone-ok="{Binding Enforcement.IsProtected}"
+                                                     Classes.tone-warn="{Binding Enforcement.IsDegraded}"
+                                                     Classes.tone-fail="{Binding Enforcement.IsUnprotected}" />
+                </Border>
+                <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="8" Padding="8,2"
+                        ToolTip.Tip="{Binding GuardFailurePolicyDetailText}">
+                  <controls:AxiomSelectableTextBlock Text="{Binding GuardFailurePolicyStatusText}" FontSize="9.5" FontWeight="SemiBold"
+                                                     Classes.tone-ok="{Binding IsFailClosedMode}"
+                                                     Classes.tone-warn="{Binding !IsFailClosedMode}" />
+                </Border>
               </StackPanel>
-              <Button Grid.Column="1" Content="{Binding GuardFailurePolicyButtonText}"
-                      Command="{Binding ToggleGuardFailurePolicyCommand}"
-                      Padding="11,5" FontSize="10.5" VerticalAlignment="Center" />
-            </Grid>
-          </Border>
+              <controls:AxiomSelectableTextBlock Text="{Binding Enforcement.Summary}" FontSize="11.5" FontWeight="SemiBold"
+                                                 Foreground="{DynamicResource Axiom.TextPrimary}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Content="{Binding GuardFailurePolicyButtonText}"
+                    Command="{Binding ToggleGuardFailurePolicyCommand}"
+                    ToolTip.Tip="{Binding GuardFailurePolicyDetailText}"
+                    Padding="11,5" FontSize="10.5" VerticalAlignment="Center" />
+          </Grid>
+          <Expander Header="Runtime detector, broker &amp; failure policy details" IsExpanded="False" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="3" Margin="0,4,0,0">
+              <controls:AxiomSelectableTextBlock Text="{Binding Enforcement.DetectorDetail}" FontSize="10" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
+              <controls:AxiomSelectableTextBlock Text="{Binding Enforcement.BrokerDetail}" FontSize="10" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+              <controls:AxiomSelectableTextBlock Text="{Binding Enforcement.PolicyDetail}" FontSize="10" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+              <controls:AxiomSelectableTextBlock Text="{Binding GuardFailurePolicyDetailText}" FontSize="10" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Expander>
         </StackPanel>
       </Border>
 

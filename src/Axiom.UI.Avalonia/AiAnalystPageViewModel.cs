@@ -95,9 +95,14 @@ public sealed partial class AiAnalystPageViewModel : PageViewModel, IActivatable
             History.Add(finding);
         }
 
-        History.CollectionChanged += (_, _) => OnPropertyChanged(nameof(HasHistory));
+        History.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasHistory));
+            RebuildFilteredHistory();
+        };
 
-        SelectedFinding = History.FirstOrDefault();
+        RebuildFilteredHistory();
+        SelectedFinding = FilteredHistory.FirstOrDefault();
         UpdateCredentialsText();
         UpdateStatus();
     }
@@ -106,7 +111,86 @@ public sealed partial class AiAnalystPageViewModel : PageViewModel, IActivatable
 
     public ObservableCollection<AiFinding> History { get; } = [];
 
+    public ObservableCollection<AiFinding> FilteredHistory { get; } = [];
+
     public bool HasHistory => History.Count > 0;
+
+    public bool HasFilteredHistory => FilteredHistory.Count > 0;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAllSeverityFilter))]
+    [NotifyPropertyChangedFor(nameof(IsCriticalFilter))]
+    [NotifyPropertyChangedFor(nameof(IsHighFilter))]
+    [NotifyPropertyChangedFor(nameof(IsMediumFilter))]
+    [NotifyPropertyChangedFor(nameof(IsLowFilter))]
+    private string _selectedSeverityFilter = "All";
+
+    public bool IsAllSeverityFilter => string.Equals(SelectedSeverityFilter, "All", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsCriticalFilter => string.Equals(SelectedSeverityFilter, "Critical", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsHighFilter => string.Equals(SelectedSeverityFilter, "High", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsMediumFilter => string.Equals(SelectedSeverityFilter, "Medium", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsLowFilter => string.Equals(SelectedSeverityFilter, "Low", StringComparison.OrdinalIgnoreCase);
+
+    public string AllFilterLabel => $"All ({History.Count})";
+
+    public string CriticalFilterLabel => $"Critical ({CountSeverity("critical")})";
+
+    public string HighFilterLabel => $"High ({CountSeverity("high")})";
+
+    public string MediumFilterLabel => $"Medium ({CountSeverity("medium")})";
+
+    public string LowFilterLabel => $"Low ({CountSeverity("low")})";
+
+    [RelayCommand]
+    private void SetSeverityFilter(string? severity)
+    {
+        SelectedSeverityFilter = string.IsNullOrWhiteSpace(severity) ? "All" : severity;
+    }
+
+    partial void OnSelectedSeverityFilterChanged(string value) => RebuildFilteredHistory();
+
+    private int CountSeverity(string target) =>
+        History.Count(finding => MatchesSeverityBucket(finding.Severity, target));
+
+    private static bool MatchesSeverityBucket(string? severity, string bucket)
+    {
+        if (string.Equals(bucket, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        var normalized = (severity ?? string.Empty).Trim().ToLowerInvariant();
+        return bucket.ToLowerInvariant() switch
+        {
+            "critical" => normalized.Contains("crit", StringComparison.Ordinal),
+            "high" => normalized.Contains("high", StringComparison.Ordinal),
+            "medium" => normalized.Contains("med", StringComparison.Ordinal) || normalized.Contains("mod", StringComparison.Ordinal),
+            "low" => normalized.Contains("low", StringComparison.Ordinal) || normalized.Contains("info", StringComparison.Ordinal) || normalized.Contains("none", StringComparison.Ordinal) || string.IsNullOrEmpty(normalized),
+            _ => true,
+        };
+    }
+
+    private void RebuildFilteredHistory()
+    {
+        var matching = History
+            .Where(finding => MatchesSeverityBucket(finding.Severity, SelectedSeverityFilter))
+            .ToList();
+        CollectionSync.SyncInPlace(FilteredHistory, matching);
+        OnPropertyChanged(nameof(HasFilteredHistory));
+        OnPropertyChanged(nameof(AllFilterLabel));
+        OnPropertyChanged(nameof(CriticalFilterLabel));
+        OnPropertyChanged(nameof(HighFilterLabel));
+        OnPropertyChanged(nameof(MediumFilterLabel));
+        OnPropertyChanged(nameof(LowFilterLabel));
+        if (SelectedFinding is null || !FilteredHistory.Contains(SelectedFinding))
+        {
+            SelectedFinding = FilteredHistory.FirstOrDefault();
+        }
+    }
 
     public bool IsConfigured =>
         !string.IsNullOrWhiteSpace(Model) &&

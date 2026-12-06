@@ -20,127 +20,185 @@
   </UserControl.Styles>
   <UserControl.Resources>
     <DataTemplate x:Key="FindingAssessmentTemplate">
-      <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="5" Padding="8,3"
+      <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="10" Padding="8,2"
               HorizontalAlignment="Left" ToolTip.Tip="{Binding Status}">
         <StackPanel Orientation="Horizontal" Spacing="6">
           <Ellipse Classes="finding-risk" Classes.serious="{Binding Assessment.IsSerious}"
                    Classes.flagged="{Binding Assessment.IsFlagged}" Classes.low="{Binding Assessment.IsLowRisk}"
-                   Width="8" Height="8" VerticalAlignment="Center" />
+                   Width="7" Height="7" VerticalAlignment="Center" />
           <TextBlock Text="{Binding Assessment.Label}" Foreground="{DynamicResource Axiom.TextPrimary}"
-                     FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                     FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
       </Border>
     </DataTemplate>
   </UserControl.Resources>
   <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" BringIntoViewOnFocusChange="False">
-    <Grid RowDefinitions="Auto,Auto,Auto" Margin="24,18,24,24">
-      <Border Grid.Row="0" Classes="card" Padding="16">
+    <StackPanel Margin="24,18,24,24" Spacing="12">
+
+      <!-- Clean Hero Scan Bar -->
+      <Border Classes="card" Padding="18">
         <StackPanel Spacing="10">
-          <Grid ColumnDefinitions="Auto,*,Auto">
-            <CheckBox Grid.Column="0" Content="Enable AI analyst" IsChecked="{Binding Enabled}" Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <controls:AxiomSelectableTextBlock Grid.Column="1" Text="{Binding StatusText}" Foreground="{DynamicResource Axiom.TextSecondary}" FontSize="11.5"
-                       TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0" />
-            <controls:AxiomSelectableTextBlock Grid.Column="2" Text="{Binding CredentialsText}" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11"
-                       TextWrapping="Wrap" MaxWidth="440" VerticalAlignment="Center" />
-          </Grid>
-
-          <Grid ColumnDefinitions="1.1*,12,1*,12,1*">
-            <StackPanel Grid.Column="0" Spacing="4">
-              <controls:AxiomSelectableTextBlock Text="Provider" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-              <ComboBox ItemsSource="{Binding Providers}" SelectedItem="{Binding Provider}" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+              <Border Width="34" Height="34" CornerRadius="9" Background="{DynamicResource Axiom.AccentSoft}">
+                <PathIcon Width="17" Height="17" Foreground="{DynamicResource Axiom.Accent}" Data="{DynamicResource Axiom.Icon.AiAnalyst}" />
+              </Border>
+              <StackPanel Spacing="3" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <controls:AxiomSelectableTextBlock Text="AI Security Analyst" Classes="section-title" VerticalAlignment="Center" />
+                  <CheckBox Content="Enabled" IsChecked="{Binding Enabled}" Foreground="{DynamicResource Axiom.TextPrimary}" VerticalAlignment="Center" />
+                </StackPanel>
+                <controls:AxiomSelectableTextBlock Text="{Binding StatusText}" Foreground="{DynamicResource Axiom.TextSecondary}" FontSize="11.5" TextWrapping="Wrap" />
+              </StackPanel>
             </StackPanel>
-            <StackPanel Grid.Column="2" Spacing="4">
-              <controls:AxiomSelectableTextBlock Text="Endpoint" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-              <TextBox Text="{Binding Endpoint}" IsReadOnly="{Binding IsOpenCodeProvider}"
-                       ToolTip.Tip="Full chat-completions URL, or opencode://local for the local OpenCode CLI."
-                       PlaceholderText="https://… or opencode://local" />
-            </StackPanel>
-            <StackPanel Grid.Column="4" Spacing="4">
-              <controls:AxiomSelectableTextBlock Text="Model" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-              <TextBox Text="{Binding Model}" PlaceholderText="model name" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <Button Content="Run Security Scan" Command="{Binding AnalyzeCommand}" IsEnabled="{Binding CanAnalyze}"
+                      Classes="primary" Padding="16,7" FontSize="12" />
+              <Button Content="Clear" Command="{Binding ClearHistoryCommand}" Padding="12,7" />
             </StackPanel>
           </Grid>
 
-          <Grid ColumnDefinitions="1*,12,1*,12,1*">
-            <StackPanel Grid.Column="0" Spacing="4">
-              <controls:AxiomSelectableTextBlock Text="API key (optional)" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-              <TextBox Text="{Binding ApiKeyInput}" PasswordChar="●" PlaceholderText="{x:Static presentation:PlatformText.ApiKeyPlaceholder}" />
-            </StackPanel>
-            <StackPanel Grid.Column="2" Spacing="4">
-              <controls:AxiomSelectableTextBlock Text="Verifier model (optional)" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-              <TextBox Text="{Binding VerifierModel}" />
-            </StackPanel>
-            <StackPanel Grid.Column="4" Spacing="4">
-              <controls:AxiomSelectableTextBlock Text="Max connections / tokens" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-              <Grid ColumnDefinitions="*,8,*">
-                <NumericUpDown Grid.Column="0" Value="{Binding MaxConnections}" Minimum="1" Maximum="50" />
-                <NumericUpDown Grid.Column="2" Value="{Binding MaxTokens}" Minimum="256" Maximum="4000" />
-              </Grid>
-            </StackPanel>
-          </Grid>
-
-          <controls:AxiomSelectableTextBlock Text="{Binding ProviderComplianceText}"
-                                             Foreground="{DynamicResource Axiom.TextSecondary}"
-                                             FontSize="11"
-                                             TextWrapping="Wrap" />
-
-          <Border Background="{DynamicResource Axiom.SurfaceAlt}" BorderBrush="{DynamicResource Axiom.Border}"
-                  BorderThickness="1" CornerRadius="8" Padding="10">
-            <StackPanel Spacing="6">
-              <Grid ColumnDefinitions="*,Auto">
-                <controls:AxiomSelectableTextBlock Text="Use Claude Code, Antigravity, Codex, or Gemini CLI safely (ToS-compliant MCP)"
-                           FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" />
-                <Button Grid.Column="1" Content="Copy setup prompt" Padding="10,4"
-                        Command="{Binding CopyAgentSetupPromptCommand}" />
-              </Grid>
-              <TextBox Text="{Binding AgentSetupPrompt}" IsReadOnly="True" TextWrapping="Wrap"
-                       AcceptsReturn="True" MinHeight="52" />
-              <controls:AxiomSelectableTextBlock
-                         Text="To protect your subscription accounts from provider ToS bans, Axiom never reuses Claude Pro/Max, Antigravity, Gemini CLI, or Copilot OAuth logins. Use an official API key or local Ollama model above, OR connect your official client directly to Axiom's read-only MCP server."
-                         FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
-            </StackPanel>
-          </Border>
-
-          <StackPanel Orientation="Horizontal" Spacing="16">
-            <CheckBox Content="Redact local paths" IsChecked="{Binding RedactPaths}" Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <CheckBox Content="Automatic analysis" IsChecked="{Binding AutomaticAnalysis}" Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <controls:AxiomSelectableTextBlock Text="Interval (minutes)" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11" VerticalAlignment="Center" />
-            <NumericUpDown Value="{Binding AnalysisIntervalMinutes}" Minimum="5" Maximum="60" Width="116" />
-            <controls:AxiomSelectableTextBlock Text="Max requests/hour" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11" VerticalAlignment="Center" />
-            <NumericUpDown Value="{Binding MaxRequestsPerHour}" Minimum="1" Maximum="60" Width="116" />
-          </StackPanel>
-
-          <WrapPanel Orientation="Horizontal">
-            <Button Content="Save settings" Command="{Binding SaveSettingsCommand}" Margin="0,0,8,0" Padding="12,6" />
-            <Button Content="Analyze now" Command="{Binding AnalyzeCommand}" IsEnabled="{Binding CanAnalyze}"
-                    Classes="primary" Margin="0,0,8,0" Padding="14,6" />
-            <Button Content="Clear history" Command="{Binding ClearHistoryCommand}" Padding="12,6" />
-          </WrapPanel>
           <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding IsBusy}" VerticalAlignment="Center">
-            <ProgressBar IsIndeterminate="True" Width="160" Height="4" VerticalAlignment="Center" />
+            <ProgressBar IsIndeterminate="True" Width="180" Height="4" VerticalAlignment="Center" />
             <controls:AxiomSelectableTextBlock Text="{Binding BusyText}" FontSize="11"
                        Foreground="{DynamicResource Axiom.TextSecondary}" VerticalAlignment="Center" />
             <Button Content="Cancel" Command="{Binding CancelAnalysisCommand}" IsEnabled="{Binding CanCancel}"
                     Padding="10,3" />
           </StackPanel>
-          <controls:AxiomSelectableTextBlock Text="{Binding SettingsStatus}" FontSize="11" Foreground="{DynamicResource Axiom.TextSecondary}" />
+
+          <!-- Provider & MCP Settings tucked cleanly inside an Expander so everyday users aren't overwhelmed -->
+          <Expander Header="Provider, API Key &amp; Automation Settings" IsExpanded="False" HorizontalAlignment="Stretch">
+            <StackPanel Spacing="10" Margin="0,8,0,0">
+              <Grid ColumnDefinitions="1.1*,12,1*,12,1*">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <controls:AxiomSelectableTextBlock Text="Provider" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                  <ComboBox ItemsSource="{Binding Providers}" SelectedItem="{Binding Provider}" HorizontalAlignment="Stretch" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <controls:AxiomSelectableTextBlock Text="Endpoint" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                  <TextBox Text="{Binding Endpoint}" IsReadOnly="{Binding IsOpenCodeProvider}"
+                           ToolTip.Tip="Full chat-completions URL, or opencode://local for the local OpenCode CLI."
+                           PlaceholderText="https://… or opencode://local" />
+                </StackPanel>
+                <StackPanel Grid.Column="4" Spacing="4">
+                  <controls:AxiomSelectableTextBlock Text="Model" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                  <TextBox Text="{Binding Model}" PlaceholderText="model name" />
+                </StackPanel>
+              </Grid>
+
+              <Grid ColumnDefinitions="1*,12,1*,12,1*">
+                <StackPanel Grid.Column="0" Spacing="4">
+                  <controls:AxiomSelectableTextBlock Text="API key (optional)" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                  <TextBox Text="{Binding ApiKeyInput}" PasswordChar="●" PlaceholderText="{x:Static presentation:PlatformText.ApiKeyPlaceholder}" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Spacing="4">
+                  <controls:AxiomSelectableTextBlock Text="Verifier model (optional)" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                  <TextBox Text="{Binding VerifierModel}" />
+                </StackPanel>
+                <StackPanel Grid.Column="4" Spacing="4">
+                  <controls:AxiomSelectableTextBlock Text="Max connections / tokens" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                  <Grid ColumnDefinitions="*,8,*">
+                    <NumericUpDown Grid.Column="0" Value="{Binding MaxConnections}" Minimum="1" Maximum="50" />
+                    <NumericUpDown Grid.Column="2" Value="{Binding MaxTokens}" Minimum="256" Maximum="4000" />
+                  </Grid>
+                </StackPanel>
+              </Grid>
+
+              <WrapPanel Orientation="Horizontal">
+                <CheckBox Content="Redact local paths" IsChecked="{Binding RedactPaths}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,16,4" />
+                <CheckBox Content="Automatic background scans" IsChecked="{Binding AutomaticAnalysis}" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,0,16,4" />
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,14,4">
+                  <controls:AxiomSelectableTextBlock Text="Interval (min)" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11" VerticalAlignment="Center" />
+                  <NumericUpDown Value="{Binding AnalysisIntervalMinutes}" Minimum="5" Maximum="60" Width="108" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4">
+                  <controls:AxiomSelectableTextBlock Text="Max req/hr" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11" VerticalAlignment="Center" />
+                  <NumericUpDown Value="{Binding MaxRequestsPerHour}" Minimum="1" Maximum="60" Width="108" />
+                </StackPanel>
+              </WrapPanel>
+
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <Button Content="Save provider settings" Command="{Binding SaveSettingsCommand}" Classes="primary" Padding="13,5" />
+                <controls:AxiomSelectableTextBlock Text="{Binding SettingsStatus}" FontSize="11" Foreground="{DynamicResource Axiom.TextSecondary}" VerticalAlignment="Center" />
+              </StackPanel>
+
+              <controls:AxiomSelectableTextBlock Text="{Binding CredentialsText}" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="10.5" TextWrapping="Wrap" />
+              <controls:AxiomSelectableTextBlock Text="{Binding ProviderComplianceText}" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="10.5" TextWrapping="Wrap" />
+
+              <Border Background="{DynamicResource Axiom.SurfaceAlt}" BorderBrush="{DynamicResource Axiom.Border}"
+                      BorderThickness="1" CornerRadius="8" Padding="10">
+                <StackPanel Spacing="6">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <controls:AxiomSelectableTextBlock Text="Connect Claude Code, Antigravity, Codex, or Gemini CLI via read-only MCP"
+                               FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Copy setup prompt" Padding="10,4"
+                            Command="{Binding CopyAgentSetupPromptCommand}" />
+                  </Grid>
+                  <TextBox Text="{Binding AgentSetupPrompt}" IsReadOnly="True" TextWrapping="Wrap"
+                           AcceptsReturn="True" MinHeight="48" />
+                </StackPanel>
+              </Border>
+              <controls:AxiomSelectableTextBlock Text="{Binding PrivacyText}" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="10.5" TextWrapping="Wrap" />
+            </StackPanel>
+          </Expander>
         </StackPanel>
       </Border>
 
-      <controls:AxiomSelectableTextBlock Grid.Row="1" Text="{Binding PrivacyText}" Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11"
-                 TextWrapping="Wrap" Margin="2,10,0,0" />
+      <!-- Severity Filter Pills: All / Critical / High / Medium / Low -->
+      <Border Classes="card" Padding="12,10">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+          <controls:AxiomSelectableTextBlock Grid.Column="0" Text="FILTER BY SEVERITY" Classes="kpi-label" VerticalAlignment="Center" />
+          <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Content="{Binding AllFilterLabel}" Command="{Binding SetSeverityFilterCommand}" CommandParameter="All"
+                    Classes.primary="{Binding IsAllSeverityFilter}" Padding="12,4" FontSize="11" Margin="0,0,6,0" />
+            <Button Command="{Binding SetSeverityFilterCommand}" CommandParameter="Critical"
+                    Classes.primary="{Binding IsCriticalFilter}" Padding="11,4" FontSize="11" Margin="0,0,6,0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource Axiom.Critical}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding CriticalFilterLabel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding SetSeverityFilterCommand}" CommandParameter="High"
+                    Classes.primary="{Binding IsHighFilter}" Padding="11,4" FontSize="11" Margin="0,0,6,0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse Width="7" Height="7" Fill="#F97316" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding HighFilterLabel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding SetSeverityFilterCommand}" CommandParameter="Medium"
+                    Classes.primary="{Binding IsMediumFilter}" Padding="11,4" FontSize="11" Margin="0,0,6,0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource Axiom.Warning}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding MediumFilterLabel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding SetSeverityFilterCommand}" CommandParameter="Low"
+                    Classes.primary="{Binding IsLowFilter}" Padding="11,4" FontSize="11">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Ellipse Width="7" Height="7" Fill="{DynamicResource Axiom.Success}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding LowFilterLabel}" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Content="Copy result" Command="{Binding CopyResultCommand}" IsEnabled="{Binding CanCopyResult}" Padding="10,4" FontSize="11" />
+            <Button Content="Copy all" Command="{Binding CopyAllResultsCommand}" IsEnabled="{Binding HasHistory}" Padding="10,4" FontSize="11" />
+          </StackPanel>
+        </Grid>
+      </Border>
 
-      <Grid Grid.Row="2" x:Name="ResultsGrid" ColumnDefinitions="320,12,*" Margin="0,10,0,0" MinHeight="480" Height="560">
+      <!-- Clean Split-Pane Findings Explorer -->
+      <Grid x:Name="ResultsGrid" ColumnDefinitions="330,12,*" MinHeight="460" Height="560">
         <Border Grid.Column="0" Classes="card" Padding="12">
           <Grid RowDefinitions="Auto,*">
-            <controls:AxiomSelectableTextBlock Grid.Row="0" Text="Saved findings" Classes="section-title" Margin="4,2,4,8" />
+            <controls:AxiomSelectableTextBlock Grid.Row="0" Text="Scan findings" Classes="section-title" Margin="4,2,4,8" />
             <Grid Grid.Row="1">
-              <ListBox Classes="data-list" ItemsSource="{Binding History}"
+              <ListBox Classes="data-list" ItemsSource="{Binding FilteredHistory}"
                        SelectedItem="{Binding SelectedFinding}" Background="Transparent" BorderThickness="0"
                        ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                 <ListBox.ItemTemplate>
                   <DataTemplate>
-                    <StackPanel Spacing="2" Margin="0,3"
+                    <StackPanel Spacing="3" Margin="0,3"
                                 Background="Transparent"
                                 Tag="{Binding $parent[ListBox].DataContext}">
                       <StackPanel.ContextMenu>
@@ -151,88 +209,102 @@
                                     Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyAllResultsCommand}" />
                         </ContextMenu>
                       </StackPanel.ContextMenu>
-                      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FindingAssessmentTemplate}" Margin="0,0,0,3" />
+                      <Grid ColumnDefinitions="*,Auto">
+                        <ContentControl Grid.Column="0" Content="{Binding}" ContentTemplate="{StaticResource FindingAssessmentTemplate}" />
+                        <TextBlock Grid.Column="1" Text="{Binding AnalysisTimestampUtc, StringFormat={}{0:HH:mm}}" Classes="mono" FontSize="10"
+                                   Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+                      </Grid>
                       <TextBlock Text="{Binding Summary}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource Axiom.TextPrimary}"
                                  TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding AnalysisTimestampUtc, StringFormat={}{0:HH:mm:ss}}" Classes="mono" FontSize="10.5"
-                                 Foreground="{DynamicResource Axiom.TextMuted}" />
                     </StackPanel>
                   </DataTemplate>
                 </ListBox.ItemTemplate>
               </ListBox>
-              <controls:AxiomSelectableTextBlock IsVisible="{Binding !HasHistory}"
-                         Text="No saved findings yet. Run an analysis to create one."
+              <controls:AxiomSelectableTextBlock IsVisible="{Binding !HasFilteredHistory}"
+                         Text="No findings match this severity filter. Click 'Run Security Scan' or choose 'All'."
                          Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11.5"
                          TextWrapping="Wrap" TextAlignment="Center"
-                         HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12" />
+                         HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16" />
             </Grid>
           </Grid>
         </Border>
 
-        <Border Grid.Column="2" Classes="card" Padding="16">
-          <Grid RowDefinitions="Auto,*">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-              <controls:AxiomSelectableTextBlock Text="Analysis result" Classes="section-title" VerticalAlignment="Center" />
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                <Button Content="Copy result" Command="{Binding CopyResultCommand}" IsEnabled="{Binding CanCopyResult}" Padding="10,4" />
-                <Button Content="Copy all" Command="{Binding CopyAllResultsCommand}" IsEnabled="{Binding HasHistory}" Padding="10,4" />
+        <Border Grid.Column="2" Classes="card" Padding="18">
+          <ScrollViewer x:Name="ResultScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Grid>
+              <StackPanel Spacing="12" IsVisible="{Binding SelectedFinding, Converter={x:Static converters:ObjectConverters.IsNotNull}}">
+                <StackPanel Spacing="6">
+                  <WrapPanel Orientation="Horizontal">
+                    <ContentControl Content="{Binding SelectedFinding}" ContentTemplate="{StaticResource FindingAssessmentTemplate}" Margin="0,0,8,0" />
+                    <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="10" Padding="9,2" Margin="0,0,8,0">
+                      <controls:AxiomSelectableTextBlock Text="{Binding SelectedFinding.Severity, StringFormat=Severity: {0}}" Foreground="{DynamicResource Axiom.TextPrimary}" FontSize="10.5" FontWeight="Medium" />
+                    </Border>
+                    <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="10" Padding="9,2">
+                      <controls:AxiomSelectableTextBlock Text="{Binding SelectedFinding.Confidence, StringFormat=Confidence: {0}}" Foreground="{DynamicResource Axiom.TextSecondary}" FontSize="10.5" />
+                    </Border>
+                  </WrapPanel>
+                  <controls:AxiomSelectableTextBlock Text="{Binding SelectedFinding.Summary}" FontSize="16" FontWeight="SemiBold"
+                             Foreground="{DynamicResource Axiom.TextPrimary}" TextWrapping="Wrap" />
+                </StackPanel>
+
+                <Border Background="{DynamicResource Axiom.SurfaceAlt}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                  <StackPanel Spacing="6">
+                    <controls:AxiomSelectableTextBlock Text="WHAT WAS FOUND" Classes="kpi-label" />
+                    <ItemsControl ItemsSource="{Binding SelectedFinding.Observations}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <controls:AxiomSelectableTextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource Axiom.TextPrimary}" TextWrapping="Wrap" Margin="0,2" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+
+                <Border Background="{DynamicResource Axiom.SurfaceAlt}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="1" CornerRadius="10" Padding="14,12">
+                  <StackPanel Spacing="6">
+                    <controls:AxiomSelectableTextBlock Text="RECOMMENDED NEXT STEPS (ADVISORY ONLY)" Classes="kpi-label" />
+                    <ItemsControl ItemsSource="{Binding SelectedFinding.RecommendedActions}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                          <controls:AxiomSelectableTextBlock Text="{Binding}" FontSize="12" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" Margin="0,2" />
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Border>
+
+                <Expander Header="Technical details, alternative explanations &amp; missing evidence" IsExpanded="False" HorizontalAlignment="Stretch">
+                  <StackPanel Spacing="8" Margin="0,8,0,0">
+                    <controls:AxiomSelectableTextBlock Text="{Binding SelectedFinding.Model, StringFormat=Model: {0}}" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                    <controls:AxiomSelectableTextBlock Text="{Binding SelectedFinding.AnalysisTimestampUtc, StringFormat=Analyzed: {0}}" Classes="mono" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+                    <controls:AxiomSelectableTextBlock Text="Alternative explanations" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,4,0,0" />
+                    <ItemsControl ItemsSource="{Binding SelectedFinding.AlternativeExplanations}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate><controls:AxiomSelectableTextBlock Text="{Binding}" FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <controls:AxiomSelectableTextBlock Text="Missing evidence" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,4,0,0" />
+                    <ItemsControl ItemsSource="{Binding SelectedFinding.MissingEvidence}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate><controls:AxiomSelectableTextBlock Text="{Binding}" FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </Expander>
+              </StackPanel>
+
+              <StackPanel IsVisible="{Binding SelectedFinding, Converter={x:Static converters:ObjectConverters.IsNull}}"
+                          Spacing="8" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="340">
+                <PathIcon Width="28" Height="28" Foreground="{DynamicResource Axiom.TextMuted}" Data="{DynamicResource Axiom.Icon.AiAnalyst}" HorizontalAlignment="Center" />
+                <controls:AxiomSelectableTextBlock Text="No finding selected" FontSize="14" FontWeight="SemiBold"
+                           Foreground="{DynamicResource Axiom.TextPrimary}" HorizontalAlignment="Center" />
+                <controls:AxiomSelectableTextBlock Text="Click 'Run Security Scan' above to inspect active connections and classify risks into Critical, High, Medium, or Low."
+                           Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11.5" TextWrapping="Wrap" TextAlignment="Center" />
               </StackPanel>
             </Grid>
-            <ScrollViewer Grid.Row="1" x:Name="ResultScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Grid>
-            <StackPanel Spacing="8" IsVisible="{Binding SelectedFinding, Converter={x:Static converters:ObjectConverters.IsNotNull}}">
-              <controls:AxiomSelectableTextBlock Text="{Binding SelectedFinding.Summary}" FontSize="15" FontWeight="SemiBold"
-                         Foreground="{DynamicResource Axiom.TextPrimary}" TextWrapping="Wrap" />
-              <WrapPanel Orientation="Horizontal">
-                <ContentControl Content="{Binding SelectedFinding}" ContentTemplate="{StaticResource FindingAssessmentTemplate}" Margin="0,0,6,0" />
-                <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="5" Padding="8,3" Margin="0,0,6,0">
-                  <controls:AxiomSelectableTextBlock Text="{Binding SelectedFinding.Severity, StringFormat=Severity: {0}}" Foreground="{DynamicResource Axiom.TextPrimary}" FontSize="10" />
-                </Border>
-                <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="5" Padding="8,3">
-                  <controls:AxiomSelectableTextBlock Text="{Binding SelectedFinding.Confidence, StringFormat=Confidence: {0}}" Foreground="{DynamicResource Axiom.TextPrimary}" FontSize="10" />
-                </Border>
-              </WrapPanel>
-              <controls:AxiomSelectableTextBlock Text="{Binding SelectedFinding.Model, StringFormat=Model: {0}}" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-              <controls:AxiomSelectableTextBlock Text="{Binding SelectedFinding.AnalysisTimestampUtc, StringFormat=Analyzed: {0}}" Classes="mono" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-
-              <controls:AxiomSelectableTextBlock Text="Observations" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,6,0,0" />
-              <ItemsControl ItemsSource="{Binding SelectedFinding.Observations}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate><controls:AxiomSelectableTextBlock Text="{Binding}" FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-
-              <controls:AxiomSelectableTextBlock Text="Alternative explanations" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,6,0,0" />
-              <ItemsControl ItemsSource="{Binding SelectedFinding.AlternativeExplanations}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate><controls:AxiomSelectableTextBlock Text="{Binding}" FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-
-              <controls:AxiomSelectableTextBlock Text="Missing evidence" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,6,0,0" />
-              <ItemsControl ItemsSource="{Binding SelectedFinding.MissingEvidence}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate><controls:AxiomSelectableTextBlock Text="{Binding}" FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-
-              <controls:AxiomSelectableTextBlock Text="Recommended actions (text only; nothing is applied)" FontSize="13" FontWeight="SemiBold"
-                         Foreground="{DynamicResource Axiom.TextPrimary}" Margin="0,6,0,0" />
-              <ItemsControl ItemsSource="{Binding SelectedFinding.RecommendedActions}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate><controls:AxiomSelectableTextBlock Text="{Binding}" FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </StackPanel>
-
-            <controls:AxiomSelectableTextBlock IsVisible="{Binding SelectedFinding, Converter={x:Static converters:ObjectConverters.IsNull}}"
-                       Text="No finding selected. Run an analysis or choose a saved finding."
-                       Foreground="{DynamicResource Axiom.TextMuted}" FontSize="11.5" HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Grid>
           </ScrollViewer>
-          </Grid>
         </Border>
       </Grid>
-    </Grid>
+    </StackPanel>
   </ScrollViewer>
 </UserControl>
