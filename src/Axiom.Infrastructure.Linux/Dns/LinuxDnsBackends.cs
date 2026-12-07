@@ -55,13 +55,19 @@ public static class LinuxDnsBackendDetector
         return networkManagerRunning ? LinuxDnsBackend.NetworkManager : LinuxDnsBackend.ResolvConf;
     }
 
-    public static LinuxDnsBackend Detect(IProcessRunner runner)
+    /// <summary>
+    /// Detects the backend of the running host. <paramref name="resolvConfPath"/> is the resolv.conf
+    /// whose symlink target decides whether systemd-resolved owns it (the doctor and tests pass
+    /// their own; production uses <see cref="ResolvConfPath"/>).
+    /// </summary>
+    public static LinuxDnsBackend Detect(IProcessRunner runner, string resolvConfPath = ResolvConfPath)
     {
         ArgumentNullException.ThrowIfNull(runner);
+        ArgumentException.ThrowIfNullOrWhiteSpace(resolvConfPath);
         string? target = null;
         try
         {
-            target = new FileInfo(ResolvConfPath).LinkTarget ?? (File.Exists(ResolvedStubPath) && File.Exists(ResolvConfPath) ? null : null);
+            target = new FileInfo(resolvConfPath).LinkTarget;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -76,11 +82,11 @@ public static class LinuxDnsBackendDetector
             nm.Succeeded && nm.StandardOutput.Trim().Equals("running", StringComparison.OrdinalIgnoreCase));
     }
 
-    public static ILinuxDnsBackend Create(LinuxDnsBackend kind, IProcessRunner runner) => kind switch
+    public static ILinuxDnsBackend Create(LinuxDnsBackend kind, IProcessRunner runner, string resolvConfPath = ResolvConfPath) => kind switch
     {
         LinuxDnsBackend.SystemdResolved => new ResolvedDnsBackend(runner),
         LinuxDnsBackend.NetworkManager => new NetworkManagerDnsBackend(runner),
-        _ => new ResolvConfDnsBackend(ResolvConfPath),
+        _ => new ResolvConfDnsBackend(resolvConfPath),
     };
 }
 

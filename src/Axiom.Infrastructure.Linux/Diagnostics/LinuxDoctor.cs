@@ -31,6 +31,9 @@ public sealed record LinuxDoctorTargets(
     /// <summary>cgroup root whose attached Axiom programs the "bpf layer" check counts (<c>bpftool cgroup show</c>).</summary>
     public string CgroupRoot { get; init; } = "/sys/fs/cgroup";
 
+    /// <summary>resolv.conf whose symlink target the "dns backend" check uses to detect systemd-resolved.</summary>
+    public string ResolvConfPath { get; init; } = LinuxDnsBackendDetector.ResolvConfPath;
+
     /// <summary>Binary whose BPF exe key the "bpf exe key" check derives.</summary>
     public string ExeKeyProbePath { get; init; } = "/usr/bin/env";
 
@@ -553,8 +556,8 @@ public sealed class LinuxDoctor
 
     private void CheckDns(List<DoctorCheck> checks)
     {
-        var kind = LinuxDnsBackendDetector.Detect(_runner);
-        var backend = LinuxDnsBackendDetector.Create(kind, _runner);
+        var kind = LinuxDnsBackendDetector.Detect(_runner, _targets.ResolvConfPath);
+        var backend = LinuxDnsBackendDetector.Create(kind, _runner, _targets.ResolvConfPath);
         var links = backend.ListLinks();
         var redirected = links.Where(link => LinuxDnsConfigurator.IsLoopbackOnly(link.Servers)).Select(link => link.Name).ToList();
         var summary = string.Join("; ", links.Select(link => $"{link.Name}: {(link.Servers.Count == 0 ? "automatic" : string.Join(' ', link.Servers))}"));
