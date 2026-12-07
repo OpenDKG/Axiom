@@ -34,14 +34,19 @@ public static class WindowsPipeCaller
     }
 
     /// <summary>
-    /// Builds the caller capability from both the peer's SID and its resolved executable image path.
-    /// Only verified Axiom executables in the service installation directory receive write access;
-    /// other same-user processes are restricted to read-only commands.
+    /// Builds the caller capability from the peer's SID, executable image path, and elevation state.
+    /// Verified Axiom executables in the service installation directory and elevated Administrator
+    /// processes (such as Axiom-Setup.exe running from Downloads or %TEMP%) receive write access;
+    /// non-elevated same-user processes (including AI agents) are restricted to read-only commands.
     /// </summary>
-    public static IpcCaller ForPeer(string sid, string? clientImagePath, string? serviceDirectory)
+    public static IpcCaller ForPeer(
+        string sid,
+        string? clientImagePath,
+        string? serviceDirectory,
+        bool isElevatedAdmin = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sid);
-        var canWrite = IsAuthorizedWriteClient(clientImagePath, serviceDirectory);
+        var canWrite = isElevatedAdmin || IsAuthorizedWriteClient(clientImagePath, serviceDirectory);
         return new IpcCaller(
             sid,
             CanWrite: canWrite,

@@ -41,4 +41,18 @@ public sealed class WindowsPipeCallerPeerTests
         Assert.True(caller.CanReadPrivate);
         Assert.Equal(Sid, caller.Actor);
     }
+
+    [Fact]
+    public void Elevated_installer_from_downloads_receives_write_access()
+    {
+        var caller = WindowsPipeCaller.ForPeer(
+            Sid,
+            @"C:\Users\alice\Downloads\Axiom-Setup.exe",
+            InstalledDir,
+            isElevatedAdmin: true);
+
+        Assert.True(caller.CanWrite);
+        Assert.Null(caller.WriteDenialReason);
+        Assert.Equal(Sid, caller.Actor);
+    }
 }
