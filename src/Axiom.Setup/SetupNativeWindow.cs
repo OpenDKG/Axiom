@@ -18,7 +18,7 @@ internal sealed class SetupNativeWindow : IDisposable
 {
     private const string WindowClassName = "AxiomSetupModernWindow";
     private const int LogicalWidth = 880;
-    private const int LogicalHeight = 730;
+    private const int LogicalHeight = 776;
 
     private const uint WmCreate = 0x0001;
     private const uint WmDestroy = 0x0002;
@@ -662,13 +662,14 @@ internal sealed class SetupNativeWindow : IDisposable
         SetupGdiPlus.DrawText(g, "CHOOSE INSTALLATION MODE", _gpSection, pad, y, innerW, S(16), _palette.TextMuted, _fmtNearCenter);
         y += S(20);
 
-        // Three side-by-side mode cards (Complete, Light, Optional) + component checklist below
+        // Three side-by-side mode cards (Complete, Light, Optional) + core & optional legacy checklists below
         int gap = S(12);
         int cardW = (innerW - (gap * 2)) / 3;
-        int compH = S(104);
-        int optH = S(64);
-        int riskH = S(96);
-        int cardH = Math.Clamp(footerTop - y - compH - optH - riskH - S(40), S(156), S(182));
+        int compH = S(80);
+        int legacyH = S(84);
+        int optH = S(62);
+        int riskH = _optBlackbox ? S(110) : S(96);
+        int cardH = Math.Clamp(footerTop - y - compH - legacyH - optH - riskH - S(42), S(156), S(172));
 
         var completeBounds = new RECT { Left = pad, Top = y, Right = pad + cardW, Bottom = y + cardH };
         var lightBounds = new RECT { Left = pad + cardW + gap, Top = y, Right = pad + (cardW * 2) + gap, Bottom = y + cardH };
@@ -725,64 +726,80 @@ internal sealed class SetupNativeWindow : IDisposable
             bullets:
             [
                 "Toggle Firewall, DNS & Autostart",
-                "Toggle optional legacy nodes & Hooks",
+                "Add optional self-hosted legacy modules",
                 "Only checked items are configured",
             ],
             footerMeta: $"{CountSelectedComponents()} of 6 selected",
             showWriteScopeLink: false);
 
-        y += cardH + S(10);
+        y += cardH + S(8);
 
-        // Components checklist card (2 columns x 3 rows)
+        // Core protection components card (2 columns x 2 rows)
         SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, compH, S(6), _palette.Surface);
         SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, compH, S(6), _palette.Border, 1f);
 
         int cx = pad + S(16);
         string compHeader = _installMode == SetupInstallMode.Optional
-            ? "INCLUDED COMPONENTS (CUSTOM SELECTION ACTIVE)"
-            : "INCLUDED COMPONENTS (CLICK ANY ITEM TO CUSTOMIZE IN OPTIONAL MODE)";
-        SetupGdiPlus.DrawText(g, compHeader, _gpBadge, cx, y + S(7), innerW - S(32), S(16), _palette.TextMuted, _fmtNearCenter);
-        SetupGdiPlus.DrawLine(g, cx, y + S(25), pad + innerW - S(16), y + S(25), _palette.Border, 1f);
+            ? "CORE PROTECTION COMPONENTS (CUSTOM SELECTION ACTIVE)"
+            : "CORE PROTECTION COMPONENTS (CLICK ANY ITEM TO CUSTOMIZE)";
+        SetupGdiPlus.DrawText(g, compHeader, _gpBadge, cx, y + S(6), innerW - S(32), S(16), _palette.TextMuted, _fmtNearCenter);
+        SetupGdiPlus.DrawLine(g, cx, y + S(24), pad + innerW - S(16), y + S(24), _palette.Border, 1f);
 
         int colW = (innerW - S(40)) / 2;
         int col2X = cx + colW + S(12);
-        int row1Y = y + S(29);
-        int row2Y = y + S(53);
-        int row3Y = y + S(77);
+        int row1Y = y + S(28);
+        int row2Y = y + S(52);
         int rowH = S(22);
 
         DrawCheckRow(g, HitId.OptFirewallCheck, cx, row1Y, colW, rowH, _optFirewallShield, "Axiom Service & Shield Firewall (Ask policy)", _gpSmall);
         DrawCheckRow(g, HitId.OptPrivacyCheck, cx, row2Y, colW, rowH, _optPrivacyShield, "Privacy Shield DNS & DoH Blocker (port 53)", _gpSmall);
-        DrawCheckRow(g, HitId.OptAutostartCheck, cx, row3Y, colW, rowH, _optAutostartAndFeed, "Autostart, Tray & Community Threat Feed", _gpSmall);
 
-        DrawCheckRow(g, HitId.OptBlackboxCheck, col2X, row1Y, colW, rowH, _optBlackbox, "Legacy Blackbox AI Guard (optional, heavy)", _gpSmall);
-        DrawCheckRow(g, HitId.OptDkgCheck, col2X, row2Y, colW, rowH, _optDkg, "Legacy Local DKG Node (optional, heavy)", _gpSmall);
-        DrawCheckRow(g, HitId.OptHooksCheck, col2X, row3Y, colW, rowH, _optAgentHooks, "AI Coding Agent Hooks (11 harnesses)", _gpSmall);
+        DrawCheckRow(g, HitId.OptHooksCheck, col2X, row1Y, colW, rowH, _optAgentHooks, "AI Coding Agent Hooks (11 harnesses)", _gpSmall);
+        DrawCheckRow(g, HitId.OptAutostartCheck, col2X, row2Y, colW, rowH, _optAutostartAndFeed, "Autostart, Tray & Community Threat Feed", _gpSmall);
 
-        y += compH + S(10);
+        y += compH + S(8);
+
+        // Optional self-hosted legacy modules card (clearly separated below core)
+        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, legacyH, S(6), _palette.Surface);
+        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, legacyH, S(6), _palette.Border, 1f);
+
+        SetupGdiPlus.DrawText(
+            g,
+            "OPTIONAL SELF-HOSTED LEGACY MODULES (NOT REQUIRED)",
+            _gpBadge, cx, y + S(6), innerW - S(32), S(16), _palette.TextMuted, _fmtNearCenter);
+        SetupGdiPlus.DrawText(
+            g,
+            "Axiom already includes lightweight MCP Guard, Agent Hooks & DKG Edge Lite. Only check below if you want a full local Blackbox server or full DKG node on this PC — installation takes significantly longer (5–15 min) and uses more disk space & RAM.",
+            _gpSmall, cx, y + S(23), innerW - S(32), S(30), _palette.TextSecondary, _fmtNear);
+
+        int legacyRowY = y + S(56);
+        DrawCheckRow(g, HitId.OptBlackboxCheck, cx, legacyRowY, colW, rowH, _optBlackbox, "Full Local Blackbox Server (heavy, optional)", _gpSmall);
+        DrawCheckRow(g, HitId.OptDkgCheck, col2X, legacyRowY, colW, rowH, _optDkg, "Full Local DKG Node (heavy, optional)", _gpSmall);
+
+        y += legacyH + S(8);
 
         // Compact Path & Toggles strip (CornerRadius = 6)
         SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, optH, S(6), _palette.Surface);
         SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, optH, S(6), _palette.Border, 1f);
 
         int ox = pad + S(16);
-        SetupGdiPlus.DrawText(g, "Install path:", _gpSmall, ox, y + S(7), S(82), S(18), _palette.TextMuted, _fmtNearCenter);
-        SetupGdiPlus.DrawText(g, _initialOptions.InstallDir, _gpMono, ox + S(82), y + S(7), innerW - S(110), S(18), _palette.TextPrimary, _fmtNearCenter);
+        SetupGdiPlus.DrawText(g, "Install path:", _gpSmall, ox, y + S(6), S(82), S(18), _palette.TextMuted, _fmtNearCenter);
+        SetupGdiPlus.DrawText(g, _initialOptions.InstallDir, _gpMono, ox + S(82), y + S(6), innerW - S(110), S(18), _palette.TextPrimary, _fmtNearCenter);
 
-        SetupGdiPlus.DrawLine(g, ox, y + S(31), pad + innerW - S(16), y + S(31), _palette.Border, 1f);
+        SetupGdiPlus.DrawLine(g, ox, y + S(30), pad + innerW - S(16), y + S(30), _palette.Border, 1f);
 
         int halfW = (innerW - S(32)) / 2;
-        DrawCheckRow(g, HitId.ShortcutCheck, ox, y + S(36), halfW - S(8), S(24), _createShortcut, "Create Start Menu shortcut", _gpSmall);
-        DrawCheckRow(g, HitId.LaunchCheck, ox + halfW, y + S(36), halfW, S(24), _startAfterInstall, "Launch Axiom automatically after finish", _gpSmall);
+        DrawCheckRow(g, HitId.ShortcutCheck, ox, y + S(34), halfW - S(8), S(24), _createShortcut, "Create Start Menu shortcut", _gpSmall);
+        DrawCheckRow(g, HitId.LaunchCheck, ox + halfW, y + S(34), halfW, S(24), _startAfterInstall, "Launch Axiom automatically after finish", _gpSmall);
 
-        y += optH + S(10);
+        y += optH + S(8);
 
-        // Risk acceptance card (CornerRadius = 6)
-        riskH = Math.Max(S(88), footerTop - y - S(10));
-        uint riskBg = _acceptRisk ? _palette.SuccessBg : _palette.WarnBg;
-        uint riskBorder = _acceptRisk ? _palette.SuccessBorder : _palette.WarnBorder;
-        uint riskBar = _acceptRisk ? _palette.SuccessAccent : _palette.WarnAccent;
-        uint riskTitleColor = _acceptRisk ? _palette.SuccessText : _palette.WarnText;
+        // Open-source & built-in failsafes confirmation card (CornerRadius = 6)
+        riskH = Math.Max(S(92), footerTop - y - S(8));
+        uint riskBg = _acceptRisk ? _palette.SuccessBg : _palette.Surface;
+        uint riskBorder = _acceptRisk ? _palette.SuccessBorder : _palette.BorderStrong;
+        uint riskBar = _acceptRisk ? _palette.SuccessAccent : _palette.Accent;
+        uint riskTitleColor = _acceptRisk ? _palette.SuccessText : _palette.TextPrimary;
 
         SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, riskH, S(6), riskBg);
         SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, riskH, S(6), riskBorder, 1f);
@@ -792,20 +809,20 @@ internal sealed class SetupNativeWindow : IDisposable
         int rw = innerW - S(32);
         SetupGdiPlus.DrawText(
             g,
-            "Development build notice — use at your own risk",
+            "Open-source local protection (GPL-3.0) — built-in safety failsafes",
             _gpBodyBold, rx, y + S(8), rw, S(18), riskTitleColor, _fmtNearCenter);
 
         SetupGdiPlus.DrawText(
             g,
-            "Firewall, DNS and agent hook changes can affect network connectivity or block files/tools. Rely on backups and test in a VM where possible.",
-            _gpSmall, rx, y + S(24), rw, S(24), _palette.TextSecondary, _fmtNear);
+            "Axiom is free, local-first software with zero telemetry. Your original DNS is preserved with automatic failsafe and 1-click Restore Default DNS, core OS processes are protected, and Uninstall cleanly removes all Axiom rules.",
+            _gpSmall, rx, y + S(26), rw, S(30), _palette.TextSecondary, _fmtNear);
 
         if (_optBlackbox)
         {
             DrawCheckRow(
                 g, HitId.AgreeRow, rx, y + riskH - S(46), rw, S(20),
                 _acceptRisk,
-                "I understand these risks, accept using Axiom at my own risk, and accept Blackbox Reporter Terms.",
+                "I confirm installing Axiom on this PC (GPL-3.0, provided as-is) and accept Blackbox Reporter Terms.",
                 _gpSmall);
             DrawCheckRow(
                 g, HitId.AutoShareRow, rx, y + riskH - S(23), rw, S(20),
@@ -818,7 +835,7 @@ internal sealed class SetupNativeWindow : IDisposable
             DrawCheckRow(
                 g, HitId.AgreeRow, rx, y + riskH - S(28), rw, S(22),
                 _acceptRisk,
-                "I understand these risks and accept using Axiom at my own risk.");
+                "I confirm installing Axiom and its local protection service on this PC (GPL-3.0, provided as-is).");
         }
     }
 

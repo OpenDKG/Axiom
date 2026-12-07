@@ -1102,8 +1102,7 @@ internal static class SetupInstaller
                         continue;
                     }
 
-                    process.Kill(entireProcessTree: true);
-                    process.WaitForExit(3000);
+                    SetupProcessCloser.TerminateProcess(process);
                     report($"Stopped {name} from the install directory before copying.");
                 }
                 catch (Exception exception) when (exception is

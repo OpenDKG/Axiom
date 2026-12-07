@@ -1,119 +1,201 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 using System.ComponentModel;
 using System.Diagnostics;
+using System.IO;
 
 namespace Axiom.Setup;
 
 /// <summary>
 /// Closes running Axiom desktop instances before an update or uninstall. When Setup is launched
-/// from the running desktop app's in-app updater, Setup is a child process of <c>Axiom.Desktop</c>
-/// and <see cref="Process.Kill(bool)"/> with <c>entireProcessTree: true</c> throws
-/// <see cref="InvalidOperationException"/> because the tree contains Setup itself; in that case
-/// this helper falls back to terminating only the desktop process.
+/// from the running desktop app's in-app updater, Setup is a child process of <c>Axiom.Desktop</c>,
+/// so terminating only the target desktop process (<c>entireProcessTree: false</c>) avoids killing
+/// Setup itself or failing with <see cref="AggregateException"/> / <see cref="Win32Exception"/> on
+/// child processes. Falls back to <c>taskkill /F /PID</c> if <see cref="Process.Kill()"/> fails.
 /// </summary>
 internal static class SetupProcessCloser
 {
-    internal static readonly string[] DesktopProcessNames = ["Axiom.Desktop", "Netpetra.Desktop"];
+    internal static readonly string[] DesktopProcessNames =
+    [
+        "Axiom.Desktop",
+        "Axiom.Desktop.Avalonia.Windows",
+        "Netpetra.Desktop",
+    ];
 
     internal static void TerminateProcess(Process process)
     {
         ArgumentNullException.ThrowIfNull(process);
-        if (process.HasExited)
+        if (HasExitedSafe(process))
+        {
+            return;
+        }
+
+        int pid;
+        try
+        {
+            pid = process.Id;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception)
         {
             return;
         }
 
         try
         {
-            process.Kill(entireProcessTree: true);
+            process.Kill(entireProcessTree: false);
         }
-        catch (InvalidOperationException)
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException or AggregateException)
         {
-            // Setup is a descendant of the target (launched by the in-app updater): terminate only
-            // the target desktop process instead of the subtree containing Setup itself.
-            if (!process.HasExited)
-            {
-                process.Kill(entireProcessTree: false);
-            }
         }
 
-        _ = process.WaitForExit(5000);
+        if (!WaitForExitSafe(process, 3000) && !HasExitedSafe(process))
+        {
+            TryTaskKill(pid);
+            _ = WaitForExitSafe(process, 3000);
+        }
     }
 
-    internal static bool CloseDesktopProcesses(Action<string>? report, int gracefulWaitMs = 2500)
+    internal static bool CloseDesktopProcesses(Action<string>? report, int gracefulWaitMs = 400)
     {
-        var running = DesktopProcessNames
-            .SelectMany(Process.GetProcessesByName)
-            .ToArray();
+        var running = GetRunningDesktopProcesses();
         if (running.Length == 0)
         {
             return true;
         }
 
         report?.Invoke($"Closing {running.Length} running Axiom desktop process(es)...");
+        TerminateAll(running, gracefulWaitMs);
+
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            var remaining = GetRunningDesktopProcesses();
+            if (remaining.Length == 0)
+            {
+                return true;
+            }
+
+            // Retry force-termination if a stubborn or newly-started instance is still alive.
+            if (attempt is 3 or 9)
+            {
+                TerminateAll(remaining, gracefulWaitMs: 0);
+            }
+            else
+            {
+                DisposeAll(remaining);
+            }
+
+            Thread.Sleep(250);
+        }
+
+        report?.Invoke("Axiom could not be closed automatically. Exit Axiom from its tray icon and run Setup again.");
+        return false;
+    }
+
+    private static Process[] GetRunningDesktopProcesses()
+    {
+        var list = new List<Process>();
+        foreach (var name in DesktopProcessNames)
+        {
+            foreach (var proc in Process.GetProcessesByName(name))
+            {
+                if (proc.Id == Environment.ProcessId || HasExitedSafe(proc))
+                {
+                    proc.Dispose();
+                    continue;
+                }
+
+                list.Add(proc);
+            }
+        }
+
+        return [.. list];
+    }
+
+    private static void TerminateAll(Process[] processes, int gracefulWaitMs)
+    {
         try
         {
-            foreach (var proc in running)
+            foreach (var proc in processes)
             {
                 try
                 {
-                    if (proc.Id == Environment.ProcessId || proc.HasExited)
+                    if (proc.Id == Environment.ProcessId || HasExitedSafe(proc))
                     {
                         continue;
                     }
 
                     // CloseMainWindow typically minimizes/hides to the tray when tray notifications
                     // are enabled; wait briefly, then terminate the desktop process explicitly.
-                    _ = proc.CloseMainWindow();
-                    if (!proc.WaitForExit(gracefulWaitMs))
+                    if (gracefulWaitMs > 0)
                     {
-                        TerminateProcess(proc);
+                        _ = proc.CloseMainWindow();
+                        if (WaitForExitSafe(proc, gracefulWaitMs))
+                        {
+                            continue;
+                        }
                     }
+
+                    TerminateProcess(proc);
                 }
-                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+                catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException or AggregateException)
                 {
                 }
             }
-
-            for (var attempt = 0; attempt < 20; attempt++)
-            {
-                if (!AnyRunning())
-                {
-                    return true;
-                }
-
-                Thread.Sleep(250);
-            }
-
-            report?.Invoke("Axiom could not be closed automatically. Exit Axiom from its tray icon and run Setup again.");
-            return false;
         }
         finally
         {
-            foreach (var proc in running)
-            {
-                proc.Dispose();
-            }
+            DisposeAll(processes);
         }
     }
 
-    private static bool AnyRunning()
+    private static void TryTaskKill(int pid)
     {
-        foreach (var name in DesktopProcessNames)
+        try
         {
-            var processes = Process.GetProcessesByName(name);
-            var any = processes.Any(proc => proc.Id != Environment.ProcessId);
-            foreach (var process in processes)
+            using var killer = Process.Start(new ProcessStartInfo
             {
-                process.Dispose();
-            }
-
-            if (any)
-            {
-                return true;
-            }
+                FileName = Path.Combine(Environment.SystemDirectory, "taskkill.exe"),
+                Arguments = $"/F /PID {pid}",
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            });
+            killer?.WaitForExit(4000);
         }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException)
+        {
+        }
+    }
 
-        return false;
+    private static bool HasExitedSafe(Process process)
+    {
+        try
+        {
+            return process.HasExited;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static bool WaitForExitSafe(Process process, int timeoutMs)
+    {
+        try
+        {
+            return process.WaitForExit(timeoutMs);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            return false;
+        }
+    }
+
+    private static void DisposeAll(Process[] processes)
+    {
+        foreach (var proc in processes)
+        {
+            proc.Dispose();
+        }
     }
 }

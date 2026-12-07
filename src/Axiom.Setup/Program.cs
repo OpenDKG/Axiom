@@ -9,6 +9,15 @@ internal static class Program
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBox(nint hWnd, string text, string caption, uint type);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern nint FindWindow(string? className, string? windowName);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(nint hWnd, int cmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(nint hWnd);
+
     /// <summary>
     /// A global mutex keeps a second setup from running next to the first. On a shared or
     /// non-interactive account the mutex can exist with an ACL this process cannot open (seen on
@@ -79,6 +88,13 @@ internal static class Program
             }
             else
             {
+                var existingHwnd = FindWindow("AxiomSetupModernWindow", null);
+                if (existingHwnd != nint.Zero)
+                {
+                    _ = ShowWindow(existingHwnd, 9 /* SW_RESTORE */);
+                    _ = SetForegroundWindow(existingHwnd);
+                }
+
                 _ = MessageBox(nint.Zero, busy, "Axiom Setup", 0x00000040);
             }
 
