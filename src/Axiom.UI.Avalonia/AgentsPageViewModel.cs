@@ -125,6 +125,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         : base("Agent Protection", "Hooks, DKG and Blackbox protection for local AI agents", "\uE99A")
     {
         Security = security ?? throw new ArgumentNullException(nameof(security));
+        Security.GuardModeChanged += OnSecurityGuardModeChanged;
         ArgumentNullException.ThrowIfNull(ui);
         ArgumentNullException.ThrowIfNull(dialogs);
         ArgumentNullException.ThrowIfNull(timers);
@@ -557,6 +558,7 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         }
 
         _disposed = true;
+        Security.GuardModeChanged -= OnSecurityGuardModeChanged;
         _pageActive = false;
         _trayMonitoring = false;
         _timer.StopTimer();
@@ -2361,6 +2363,35 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
             ThreatShareActionText = "Could not dismiss the indicator: " + exception.Message;
         }
     }
+    private void OnSecurityGuardModeChanged(string mode)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _ = SyncAndRefreshAfterGuardModeChangeAsync(mode);
+    }
+
+    private async Task SyncAndRefreshAfterGuardModeChangeAsync(string mode)
+    {
+        try
+        {
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(1.5));
+            _ = await _client.SaveSettingsAsync(
+                new JsonObject { ["mode"] = mode },
+                cts.Token).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is
+            HttpRequestException or TaskCanceledException or OperationCanceledException or
+            InvalidDataException or System.Text.Json.JsonException)
+        {
+        }
+
+        await RefreshEnforcementAsync(guardAvailable: true, hookMode: mode).ConfigureAwait(true);
+        await RefreshAsync().ConfigureAwait(true);
+    }
+
     [RelayCommand]
     private async Task SetBlackboxModeAsync(string? mode)
     {
@@ -2368,6 +2399,9 @@ public sealed partial class AgentsPageViewModel : PageViewModel, IActivatablePag
         {
             return;
         }
+
+        // Always keep the native Agent Guard mode file synchronized with legacy Blackbox.
+        _ = LiteModuleRuntime.SetLocalGuardMode(mode);
 
         try
         {

@@ -14,9 +14,12 @@ public sealed class WindowsPipeCallerPeerTests
     [InlineData(@"C:\Program Files\Axiom\Axiom.Setup.exe")]
     [InlineData(@"C:\Program Files\Axiom\Axiom.Service.exe")]
     [InlineData(@"C:\Program Files\Axiom\Axiom.McpGuard.exe")]
+    [InlineData(@"C:\Users\alice\AppData\Local\Programs\Axiom\Axiom.Desktop.exe")]
+    [InlineData(@"C:\Users\alice\AppData\Local\Programs\Axiom\Axiom-Setup.exe")]
+    [InlineData(@"C:\Users\alice\AppData\Local\Programs\Axiom\Axiom.McpGuard.exe")]
     public void Installed_axiom_clients_in_service_directory_receive_write_access(string clientPath)
     {
-        var caller = WindowsPipeCaller.ForPeer(Sid, clientPath, InstalledDir);
+        var caller = WindowsPipeCaller.ForPeer(Sid, clientPath, @"C:\Program Files\Axiom\Service");
 
         Assert.True(caller.CanWrite);
         Assert.Null(caller.WriteDenialReason);
@@ -26,9 +29,11 @@ public sealed class WindowsPipeCallerPeerTests
 
     [Theory]
     [InlineData(@"C:\Users\alice\AppData\Local\Programs\Python\Python312\python.exe")]
+    [InlineData(@"C:\Users\alice\AppData\Local\Programs\Axiom\evil.exe")]
     [InlineData(@"C:\Program Files\nodejs\node.exe")]
     [InlineData(@"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")]
     [InlineData(@"C:\Users\alice\Downloads\Axiom.Desktop.exe")]
+    [InlineData(@"C:\Users\alice\Downloads\Axiom-Setup.exe")]
     [InlineData(@"C:\Program Files\Axiom\..\Evil\Axiom.Desktop.exe")]
     [InlineData(null)]
     [InlineData("")]

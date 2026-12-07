@@ -4,8 +4,10 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Security.Principal;
 using System.ServiceProcess;
+using Axiom.Contracts.Privacy;
 using Axiom.Contracts.Protection;
 using Axiom.Core.Protection;
+using Axiom.Service.Hosting.Dns;
 
 namespace Axiom.Service;
 
@@ -18,7 +20,7 @@ namespace Axiom.Service;
 /// </summary>
 internal static class ServiceInstaller
 {
-    public static int Install(string? allowedSid)
+    public static int Install(string? allowedSid, bool enableShield = false, bool enablePrivacy = false)
     {
         if (!IsAdministrator())
         {
@@ -56,11 +58,47 @@ internal static class ServiceInstaller
             ServiceInstallLog.Write($"install warning: {decision.Warning}");
         }
 
-        if (!string.IsNullOrWhiteSpace(sid) &&
-            !store.Save(store.Load() with { AllowedSid = sid }))
+        if (!string.IsNullOrWhiteSpace(sid) || enableShield)
         {
-            Console.Error.WriteLine("The shield settings could not be written to ProgramData.");
-            return 6;
+            var current = store.Load();
+            var updated = current with
+            {
+                AllowedSid = !string.IsNullOrWhiteSpace(sid) ? sid : current.AllowedSid,
+                Enabled = enableShield || current.Enabled,
+            };
+            if (!store.Save(updated))
+            {
+                Console.Error.WriteLine("The shield settings could not be written to ProgramData.");
+                return 6;
+            }
+        }
+
+        if (enablePrivacy)
+        {
+            var privacyStore = new PrivacyShieldSettingsStore();
+            var privacySettings = new PrivacyShieldSettings
+            {
+                Enabled = true,
+                Profile = PrivacyShieldProfile.Strict,
+                Categories = PrivacyShieldCategories.ForProfile(PrivacyShieldProfile.Strict)
+                             | PrivacyCategory.Custom,
+                Port = 53,
+                UpstreamDns = PrivacyShieldPolicy.DefaultDohUpstream,
+                EncryptDnsViaDoh = true,
+                EnabledSourceIds = PrivacyShieldSourceCatalog.All.Select(s => s.Id).ToArray(),
+                LogQueries = false,
+                AutoPointAdapterDns = true,
+                AutoUpdateSources = true,
+                AutoUpdateIntervalHours = 24,
+            };
+            if (!privacyStore.Save(privacySettings))
+            {
+                ServiceInstallLog.Write("install warning: could not pre-seed Privacy Shield settings in ProgramData");
+            }
+            else
+            {
+                ServiceInstallLog.Write("install: pre-seeded Privacy Shield Strict defaults in ProgramData");
+            }
         }
 
         var source = Environment.ProcessPath

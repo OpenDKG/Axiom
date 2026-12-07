@@ -235,7 +235,12 @@ internal static class SetupInstaller
 
                 if (options.RequiresWindowsService)
                 {
-                    serviceRegisteredEarly = SetupDefaults.EnsureServiceRegistered(options.InstallDir, Report, modeLabel);
+                    serviceRegisteredEarly = SetupDefaults.EnsureServiceRegistered(
+                        options.InstallDir,
+                        Report,
+                        modeLabel,
+                        options.EffectiveFirewallShield,
+                        options.EffectivePrivacyShield);
                 }
 
                 if (options.EffectiveInstallBlackbox || options.EffectiveInstallDkg)

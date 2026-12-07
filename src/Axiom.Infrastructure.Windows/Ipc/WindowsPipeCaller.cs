@@ -19,6 +19,7 @@ public static class WindowsPipeCaller
         "Axiom.Desktop.exe",
         "Axiom.Desktop.Avalonia.Windows.exe",
         "Axiom.Setup.exe",
+        "Axiom-Setup.exe",
         "Axiom.Service.exe",
         "Axiom.McpGuard.exe",
     };
@@ -80,7 +81,8 @@ public static class WindowsPipeCaller
             .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
         if (AuthorizedClientFileNames.Contains(fileName) &&
-            string.Equals(clientDir, fullServiceDir, StringComparison.OrdinalIgnoreCase))
+            (string.Equals(clientDir, fullServiceDir, StringComparison.OrdinalIgnoreCase) ||
+             IsStandardAxiomInstallDirectory(clientDir)))
         {
             return true;
         }
@@ -95,6 +97,41 @@ public static class WindowsPipeCaller
         }
 
         return false;
+    }
+
+    private static bool IsStandardAxiomInstallDirectory(string? clientDir)
+    {
+        if (string.IsNullOrWhiteSpace(clientDir))
+        {
+            return false;
+        }
+
+        // Machine-wide Program Files\Axiom (and Service subfolder).
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        if (!string.IsNullOrWhiteSpace(programFiles))
+        {
+            var pfAxiom = Path.Combine(programFiles, "Axiom");
+            var pfAxiomService = Path.Combine(pfAxiom, "Service");
+            if (string.Equals(clientDir, pfAxiom, StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(clientDir, pfAxiomService, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        // Standard per-user install location: <Drive>:\Users\<single-user>\AppData\Local\Programs\Axiom
+        // (Axiom.Service.exe runs from C:\Program Files\Axiom\Service while Axiom.Desktop.exe runs here.)
+        var normalized = clientDir.Replace(Path.AltDirectorySeparatorChar, Path.DirectorySeparatorChar);
+        var parts = normalized.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length == 7 &&
+               parts[0].Length == 2 &&
+               parts[0][1] == ':' &&
+               parts[1].Equals("Users", StringComparison.OrdinalIgnoreCase) &&
+               !string.IsNullOrWhiteSpace(parts[2]) &&
+               parts[3].Equals("AppData", StringComparison.OrdinalIgnoreCase) &&
+               parts[4].Equals("Local", StringComparison.OrdinalIgnoreCase) &&
+               parts[5].Equals("Programs", StringComparison.OrdinalIgnoreCase) &&
+               parts[6].Equals("Axiom", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsProtectedInstallDirectory(string directory)

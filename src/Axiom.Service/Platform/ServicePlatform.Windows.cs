@@ -30,7 +30,14 @@ internal static class ServicePlatform
         {
             try
             {
-                exitCode = ServiceInstaller.Install(ReadOption(args, "--allowed-sid"));
+                var enableShield = args.Skip(1).Any(arg =>
+                    string.Equals(arg, "--enable-shield", StringComparison.OrdinalIgnoreCase));
+                var enablePrivacy = args.Skip(1).Any(arg =>
+                    string.Equals(arg, "--enable-privacy", StringComparison.OrdinalIgnoreCase));
+                exitCode = ServiceInstaller.Install(
+                    ReadOption(args, "--allowed-sid"),
+                    enableShield,
+                    enablePrivacy);
             }
             catch (Exception exception)
             {

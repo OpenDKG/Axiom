@@ -313,9 +313,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         _reputationSettings = _reputationStore.Load();
         _communitySettings = _communityStore.Load();
         _communityConnected = IsBundledStarterAvailable();
-        _blackboxModeText = _blackboxMode.IsAvailable
-            ? _blackboxMode.GetMode()
-            : LiteModuleRuntime.GetLocalGuardMode();
+        _blackboxModeText = ResolveEffectiveGuardMode(legacyBlackboxConnected: false);
         Modules = [];
         SeedCheckingState();
 
@@ -634,14 +632,13 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             var dkg = dkgTask.Result;
             var blackbox = blackboxTask.Result;
 
-            if (!blackbox.IsConnected)
+            var legacyBlackboxConnected = blackbox.IsConnected;
+            if (!legacyBlackboxConnected)
             {
                 blackbox = ResolveNativeGuardModuleStatus(blackbox);
             }
 
-            BlackboxModeText = _blackboxMode.IsAvailable
-                ? _blackboxMode.GetMode()
-                : LiteModuleRuntime.GetLocalGuardMode();
+            BlackboxModeText = ResolveEffectiveGuardMode(legacyBlackboxConnected);
 
             if (!dkg.IsConnected)
             {
@@ -2213,6 +2210,26 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
         await RefreshAsync().ConfigureAwait(true);
     }
 
+    public event Action<string>? GuardModeChanged;
+
+    private string ResolveEffectiveGuardMode(bool legacyBlackboxConnected)
+    {
+        var nativeMode = LiteModuleRuntime.GetLocalGuardMode();
+        if (legacyBlackboxConnected && _blackboxMode.IsAvailable)
+        {
+            var legacyMode = _blackboxMode.GetMode();
+            if (string.Equals(nativeMode, "audit", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(legacyMode, "audit", StringComparison.OrdinalIgnoreCase))
+            {
+                return "audit";
+            }
+
+            return "block";
+        }
+
+        return nativeMode;
+    }
+
     [RelayCommand]
     private async Task SetBlackboxModeAsync(string? mode)
     {
@@ -2227,7 +2244,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             var success = _blackboxMode.SetMode(mode);
             BlackboxModeText = mode;
             InstallStatusText = success
-                ? $"Blackbox mode set to {mode}."
+                ? $"Agent Guard mode set to {mode}."
                 : localSaved
                     ? $"Native Agent Guard mode set to {mode} (legacy Blackbox config could not be updated)."
                     : "Could not update the Blackbox mode. Is the Blackbox venv present?";
@@ -2240,6 +2257,7 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
                 : "Could not save the local Agent Guard mode.";
         }
 
+        GuardModeChanged?.Invoke(mode);
         await RefreshAsync().ConfigureAwait(true);
     }
 

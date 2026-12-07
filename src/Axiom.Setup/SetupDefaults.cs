@@ -43,10 +43,12 @@ internal static class SetupDefaults
     public static bool EnsureServiceRegistered(
         string installDir,
         Action<string> report,
-        string modeLabel = "Complete protection")
+        string modeLabel = "Complete protection",
+        bool enableShield = true,
+        bool enablePrivacy = true)
     {
         report($"{modeLabel}: registering the Axiom Windows service (one elevation prompt).");
-        return InstallService(installDir, report);
+        return InstallService(installDir, report, enableShield, enablePrivacy);
     }
 
     public static Task<CompleteDefaultsResult> ApplyCompleteAsync(
@@ -149,7 +151,11 @@ internal static class SetupDefaults
                 if (!serviceInstalled)
                 {
                     report($"{modeLabel}: registering the Axiom Windows service (one elevation prompt).");
-                    serviceInstalled = InstallService(options.InstallDir, report);
+                    serviceInstalled = InstallService(
+                        options.InstallDir,
+                        report,
+                        options.EffectiveFirewallShield,
+                        options.EffectivePrivacyShield);
                 }
 
                 if (!serviceInstalled)
@@ -198,10 +204,20 @@ internal static class SetupDefaults
                     {
                         var shield = await client
                             .SendAsync<ProtectionStatus>(
-                                IpcCommandTypes.ProtectionEnable,
-                                new ProtectionEnableRequest(),
+                                IpcCommandTypes.ProtectionStatus,
+                                null,
                                 cancellationToken)
                             .ConfigureAwait(false);
+                        if (!shield.Enabled)
+                        {
+                            shield = await client
+                                .SendAsync<ProtectionStatus>(
+                                    IpcCommandTypes.ProtectionEnable,
+                                    new ProtectionEnableRequest(),
+                                    cancellationToken)
+                                .ConfigureAwait(false);
+                        }
+
                         marker["shieldEnabled"] = shield.Enabled;
                         report(shield.Enabled
                             ? "Axiom Shield: enabled (default policy: ask)."
@@ -222,22 +238,36 @@ internal static class SetupDefaults
                     try
                     {
                         PrivacyShieldStatus? privacy = null;
-                        for (var attempt = 0; attempt < 3; attempt++)
+                        for (var attempt = 0; attempt < 6; attempt++)
                         {
                             privacy = await client
                                 .SendAsync<PrivacyShieldStatus>(
-                                    IpcCommandTypes.PrivacyConfigure,
-                                    privacySettings,
+                                    IpcCommandTypes.PrivacyStatus,
+                                    null,
                                     cancellationToken)
                                 .ConfigureAwait(false);
-                            if (privacy.Running && string.IsNullOrWhiteSpace(privacy.LastError))
+                            if (privacy.Enabled && privacy.Running && string.IsNullOrWhiteSpace(privacy.LastError))
                             {
                                 break;
                             }
 
-                            if (attempt < 2)
+                            if (!privacy.Enabled)
                             {
-                                await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken).ConfigureAwait(false);
+                                privacy = await client
+                                    .SendAsync<PrivacyShieldStatus>(
+                                        IpcCommandTypes.PrivacyConfigure,
+                                        privacySettings,
+                                        cancellationToken)
+                                    .ConfigureAwait(false);
+                                if (privacy.Running && string.IsNullOrWhiteSpace(privacy.LastError))
+                                {
+                                    break;
+                                }
+                            }
+
+                            if (attempt < 5)
+                            {
+                                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken).ConfigureAwait(false);
                             }
                         }
 
@@ -326,7 +356,11 @@ internal static class SetupDefaults
         });
     }
 
-    private static bool InstallService(string installDir, Action<string> report)
+    private static bool InstallService(
+        string installDir,
+        Action<string> report,
+        bool enableShield = false,
+        bool enablePrivacy = false)
     {
         var executable = Path.Combine(installDir, "Axiom.Service.exe");
         if (!File.Exists(executable))
@@ -337,11 +371,22 @@ internal static class SetupDefaults
 
         try
         {
+            var installArgs = ProtectionServiceInstall.WindowsInstallArguments(
+                ProtectionServiceInstall.CurrentUserSid());
+            if (enableShield)
+            {
+                installArgs += " --enable-shield";
+            }
+
+            if (enablePrivacy)
+            {
+                installArgs += " --enable-privacy";
+            }
+
             using var process = Process.Start(new ProcessStartInfo
             {
                 FileName = executable,
-                Arguments = ProtectionServiceInstall.WindowsInstallArguments(
-                    ProtectionServiceInstall.CurrentUserSid()),
+                Arguments = installArgs,
                 UseShellExecute = true,
                 Verb = "runas",
                 CreateNoWindow = true,
