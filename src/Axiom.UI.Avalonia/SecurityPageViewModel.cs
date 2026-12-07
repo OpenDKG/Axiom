@@ -792,6 +792,14 @@ public sealed partial class SecurityPageViewModel : PageViewModel, IDisposable
             return;
         }
 
+        // Do not auto-spawn a half-installed legacy Blackbox/Hermes venv (which lacks DKG config
+        // and immediately crashes with a flashing console window) when lightweight native guard is available.
+        var blackboxDkgConfig = Path.Combine(_installer.BlackboxRoot, "agent-blackbox", ".dkg", "config.json");
+        if (LiteModuleRuntime.IsMcpGuardAvailable && !File.Exists(blackboxDkgConfig))
+        {
+            return;
+        }
+
         if (_blackboxStartAttempts >= MaxAutoStartAttempts ||
             DateTimeOffset.UtcNow - _lastBlackboxStartAttempt < AutoStartRetryInterval)
         {

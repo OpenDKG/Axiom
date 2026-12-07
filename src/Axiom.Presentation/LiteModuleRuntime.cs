@@ -298,6 +298,11 @@ public static class LiteModuleRuntime
         }
     }
 
+    private static int s_membridgeAutoStartAttempts;
+    private static DateTimeOffset s_lastMembridgeAutoStartAttempt = DateTimeOffset.MinValue;
+    private const int MaxMembridgeAutoStartAttempts = 3;
+    private static readonly TimeSpan MembridgeAutoStartCooldown = TimeSpan.FromSeconds(60);
+
     /// <summary>
     /// Starts the bundled <c>membridged</c> daemon in the background if it is installed and not
     /// already listening on <paramref name="port"/>. Returns true when running or started.
@@ -314,11 +319,20 @@ public static class LiteModuleRuntime
             return true;
         }
 
+        if (s_membridgeAutoStartAttempts >= MaxMembridgeAutoStartAttempts ||
+            DateTimeOffset.UtcNow - s_lastMembridgeAutoStartAttempt < MembridgeAutoStartCooldown)
+        {
+            return false;
+        }
+
         var binary = FindMembridgedExecutable(installDir);
         if (string.IsNullOrWhiteSpace(binary))
         {
             return false;
         }
+
+        s_lastMembridgeAutoStartAttempt = DateTimeOffset.UtcNow;
+        s_membridgeAutoStartAttempts++;
 
         var dir = string.IsNullOrWhiteSpace(dataDirectory) ? DefaultMembridgeDataDirectory : dataDirectory;
         var saved = LoadSettings();
@@ -340,6 +354,7 @@ public static class LiteModuleRuntime
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden,
                 WorkingDirectory = Path.GetDirectoryName(binary) ?? dir,
             };
             startInfo.ArgumentList.Add("serve");

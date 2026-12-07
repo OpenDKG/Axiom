@@ -154,6 +154,11 @@ internal static class ServiceInstaller
         _ = RunSc($"description {ServiceInfo.ServiceName} \"Axiom - Free Open-Source Network & AI Agent Security\"");
         _ = RunSc($"failure {ServiceInfo.ServiceName} reset= 86400 actions= restart/5000");
         var start = RunSc($"start {ServiceInfo.ServiceName}");
+        if (start is 2 or 1053)
+        {
+            Thread.Sleep(1500);
+            start = RunSc($"start {ServiceInfo.ServiceName}");
+        }
 
         // 1056 = already running.
         return start == 1056 ? 0 : start;
@@ -286,13 +291,30 @@ internal static class ServiceInstaller
         var requested = requestedSid?.Trim();
         if (!string.IsNullOrEmpty(requested))
         {
-            return AccountSid.IsUser(requested, lookup ?? AccountSid.Lookup)
-                ? new AllowedSidDecision(requested, "caller", null, null)
-                : new AllowedSidDecision(
-                    null,
-                    "caller",
-                    null,
-                    $"--allowed-sid '{requested}' is not the SID of a user account that Windows can resolve.");
+            if (AccountSid.IsUser(requested, lookup ?? AccountSid.Lookup))
+            {
+                return new AllowedSidDecision(requested, "caller", null, null);
+            }
+
+            // On Entra ID / Microsoft Account / offline domain PCs, LookupAccountSidW can fail
+            // even for the currently authenticated elevated user. If Windows already authenticated
+            // this exact SID as the elevated caller, accept it rather than aborting with exit code 2.
+            if (AccountSid.IsWellFormed(requested) &&
+                !string.IsNullOrWhiteSpace(elevatedSid) &&
+                string.Equals(requested, elevatedSid.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return new AllowedSidDecision(
+                    requested,
+                    "caller-elevated-match",
+                    $"LookupAccountSid could not resolve '{requested}', but it matches the authenticated elevated account.",
+                    null);
+            }
+
+            return new AllowedSidDecision(
+                null,
+                "caller",
+                null,
+                $"--allowed-sid '{requested}' is not the SID of a user account that Windows can resolve.");
         }
 
         var interactive = interactiveSid?.Trim();
