@@ -1,3 +1,7 @@
+## What's in 1.7.7
+
+- **Fixed Windows Setup protection-defaults activation (`Axiom-Setup.exe`):** Updated `PipeClientIdentity` and `WindowsPipeCaller.ForPeer` to recognize elevated Administrator tokens (`TokenElevation` + `WindowsBuiltInRole.Administrator`), so `Axiom-Setup.exe` running from `Downloads` or `%TEMP%` can enable Firewall Shield and Privacy Shield defaults on install/update while non-elevated same-user processes (including AI agents) remain strictly read-only on the service pipe.
+
 ## What's in 1.7.6
 
 - **Windows Named Pipe Peer Verification (Security Hardening):** Verified connected pipe client executable paths via `QueryFullProcessImageNameW` (`PipeClientIdentity` / `WindowsPipeCaller.ForPeer` / `PipeServer`), granting write commands (`ProtectionDisable`, `RuleApply`, `PrivacyConfigure`, etc.) only to verified Axiom binaries in the service installation directory while restricting all other same-user processes (including local AI agents) to read-only access.
