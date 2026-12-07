@@ -229,15 +229,21 @@ public sealed class PipeServer
         {
             await using (server.ConfigureAwait(false))
             {
-                var clientSid = PipeClientIdentity.TryGetClientSid(server.SafePipeHandle);
+                var (clientSid, clientImagePath) = PipeClientIdentity.TryGetClientIdentity(server.SafePipeHandle);
                 if (!string.Equals(clientSid, _allowedSid, StringComparison.OrdinalIgnoreCase))
                 {
                     _log?.Invoke($"Rejected pipe client with SID '{clientSid ?? "unknown"}'.");
                     return;
                 }
 
+                var caller = WindowsPipeCaller.ForPeer(clientSid!, clientImagePath, AppContext.BaseDirectory);
+                if (!caller.CanWrite)
+                {
+                    _log?.Invoke($"Admitted same-user pipe client '{clientImagePath ?? "unknown"}' as read-only.");
+                }
+
                 await _dispatcher
-                    .HandleConnectionAsync(server, WindowsPipeCaller.Authenticated(clientSid!), cancellationToken)
+                    .HandleConnectionAsync(server, caller, cancellationToken)
                     .ConfigureAwait(false);
             }
         }

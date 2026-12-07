@@ -17,24 +17,29 @@ public static class PipeClientIdentity
 
     private const int TokenUserInformation = 1;
 
-    public static string? TryGetClientSid(SafePipeHandle pipe)
+    public static string? TryGetClientSid(SafePipeHandle pipe) =>
+        TryGetClientIdentity(pipe).Sid;
+
+    public static (string? Sid, string? ImagePath) TryGetClientIdentity(SafePipeHandle pipe)
     {
         ArgumentNullException.ThrowIfNull(pipe);
 
         if (!GetNamedPipeClientProcessId(pipe, out var processId))
         {
-            return null;
+            return (null, null);
         }
 
         using var process = OpenProcess(ProcessQueryLimitedInformation, false, processId);
         if (process.IsInvalid)
         {
-            return null;
+            return (null, null);
         }
+
+        var imagePath = TryGetProcessImagePath(process);
 
         if (!OpenProcessToken(process, TokenQuery, out var token))
         {
-            return null;
+            return (null, imagePath);
         }
 
         using (token)
@@ -42,7 +47,7 @@ public static class PipeClientIdentity
             GetTokenInformation(token, TokenUserInformation, IntPtr.Zero, 0, out var required);
             if (required <= 0)
             {
-                return null;
+                return (null, imagePath);
             }
 
             var buffer = Marshal.AllocHGlobal(required);
@@ -50,12 +55,13 @@ public static class PipeClientIdentity
             {
                 if (!GetTokenInformation(token, TokenUserInformation, buffer, required, out _))
                 {
-                    return null;
+                    return (null, imagePath);
                 }
 
                 // TOKEN_USER { SID_AND_ATTRIBUTES { PSID Sid; DWORD Attributes; } }
                 var sidPointer = Marshal.ReadIntPtr(buffer);
-                return sidPointer == IntPtr.Zero ? null : new SecurityIdentifier(sidPointer).Value;
+                var sid = sidPointer == IntPtr.Zero ? null : new SecurityIdentifier(sidPointer).Value;
+                return (sid, imagePath);
             }
             finally
             {
@@ -64,11 +70,30 @@ public static class PipeClientIdentity
         }
     }
 
+    private static string? TryGetProcessImagePath(SafeProcessHandle process)
+    {
+        var capacity = 1024;
+        var buffer = new char[capacity];
+        if (!QueryFullProcessImageNameW(process, 0, buffer, ref capacity) || capacity <= 0)
+        {
+            return null;
+        }
+
+        return new string(buffer, 0, capacity);
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out uint clientProcessId);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern SafeProcessHandle OpenProcess(uint desiredAccess, bool inheritHandle, uint processId);
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool QueryFullProcessImageNameW(
+        SafeProcessHandle processHandle,
+        uint flags,
+        [Out] char[] exeName,
+        ref int size);
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool OpenProcessToken(

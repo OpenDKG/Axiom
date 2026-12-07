@@ -202,6 +202,14 @@ public sealed partial class ProtectionController(
 
             if (request.Action == ProtectionDecisionAction.Block)
             {
+                if (Axiom.Core.Protection.ProtectedProcesses.IsIgnored(request.AppPath) ||
+                    Axiom.Core.Protection.ProtectedProcesses.IsCriticalSystemProcess(request.AppName, request.AppPath))
+                {
+                    return await GetStatusLockedAsync(
+                        $"Refused to block protected system or Axiom executable '{request.AppPath}'.",
+                        cancellationToken).ConfigureAwait(false);
+                }
+
                 var spec = new RuleSpec
                 {
                     ManagedRuleId = ruleId,

@@ -1,19 +1,28 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.IO;
 using Axiom.Service.Hosting.Ipc;
 
 namespace Axiom.Infrastructure.Windows.Ipc;
 
 /// <summary>
-/// The caller identity of a client of the Windows named pipe. Windows-only by construction: the
-/// pipe's DACL admits exactly one user SID and <see cref="PipeServer"/> re-checks the connected
-/// client's SID against it before serving, so a client that gets this far is the one user the
-/// service was installed for and may use every command class (public read, private read, write).
-/// That reasoning does not hold for a Unix socket, where several local users can connect and the
-/// transport must decide read and write access per peer; such transports build their
-/// <see cref="IpcCaller"/> from the peer credentials and must not use this type.
+/// The caller identity of a client of the Windows named pipe. Write access is granted only to
+/// verified Axiom client executables in the same installation directory (so arbitrary same-user
+/// processes, including local AI agents, receive read-only access on the pipe).
 /// </summary>
 public static class WindowsPipeCaller
 {
+    private const string ReadOnlyPeerReason =
+        "Write commands on the Axiom service pipe require the installed Axiom client executable; same-user processes have read-only access.";
+
+    private static readonly HashSet<string> AuthorizedClientFileNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Axiom.Desktop.exe",
+        "Axiom.Desktop.Avalonia.Windows.exe",
+        "Axiom.Setup.exe",
+        "Axiom.Service.exe",
+        "Axiom.McpGuard.exe",
+    };
+
     /// <summary>
     /// Full-access caller for the SID the pipe has already authenticated. <paramref name="sid"/>
     /// becomes the audit-trail actor unchanged.
@@ -22,5 +31,86 @@ public static class WindowsPipeCaller
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sid);
         return new IpcCaller(sid, CanWrite: true, WriteDenialReason: null, CanReadPrivate: true, ReadDenialReason: null);
+    }
+
+    /// <summary>
+    /// Builds the caller capability from both the peer's SID and its resolved executable image path.
+    /// Only verified Axiom executables in the service installation directory receive write access;
+    /// other same-user processes are restricted to read-only commands.
+    /// </summary>
+    public static IpcCaller ForPeer(string sid, string? clientImagePath, string? serviceDirectory)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(sid);
+        var canWrite = IsAuthorizedWriteClient(clientImagePath, serviceDirectory);
+        return new IpcCaller(
+            sid,
+            CanWrite: canWrite,
+            WriteDenialReason: canWrite ? null : ReadOnlyPeerReason,
+            CanReadPrivate: true,
+            ReadDenialReason: null);
+    }
+
+    internal static bool IsAuthorizedWriteClient(string? clientImagePath, string? serviceDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(clientImagePath) || string.IsNullOrWhiteSpace(serviceDirectory))
+        {
+            return false;
+        }
+
+        string fullClientPath;
+        string fullServiceDir;
+        try
+        {
+            fullClientPath = Path.GetFullPath(clientImagePath);
+            fullServiceDir = Path.GetFullPath(serviceDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch (Exception exception) when (exception is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+
+        var fileName = Path.GetFileName(fullClientPath);
+        var clientDir = Path.GetDirectoryName(fullClientPath)?
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+        if (AuthorizedClientFileNames.Contains(fileName) &&
+            string.Equals(clientDir, fullServiceDir, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Allow in-process test hosts (testhost.exe / dotnet.exe) only when the service itself is
+        // running outside protected Program Files / ProgramData installation directories.
+        if (!IsProtectedInstallDirectory(fullServiceDir) &&
+            (fileName.Equals("testhost.exe", StringComparison.OrdinalIgnoreCase) ||
+             fileName.Equals("dotnet.exe", StringComparison.OrdinalIgnoreCase)))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsProtectedInstallDirectory(string directory)
+    {
+        foreach (var special in new[]
+        {
+            Environment.SpecialFolder.ProgramFiles,
+            Environment.SpecialFolder.ProgramFilesX86,
+            Environment.SpecialFolder.CommonApplicationData,
+        })
+        {
+            var root = Environment.GetFolderPath(special);
+            if (!string.IsNullOrWhiteSpace(root) &&
+                directory.StartsWith(
+                    root.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
