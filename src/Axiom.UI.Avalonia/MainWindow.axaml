@@ -435,10 +435,12 @@
           </Button>
           <UniformGrid Columns="3" HorizontalAlignment="Stretch">
             <Button Content="GitHub" Command="{Binding OpenGitHubCommand}" Padding="6,4" FontSize="10.5" Margin="0,0,4,0" HorizontalAlignment="Stretch" />
-            <Button Command="{Binding OpenSupportCommand}" Padding="6,4" FontSize="10.5" Margin="2,0,2,0" HorizontalAlignment="Stretch">
+            <Button Command="{Binding OpenSupportCommand}" Padding="6,4" FontSize="10.5" Margin="2,0,2,0" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="Support"
+                    ToolTip.Tip="Back free, open-source development">
               <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
                 <PathIcon Width="11" Height="11" Foreground="{DynamicResource Axiom.Accent}" Data="{DynamicResource Axiom.Icon.Heart}" />
-                <TextBlock Text="Donate" FontSize="10.5" VerticalAlignment="Center" />
+                <TextBlock Text="Support" FontSize="10.5" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
             <Button Content="Contact" Command="{Binding OpenContactCommand}" Padding="6,4" FontSize="10.5" Margin="4,0,0,0" HorizontalAlignment="Stretch"

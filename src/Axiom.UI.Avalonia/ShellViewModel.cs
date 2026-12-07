@@ -218,11 +218,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
                 _uiMode.Apply(UiMode.Simple);
                 SelectedPage = Settings;
             },
-            openSupport: () =>
-            {
-                _uiMode.Apply(UiMode.Simple);
-                SelectedPage = Support;
-            },
+            openSupport: () => OpenSupportCommand.Execute(null),
             openWebsite: () => OpenWebsiteCommand.Execute(null),
             openGitHub: OpenGitHubAsync,
             expandView: () => _uiMode.Apply(UiMode.Advanced));
@@ -337,15 +333,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         OpenExternalUrlAsync(ProjectLinks.Website);
 
     [RelayCommand]
-    private void OpenSupport()
-    {
-        if (IsMiniMode)
-        {
-            _uiMode.Apply(UiMode.Simple);
-        }
-
-        SelectedPage = Support;
-    }
+    private Task OpenSupportAsync() =>
+        OpenExternalUrlAsync(ProjectLinks.Support);
 
     public bool UpdateAvailable => _updateChecker.IsUpdateAvailable;
 

@@ -34,9 +34,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
         CryptoEmptyText = CryptoOptions.Count == 0
             ? "No verified public receiving addresses are configured in this build."
             : $"Available receiving addresses: {CryptoOptions.Count}. Always match the exact network before sending.";
-        SetupNote = HasBuyMeACoffee || HasPayPal || HasGitHubSponsors || CryptoOptions.Count > 0
-            ? "Donation destinations are bundled by the Axiom maintainer. Verify the recipient independently before paying."
-            : "Donation options are not yet configured by the project maintainer. No payments can be made from this screen.";
+        SetupNote = "Free and open-source software. If it's useful to you, you can support ongoing development and maintenance.";
     }
 
     public IReadOnlyList<UsageStep> UsageSteps { get; } =
@@ -88,7 +86,10 @@ public sealed partial class SupportPageViewModel : PageViewModel
     public string GitHubSponsorsStatus => HasGitHubSponsors ? "External sponsor page" : "Not configured";
 
     [ObservableProperty]
-    private string _actionStatus = "All donations are optional. Axiom remains free.";
+    private string _actionStatus = "Optional support helps fund ongoing development. Axiom remains free and open-source.";
+
+    [RelayCommand]
+    private Task OpenSupportWebsiteAsync() => OpenExternalAsync(ProjectLinks.Support);
 
     [RelayCommand]
     private Task OpenGitHubIssuesAsync() => OpenExternalAsync(ProjectLinks.NewIssue);
@@ -109,7 +110,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
 
         if (target is null)
         {
-            ActionStatus = "This donation destination is not configured.";
+            ActionStatus = "This support destination is not configured.";
             return;
         }
 
@@ -124,19 +125,19 @@ public sealed partial class SupportPageViewModel : PageViewModel
 
         if (!DonationDestinations.IsValidPage(target, platform))
         {
-            ActionStatus = "This donation link did not pass validation.";
+            ActionStatus = "This support link did not pass validation.";
             return;
         }
 
         try
         {
             await _ui.OpenExternalAsync(target, CancellationToken.None).ConfigureAwait(true);
-            ActionStatus = "The external donation page was requested in your default browser. Axiom never processes payments.";
+            ActionStatus = "The external support page was requested in your default browser. Axiom never processes payments.";
         }
         catch (Exception exception) when (exception is
                      System.ComponentModel.Win32Exception or InvalidOperationException or NotSupportedException)
         {
-            ActionStatus = "Windows could not open the donation page.";
+            ActionStatus = "Could not open the external support page.";
         }
     }
 
