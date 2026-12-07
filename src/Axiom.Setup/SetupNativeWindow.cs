@@ -96,6 +96,7 @@ internal sealed class SetupNativeWindow : IDisposable
         OptBlackboxCheck,
         OptDkgCheck,
         OptHooksCheck,
+        AdvancedLegacyToggle,
         WriteScopeLink,
         ShortcutCheck,
         LaunchCheck,
@@ -159,6 +160,7 @@ internal sealed class SetupNativeWindow : IDisposable
     private bool _optBlackbox;
     private bool _optDkg;
     private bool _optAgentHooks;
+    private bool _showAdvancedLegacy;
     private bool _createShortcut;
     private bool _startAfterInstall;
     private bool _acceptRisk;
@@ -662,11 +664,12 @@ internal sealed class SetupNativeWindow : IDisposable
         SetupGdiPlus.DrawText(g, "CHOOSE INSTALLATION MODE", _gpSection, pad, y, innerW, S(16), _palette.TextMuted, _fmtNearCenter);
         y += S(20);
 
-        // Three side-by-side mode cards (Complete, Light, Optional) + core & optional legacy checklists below
+        // Three side-by-side mode cards (Complete, Light, Optional) + core & collapsible advanced legacy section
         int gap = S(12);
         int cardW = (innerW - (gap * 2)) / 3;
         int compH = S(80);
-        int legacyH = S(84);
+        bool showLegacy = _showAdvancedLegacy || _optBlackbox || _optDkg;
+        int legacyH = showLegacy ? S(86) : S(30);
         int optH = S(62);
         int riskH = _optBlackbox ? S(110) : S(96);
         int cardH = Math.Clamp(footerTop - y - compH - legacyH - optH - riskH - S(42), S(156), S(172));
@@ -759,22 +762,37 @@ internal sealed class SetupNativeWindow : IDisposable
 
         y += compH + S(8);
 
-        // Optional self-hosted legacy modules card (clearly separated below core)
-        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, legacyH, S(6), _palette.Surface);
-        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, legacyH, S(6), _palette.Border, 1f);
+        // Collapsible advanced self-hosted legacy modules (hidden by default for ordinary users)
+        bool legacyHover = _hoverId == HitId.AdvancedLegacyToggle;
+        SetupGdiPlus.FillRoundedRect(g, pad, y, innerW, legacyH, S(6), legacyHover && !showLegacy ? _palette.SurfaceHover : _palette.Surface);
+        SetupGdiPlus.DrawRoundedRect(g, pad, y, innerW, legacyH, S(6), legacyHover ? _palette.BorderStrong : _palette.Border, 1f);
 
-        SetupGdiPlus.DrawText(
-            g,
-            "OPTIONAL SELF-HOSTED LEGACY MODULES (NOT REQUIRED)",
-            _gpBadge, cx, y + S(6), innerW - S(32), S(16), _palette.TextMuted, _fmtNearCenter);
-        SetupGdiPlus.DrawText(
-            g,
-            "Axiom already includes lightweight MCP Guard, Agent Hooks & DKG Edge Lite. Only check below if you want a full local Blackbox server or full DKG node on this PC — installation takes significantly longer (5–15 min) and uses more disk space & RAM.",
-            _gpSmall, cx, y + S(23), innerW - S(32), S(30), _palette.TextSecondary, _fmtNear);
+        int toggleH = S(26);
+        var toggleRect = new RECT { Left = pad, Top = y, Right = pad + innerW, Bottom = y + (showLegacy ? toggleH : legacyH) };
+        _hitZones.Add(new HitZone(HitId.AdvancedLegacyToggle, toggleRect));
 
-        int legacyRowY = y + S(56);
-        DrawCheckRow(g, HitId.OptBlackboxCheck, cx, legacyRowY, colW, rowH, _optBlackbox, "Full Local Blackbox Server (heavy, optional)", _gpSmall);
-        DrawCheckRow(g, HitId.OptDkgCheck, col2X, legacyRowY, colW, rowH, _optDkg, "Full Local DKG Node (heavy, optional)", _gpSmall);
+        if (!showLegacy)
+        {
+            SetupGdiPlus.DrawText(
+                g,
+                "▸  Advanced: Self-hosted full Blackbox / DKG node (only for advanced users who know how to fix things when they break)",
+                _gpSmall, cx, y + S(6), innerW - S(32), S(18), legacyHover ? _palette.TextPrimary : _palette.TextMuted, _fmtNearCenter);
+        }
+        else
+        {
+            SetupGdiPlus.DrawText(
+                g,
+                "▾  ADVANCED SELF-HOSTED LEGACY MODULES (NOT REQUIRED)",
+                _gpBadge, cx, y + S(6), innerW - S(32), S(16), legacyHover ? _palette.TextPrimary : _palette.TextMuted, _fmtNearCenter);
+            SetupGdiPlus.DrawText(
+                g,
+                "For advanced users who know how to troubleshoot Node.js / Python runtimes when they break. Axiom already includes lightweight MCP Guard, Agent Hooks & DKG Edge Lite — full local nodes take 5–15 min and use much more disk & RAM.",
+                _gpSmall, cx, y + S(23), innerW - S(32), S(32), _palette.TextSecondary, _fmtNear);
+
+            int legacyRowY = y + S(58);
+            DrawCheckRow(g, HitId.OptBlackboxCheck, cx, legacyRowY, colW, rowH, _optBlackbox, "Full Local Blackbox Server (advanced, heavy)", _gpSmall);
+            DrawCheckRow(g, HitId.OptDkgCheck, col2X, legacyRowY, colW, rowH, _optDkg, "Full Local DKG Node (advanced, heavy)", _gpSmall);
+        }
 
         y += legacyH + S(8);
 
@@ -1363,6 +1381,18 @@ internal sealed class SetupNativeWindow : IDisposable
                 ToggleOptionalComponent(ref _optAgentHooks);
                 break;
 
+            case HitId.AdvancedLegacyToggle:
+                _showAdvancedLegacy = !(_showAdvancedLegacy || _optBlackbox || _optDkg);
+                if (!_showAdvancedLegacy)
+                {
+                    _optBlackbox = false;
+                    _optDkg = false;
+                    _allowManualThreatSharing = false;
+                    _enableAutomaticThreatSharing = false;
+                }
+                InvalidateWindow();
+                break;
+
             case HitId.WriteScopeLink:
             case HitId.ViewScopeBtn:
                 _mode = ViewMode.Scope;
@@ -1426,7 +1456,7 @@ internal sealed class SetupNativeWindow : IDisposable
                 int unAns = NativeMethods.MessageBox(
                     _hwnd,
                     $"Uninstall Axiom from {_initialOptions.InstallDir}?\n\n" +
-                    "This closes Axiom, removes the Windows service, Axiom:: firewall rules, agent hooks, Start Menu shortcut and autostart entry.\n\n" +
+                    "This closes Axiom, removes the Windows service, Axiom:: firewall rules, agent hooks, installed Blackbox/Hermes/DKG modules, Start Menu shortcut and autostart entry.\n\n" +
                     "Also delete saved Axiom history, policy and per-user settings?\n" +
                     "  • Yes = Uninstall AND delete all Axiom data folders\n" +
                     "  • No = Uninstall application but keep saved history/settings\n" +

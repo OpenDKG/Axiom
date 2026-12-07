@@ -823,6 +823,49 @@ internal static class SetupInstaller
 
             try
             {
+                var moduleUninstaller = new OptionalModuleUninstaller();
+                if (moduleUninstaller.HasBlackboxFiles || moduleUninstaller.IsBlackboxRuntimeInstalled)
+                {
+                    Report("Removing Axiom-installed Blackbox & Hermes runtime modules...");
+                    if (moduleUninstaller.UninstallBlackboxAndWait())
+                    {
+                        Report("Removed Axiom-installed Blackbox & Hermes runtime.");
+                    }
+                    else
+                    {
+                        var detail = string.IsNullOrWhiteSpace(moduleUninstaller.LastError)
+                            ? "cleanup script did not finish cleanly"
+                            : moduleUninstaller.LastError;
+                        issues.Add("Could not fully remove Axiom Blackbox/Hermes runtime: " + detail);
+                        Report(issues[^1]);
+                    }
+                }
+
+                if (moduleUninstaller.HasDkgFiles || moduleUninstaller.IsDkgRuntimeInstalled)
+                {
+                    Report("Removing Axiom-installed local DKG node module...");
+                    if (moduleUninstaller.UninstallDkgAndWait())
+                    {
+                        Report("Removed Axiom-installed local DKG node.");
+                    }
+                    else
+                    {
+                        var detail = string.IsNullOrWhiteSpace(moduleUninstaller.LastError)
+                            ? "cleanup script did not finish cleanly"
+                            : moduleUninstaller.LastError;
+                        issues.Add("Could not fully remove Axiom local DKG node: " + detail);
+                        Report(issues[^1]);
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                issues.Add("Could not remove installed optional modules: " + exception.Message);
+                Report(issues[^1]);
+            }
+
+            try
+            {
                 using var run = Registry.CurrentUser.OpenSubKey(
                     @"Software\Microsoft\Windows\CurrentVersion\Run",
                     writable: true);
