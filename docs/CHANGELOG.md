@@ -1,3 +1,10 @@
+## What's in 1.7.6
+
+- **Windows Named Pipe Peer Verification (Security Hardening):** Verified connected pipe client executable paths via `QueryFullProcessImageNameW` (`PipeClientIdentity` / `WindowsPipeCaller.ForPeer` / `PipeServer`), granting write commands (`ProtectionDisable`, `RuleApply`, `PrivacyConfigure`, etc.) only to verified Axiom binaries in the service installation directory while restricting all other same-user processes (including local AI agents) to read-only access.
+- **Service-Side Protected Process Enforcement:** Enforced `ProtectedProcesses` directly inside `ProtectionController.DecideAsync` so the service refuses block decisions targeting protected Windows/macOS/Linux system executables or Axiom binaries regardless of the IPC caller.
+- **Tamper-Evident MCP Audit Log:** Added a SHA-256 hash chain (`PrevHash` + `EntryHash` + `VerifyChain`) to `McpAuditLog` (`mcp-audit.jsonl`) so post-hoc edits or deletions by same-user processes are cryptographically detectable.
+- **Zero Open Dependabot Security Alerts:** Upgraded optional legacy DKG lockfile overrides (`tar@8.1.4`, `dompurify@3.5.1`, `@bytecodealliance/weval@0.5.1` eliminating `decompress`).
+
 ## What's in 1.7.5
 
 - **Apple HIG UX/UI, SF-Symbols Vector Icons & 8 Tactile Themes (Windows, Linux & macOS):** Unified `Linux/App.axaml` and `MacOS/App.axaml` with the shared `AxiomPalette.axaml`, `AxiomIcons.axaml`, and `AxiomControls.axaml` design system; added **Matte Carbon** and **Brushed Platinum** alongside **Axiom Glass Dark** (*Stealth Obsidian Blades*), **Dark** (*Obsidian Liquid Horizon*), **Light**, **Dark Midnight**, **Light Warm**, and **Axiom Glass Light**; added cross-platform vector icons across the entire sidebar, titlebar, and KPI cards, Apple segmented controls, compact `34×28` titlebar buttons, and **Interface Scale** (`Compact / Comfortable / Large`).
