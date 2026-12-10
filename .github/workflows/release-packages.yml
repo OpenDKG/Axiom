@@ -43,8 +43,8 @@ jobs:
           $companionDir = "$PWD/artifacts/publish/companions"
           New-Item -ItemType Directory -Force -Path $companionDir | Out-Null
           $guardDir = "$env:RUNNER_TEMP/axiom-mcp-guard"
-          git clone --depth 1 https://github.com/OpenDKG/axiom-mcp-guard.git $guardDir
-          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone OpenDKG/axiom-mcp-guard' }
+          git clone --depth 1 https://github.com/a-51-50/axiom-mcp-guard.git $guardDir
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone a-51-50/axiom-mcp-guard' }
           dotnet publish "$guardDir/src/Axiom.McpGuard/Axiom.McpGuard.csproj" -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
             -o "$env:RUNNER_TEMP/axiom-mcp-guard-out"
@@ -55,8 +55,8 @@ jobs:
           $companionDir = "$PWD/artifacts/publish/companions"
           New-Item -ItemType Directory -Force -Path $companionDir | Out-Null
           $mbDir = "$env:RUNNER_TEMP/membridge"
-          git clone --depth 1 https://github.com/OpenDKG/membridge.git $mbDir
-          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone OpenDKG/membridge' }
+          git clone --depth 1 https://github.com/a-51-50/membridge.git $mbDir
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to clone a-51-50/membridge' }
           Push-Location $mbDir
           try {
             cargo build --release -p membridged -p membridge-mcp
