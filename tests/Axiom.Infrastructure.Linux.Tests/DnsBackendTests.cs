@@ -21,6 +21,32 @@ public sealed class DnsBackendTests
     }
 
     [Fact]
+    public void DetectReadsTheInjectedResolvConfLinkTargetNotTheHosts()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        using var temp = new TempDirectory();
+        var runner = new FakeRunner()
+            .On("resolvectl dns", ResolvectlDns)
+            .On("nmcli -t -g RUNNING general", "running\n");
+
+        var stubLink = Path.Combine(temp.Path, "resolv-link.conf");
+        File.CreateSymbolicLink(stubLink, LinuxDnsBackendDetector.ResolvedStubPath);
+        Assert.Equal(LinuxDnsBackend.SystemdResolved, LinuxDnsBackendDetector.Detect(runner, stubLink));
+
+        var staticFile = Path.Combine(temp.Path, "resolv-static.conf");
+        File.WriteAllText(staticFile, "nameserver 192.0.2.1\n");
+        Assert.Equal(LinuxDnsBackend.NetworkManager, LinuxDnsBackendDetector.Detect(runner, staticFile));
+
+        var resolvConfBackend = Assert.IsType<ResolvConfDnsBackend>(
+            LinuxDnsBackendDetector.Create(LinuxDnsBackend.ResolvConf, runner, staticFile));
+        Assert.Equal(staticFile, resolvConfBackend.Path);
+    }
+
+    [Fact]
     public void ResolvedBackendListsLinksWithServersAndRedirectsWithRoutingDomain()
     {
         var runner = new FakeRunner().On("resolvectl dns", ResolvectlDns).On("resolvectl domain", ResolvectlDomain);

@@ -6,6 +6,7 @@ using Axiom.Contracts.Firewall;
 using Axiom.Core.Firewall;
 using Axiom.Core.Protection;
 using Axiom.Infrastructure.Linux.Diagnostics;
+using Axiom.Infrastructure.Linux.Dns;
 using Axiom.Infrastructure.Linux.Systemd;
 using Axiom.Infrastructure.Unix.Diagnostics;
 using Axiom.Infrastructure.Unix.Interop;
@@ -433,13 +434,19 @@ public sealed class SystemdAndPathsTests
         }
 
         using var temp = new TempDirectory();
+        // Pin the resolver facts: resolv.conf is the systemd-resolved stub link, whatever the host has.
+        var resolvConf = Path.Combine(temp.Path, "resolv.conf");
+        File.CreateSymbolicLink(resolvConf, LinuxDnsBackendDetector.ResolvedStubPath);
         var targets = new LinuxDoctorTargets(
             Path.Combine(temp.Path, "axiomd.service"),
             Path.Combine(temp.Path, "image"),
             Path.Combine(temp.Path, "data"),
             Path.Combine(temp.Path, "run", "axiom.sock"),
             Path.Combine(temp.Path, "data", "backup.json"),
-            Path.Combine(temp.Path, "data", "protection.json"));
+            Path.Combine(temp.Path, "data", "protection.json"))
+        {
+            ResolvConfPath = resolvConf,
+        };
         var runner = new FakeRunner()
             .On("resolvectl dns", "Global:\nLink 2 (eno2): 192.168.70.1\n")
             .On("nmcli -t -g RUNNING general", "running\n")
