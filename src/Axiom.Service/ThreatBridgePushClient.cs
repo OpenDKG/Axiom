@@ -24,7 +24,8 @@ namespace Axiom.Service;
 /// </summary>
 public sealed class ThreatBridgePushClient : IDisposable
 {
-    public const string DefaultBaseUrl = "http://127.0.0.1:8787";
+    public const string DefaultBaseUrl = "https://threatbridge-thin-relay.opendkg.workers.dev";
+    public const string LocalLoopbackUrl = "http://127.0.0.1:8787";
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
@@ -45,8 +46,8 @@ public sealed class ThreatBridgePushClient : IDisposable
             && !string.Equals(envEnabled, "false", StringComparison.OrdinalIgnoreCase);
 
         var rawUrl = (baseUrl
-            ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
             ?? Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
+            ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
             ?? DefaultBaseUrl).Trim();
         _baseUri = ThreatBridgeRelayClient.TryParseAllowedUri(rawUrl);
         _token = string.IsNullOrWhiteSpace(token)

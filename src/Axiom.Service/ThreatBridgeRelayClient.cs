@@ -43,8 +43,8 @@ public sealed class ThreatBridgeRelayClient : IDisposable
         HttpClient? httpClient = null)
     {
         var raw = (relayUrl
-            ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
             ?? Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
+            ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
             ?? ThreatBridgePushClient.DefaultBaseUrl).Trim();
         _baseUri = TryParseAllowedUri(raw);
         _token = string.IsNullOrWhiteSpace(token)
