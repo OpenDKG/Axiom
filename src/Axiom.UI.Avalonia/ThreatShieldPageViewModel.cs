@@ -31,8 +31,12 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenEndpoints = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _liveCommunityFlags = new(StringComparer.OrdinalIgnoreCase);
     private readonly DownloadsThreatWatcher? _downloadsWatcher;
+    private readonly AntiRansomwareWatcher? _ransomwareWatcher;
+    private readonly LocalMcpAgentGuard _mcpAgentGuard;
     private readonly TamperSentinel _tamperSentinel;
     private volatile ThreatBridgeBloomFilter? _bloom;
+    private readonly bool _enableBackgroundGuards;
+    private int _mcpAuditRan;
     private bool _disposed;
     private string _mode;
 
@@ -129,10 +133,14 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Axiom-ThreatBridge/0.1");
 
+        _enableBackgroundGuards = enableDownloadsWatcher;
         if (enableDownloadsWatcher)
         {
             _downloadsWatcher = new DownloadsThreatWatcher(InspectDownloadedFileHashAsync, downloadsPath);
+            _ransomwareWatcher = new AntiRansomwareWatcher(OnRansomwareAlert);
         }
+
+        _mcpAgentGuard = new LocalMcpAgentGuard();
 
         _tamperSentinel = new TamperSentinel();
         if (_tamperSentinel.MarkStartedAndCheckUncleanPrevious(out var tamperDetail) && !string.IsNullOrWhiteSpace(tamperDetail))
@@ -393,6 +401,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         }
                     }
                 }
+            }
+
+            if (_enableBackgroundGuards && Interlocked.Exchange(ref _mcpAuditRan, 1) == 0)
+            {
+                _ = Task.Run(RunLocalMcpAudit);
             }
         }
         catch
@@ -886,11 +899,56 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         OnPropertyChanged(nameof(HasNoQuarantinedItems));
     }
 
+    private void OnRansomwareAlert(RansomwareAlert alert)
+    {
+        if (_disposed || alert is null)
+        {
+            return;
+        }
+
+        var action = IsBlockMode ? "BLOCKED" : "FLAGGED";
+        _auditStore.RecordHit(
+            alert.Indicator,
+            "security:ransomware",
+            action,
+            alert.Reason,
+            alert.Detail);
+    }
+
+    private void RunLocalMcpAudit()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            var bloom = _bloom;
+            var findings = _mcpAgentGuard.ScanConfigs(
+                isPackageFlaggedByBloom: bloom is null ? null : depId => bloom.MightContain(depId));
+            foreach (var f in findings)
+            {
+                _auditStore.RecordHit(
+                    f.Indicator,
+                    f.Category,
+                    IsBlockMode ? "BLOCKED" : "FLAGGED",
+                    "Local MCP Agent Guard",
+                    f.Summary);
+            }
+        }
+        catch
+        {
+            // Never disrupt ThreatShield sync on config scan issues.
+        }
+    }
+
     public void Dispose()
     {
         _disposed = true;
         _tamperSentinel.MarkCleanShutdown();
         _downloadsWatcher?.Dispose();
+        _ransomwareWatcher?.Dispose();
         _auditStore.Updated -= OnAuditStoreUpdated;
         _quarantineStore.Updated -= OnQuarantineStoreUpdated;
         _http.Dispose();

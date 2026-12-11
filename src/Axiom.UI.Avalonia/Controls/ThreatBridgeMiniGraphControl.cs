@@ -16,6 +16,7 @@ public sealed class ThreatBridgeMiniGraphControl : Control
     private static readonly (string Key, string Label, Color Color)[] CategorySpec =
     [
         ("security:malware", "Malware", Color.FromRgb(0xF4, 0x3F, 0x5E)),
+        ("security:ransomware", "Ransomware", Color.FromRgb(0xEF, 0x44, 0x44)),
         ("security:phishing", "Phishing", Color.FromRgb(0xFB, 0x92, 0x3C)),
         ("security:spyware", "Spyware", Color.FromRgb(0xC0, 0x84, 0xFC)),
         ("security:ai_supply_chain", "AI Supply Chain", Color.FromRgb(0x38, 0xBD, 0xF8)),
@@ -183,7 +184,7 @@ public sealed class ThreatBridgeMiniGraphControl : Control
                 hubRadius);
 
             // Category label + count
-            var countText = count > 0 ? $"{label} ({FormatCompact(count)})" : label;
+            var countText = $"{label} ({FormatCompact(count)})";
             var ft = new FormattedText(countText, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, boldFace, 10.5, TextBrush);
             var tx = Math.Clamp(hx - ft.Width / 2.0, 8, w - ft.Width - 8);
             var ty = hy < cy ? hy - hubRadius - ft.Height - 4 : hy + hubRadius + 4;

@@ -137,6 +137,22 @@ public static class LocalThreatHeuristics
                 0.80);
         }
 
+        // Anti-Ransomware: shadow-copy / backup / recovery destruction commands
+        if ((lower.Contains("vssadmin", StringComparison.Ordinal) &&
+             (lower.Contains("delete shadows", StringComparison.Ordinal) || lower.Contains("resize shadowstorage", StringComparison.Ordinal))) ||
+            (lower.Contains("wmic", StringComparison.Ordinal) && lower.Contains("shadowcopy", StringComparison.Ordinal) && lower.Contains("delete", StringComparison.Ordinal)) ||
+            (lower.Contains("wbadmin", StringComparison.Ordinal) && lower.Contains("delete", StringComparison.Ordinal) &&
+             (lower.Contains("catalog", StringComparison.Ordinal) || lower.Contains("systemstatebackup", StringComparison.Ordinal))) ||
+            (lower.Contains("bcdedit", StringComparison.Ordinal) &&
+             (lower.Contains("recoveryenabled no", StringComparison.Ordinal) || lower.Contains("ignoreallfailures", StringComparison.Ordinal))))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:behavior:ransomware-shadow-deletion",
+                "security:ransomware",
+                "Ransomware backup/shadow-copy destruction command detected",
+                0.96);
+        }
+
         // Anti-Infostealer: non-browser process targeting credential stores or crypto wallets
         var isBrowser = proc is "chrome" or "chrome.exe" or "msedge" or "msedge.exe" or "brave" or "brave.exe" or "firefox" or "firefox.exe";
         if (!isBrowser &&
