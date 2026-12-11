@@ -15,14 +15,18 @@ namespace Axiom.Service;
 public sealed class ThreatShareController : IAsyncDisposable
 {
     private readonly ThreatShareStore _store;
+    private readonly ThreatBridgePushClient? _threatBridgePush;
     private readonly ConcurrentQueue<ThreatShareEnqueueRequest> _incoming = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly HashSet<string> _knownIds = new(StringComparer.Ordinal);
     private readonly List<ThreatShareItem> _items;
 
-    public ThreatShareController(ThreatShareStore? store = null)
+    public ThreatShareController(
+        ThreatShareStore? store = null,
+        ThreatBridgePushClient? threatBridgePush = null)
     {
         _store = store ?? new ThreatShareStore();
+        _threatBridgePush = threatBridgePush;
 
         _items = _store.Load().ToList();
         foreach (var item in _items)
@@ -94,6 +98,7 @@ public sealed class ThreatShareController : IAsyncDisposable
             return await SnapshotAsync(cancellationToken).ConfigureAwait(false);
         }
 
+        ThreatShareCandidate? verifiedToPush = null;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -120,27 +125,31 @@ public sealed class ThreatShareController : IAsyncDisposable
                 var detail = string.IsNullOrWhiteSpace(request.Detail)
                     ? current.Candidate.Detail
                     : Trim(request.Detail, 200);
-                _items[index] = current with
+                var updatedCandidate = current.Candidate with
                 {
-                    Candidate = current.Candidate with
-                    {
-                        Reason = reason,
-                        Context = context,
-                        Severity = ThreatShareVocabulary.NormalizeSeverity(request.Severity),
-                        Detail = detail,
-                        EvidenceClass = ThreatShareEvidenceClass.ReproducibleAttackArtifact,
-                        ProofGrade = ThreatShareProofGrade.Reproduced,
-                        PublicationEligibility = assessment.Eligibility,
-                        EligibilityReasonCode = assessment.ReasonCode,
-                        EligibilityExplanation = assessment.Explanation,
-                    },
+                    Reason = reason,
+                    Context = context,
+                    Severity = ThreatShareVocabulary.NormalizeSeverity(request.Severity),
+                    Detail = detail,
+                    EvidenceClass = ThreatShareEvidenceClass.ReproducibleAttackArtifact,
+                    ProofGrade = ThreatShareProofGrade.Reproduced,
+                    PublicationEligibility = assessment.Eligibility,
+                    EligibilityReasonCode = assessment.ReasonCode,
+                    EligibilityExplanation = assessment.Explanation,
                 };
+                _items[index] = current with { Candidate = updatedCandidate };
+                verifiedToPush = updatedCandidate;
                 _store.Save(_items);
             }
         }
         finally
         {
             _gate.Release();
+        }
+
+        if (verifiedToPush is not null && _threatBridgePush is { IsConfigured: true })
+        {
+            await _threatBridgePush.TryPushCandidateAsync(verifiedToPush, cancellationToken).ConfigureAwait(false);
         }
 
         return await SnapshotAsync(cancellationToken).ConfigureAwait(false);
@@ -243,6 +252,12 @@ public sealed class ThreatShareController : IAsyncDisposable
             _gate.Release();
         }
 
+        if (request.Retracted && _threatBridgePush is { IsConfigured: true })
+        {
+            await _threatBridgePush.TryWithdrawCandidateAsync(request.Id, request.Outcome, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
         return await SnapshotAsync(cancellationToken).ConfigureAwait(false);
     }
 
@@ -268,20 +283,30 @@ public sealed class ThreatShareController : IAsyncDisposable
             return;
         }
 
+        List<ThreatShareCandidate> pushed;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            FlushIncomingLocked();
+            pushed = FlushIncomingLocked();
         }
         finally
         {
             _gate.Release();
         }
+
+        if (pushed.Count > 0 && _threatBridgePush is { IsConfigured: true })
+        {
+            foreach (var candidate in pushed)
+            {
+                await _threatBridgePush.TryPushCandidateAsync(candidate, cancellationToken).ConfigureAwait(false);
+            }
+        }
     }
 
-    private void FlushIncomingLocked()
+    private List<ThreatShareCandidate> FlushIncomingLocked()
     {
         var changed = false;
+        var fresh = new List<ThreatShareCandidate>();
         while (_incoming.TryDequeue(out var request))
         {
             var type = (request.IndicatorType ?? string.Empty).Trim().ToLowerInvariant();
@@ -325,34 +350,7 @@ public sealed class ThreatShareController : IAsyncDisposable
                     continue;
                 }
 
-                _items[existingIndex] = new ThreatShareItem(
-                    new ThreatShareCandidate
-                    {
-                        Id = id,
-                        IndicatorType = type,
-                        Value = value,
-                        Reason = reason,
-                        Context = context,
-                        Source = request.Source,
-                        Detail = Trim(request.Detail, 200),
-                        ObservedUtc = request.ObservedUtc,
-                        Severity = severity,
-                        EvidenceClass = request.EvidenceClass,
-                        ProofGrade = request.ProofGrade,
-                        PublicationEligibility = assessment.Eligibility,
-                        NoveltyStatus = request.NoveltyStatus,
-                        EligibilityReasonCode = assessment.ReasonCode,
-                        EligibilityExplanation = assessment.Explanation,
-                    },
-                    ThreatShareState.Pending,
-                    string.Empty,
-                    null);
-                changed = true;
-                continue;
-            }
-
-            _items.Add(new ThreatShareItem(
-                new ThreatShareCandidate
+                var updated = new ThreatShareCandidate
                 {
                     Id = id,
                     IndicatorType = type,
@@ -369,10 +367,41 @@ public sealed class ThreatShareController : IAsyncDisposable
                     NoveltyStatus = request.NoveltyStatus,
                     EligibilityReasonCode = assessment.ReasonCode,
                     EligibilityExplanation = assessment.Explanation,
-                },
+                };
+                _items[existingIndex] = new ThreatShareItem(
+                    updated,
+                    ThreatShareState.Pending,
+                    string.Empty,
+                    null);
+                fresh.Add(updated);
+                changed = true;
+                continue;
+            }
+
+            var added = new ThreatShareCandidate
+            {
+                Id = id,
+                IndicatorType = type,
+                Value = value,
+                Reason = reason,
+                Context = context,
+                Source = request.Source,
+                Detail = Trim(request.Detail, 200),
+                ObservedUtc = request.ObservedUtc,
+                Severity = severity,
+                EvidenceClass = request.EvidenceClass,
+                ProofGrade = request.ProofGrade,
+                PublicationEligibility = assessment.Eligibility,
+                NoveltyStatus = request.NoveltyStatus,
+                EligibilityReasonCode = assessment.ReasonCode,
+                EligibilityExplanation = assessment.Explanation,
+            };
+            _items.Add(new ThreatShareItem(
+                added,
                 ThreatShareState.Pending,
                 string.Empty,
                 null));
+            fresh.Add(added);
             changed = true;
         }
 
@@ -391,6 +420,8 @@ public sealed class ThreatShareController : IAsyncDisposable
 
             _store.Save(_items);
         }
+
+        return fresh;
     }
 
     private async Task<ThreatShareQueueStatus> SnapshotAsync(CancellationToken cancellationToken)
