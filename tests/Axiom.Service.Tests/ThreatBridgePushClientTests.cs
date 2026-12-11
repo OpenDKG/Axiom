@@ -31,10 +31,13 @@ public sealed class ThreatBridgePushClientTests
     }
 
     [Fact]
-    public void RejectsNonLoopbackBaseUrl()
+    public void RejectsRemotePlainHttpAndAllowsHttpsRelay()
     {
-        using var client = new ThreatBridgePushClient("https://remote.example:8787", enabled: true);
-        Assert.False(client.IsConfigured);
+        using var plainRemote = new ThreatBridgePushClient("http://remote.example:8787", enabled: true);
+        Assert.False(plainRemote.IsConfigured);
+
+        using var httpsRelay = new ThreatBridgePushClient("https://relay.example.workers.dev", enabled: true);
+        Assert.True(httpsRelay.IsConfigured);
     }
 
     [Fact]

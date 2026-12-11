@@ -44,8 +44,11 @@ public sealed class ThreatBridgePushClient : IDisposable
         _enabled = enabled ?? !string.Equals(envEnabled, "0", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(envEnabled, "false", StringComparison.OrdinalIgnoreCase);
 
-        var rawUrl = (baseUrl ?? Environment.GetEnvironmentVariable("THREATBRIDGE_URL") ?? DefaultBaseUrl).Trim();
-        _baseUri = TryParseLoopbackUri(rawUrl);
+        var rawUrl = (baseUrl
+            ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
+            ?? Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
+            ?? DefaultBaseUrl).Trim();
+        _baseUri = ThreatBridgeRelayClient.TryParseAllowedUri(rawUrl);
         _token = string.IsNullOrWhiteSpace(token)
             ? Environment.GetEnvironmentVariable("THREATBRIDGE_API_TOKEN")
             : token;
