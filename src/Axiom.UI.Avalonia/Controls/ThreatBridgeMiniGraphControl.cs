@@ -18,8 +18,7 @@ public sealed class ThreatBridgeMiniGraphControl : Control
         ("security:malware", "Malware", Color.FromRgb(0xF4, 0x3F, 0x5E)),
         ("security:phishing", "Phishing", Color.FromRgb(0xFB, 0x92, 0x3C)),
         ("security:spyware", "Spyware", Color.FromRgb(0xC0, 0x84, 0xFC)),
-        ("privacy:tracker", "Trackers", Color.FromRgb(0x38, 0xBD, 0xF8)),
-        ("privacy:adblock", "Ads", Color.FromRgb(0xFA, 0xCC, 0x15)),
+        ("security:ai_supply_chain", "AI Supply Chain", Color.FromRgb(0x38, 0xBD, 0xF8)),
     ];
 
     public static readonly StyledProperty<IReadOnlyDictionary<string, int>?> CategoryTotalsProperty =

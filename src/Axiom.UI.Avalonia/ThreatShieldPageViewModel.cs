@@ -280,7 +280,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     {
                         var id = item.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
                         var cnt = item.TryGetProperty("count", out var cntEl) ? cntEl.GetInt32() : 0;
-                        if (!string.IsNullOrWhiteSpace(id))
+                        // Keep ThreatShield Dashboard strictly security-only (ads/trackers belong to Privacy Dashboard)
+                        if (!string.IsNullOrWhiteSpace(id) && id.StartsWith("security:", StringComparison.OrdinalIgnoreCase))
                         {
                             dict[id] = cnt;
                         }
@@ -697,8 +698,10 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             var root = doc.RootElement;
             var verdict = root.TryGetProperty("verdict", out var v) ? (v.GetString() ?? "unknown") : "unknown";
             var category = root.TryGetProperty("policy_category", out var cat) ? (cat.GetString() ?? "security:malware") : "security:malware";
-            if (string.Equals(verdict, "unknown", StringComparison.OrdinalIgnoreCase))
+            if (string.Equals(verdict, "unknown", StringComparison.OrdinalIgnoreCase) ||
+                category.StartsWith("privacy:", StringComparison.OrdinalIgnoreCase))
             {
+                // Ads/trackers (privacy:*) are handled by Privacy Dashboard; keep ThreatShield strictly security-only.
                 _auditStore.RecordCleanCheck();
                 return;
             }
