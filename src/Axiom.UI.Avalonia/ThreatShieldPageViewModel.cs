@@ -33,10 +33,12 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly DownloadsThreatWatcher? _downloadsWatcher;
     private readonly AntiRansomwareWatcher? _ransomwareWatcher;
     private readonly LocalMcpAgentGuard _mcpAgentGuard;
+    private readonly PersistenceAndHostsGuard _persistenceAndHostsGuard;
     private readonly TamperSentinel _tamperSentinel;
     private readonly Func<string, string?, string, Task<bool>>? _onBlockThreatEndpoint;
     private readonly CancellationTokenSource _backgroundCts = new();
     private readonly ConcurrentDictionary<int, DateTimeOffset> _inspectedPids = new();
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _hashedOutboundPaths = new(StringComparer.OrdinalIgnoreCase);
     private volatile ThreatBridgeBloomFilter? _bloom;
     private readonly bool _enableBackgroundGuards;
     private int _mcpAuditRan;
@@ -146,6 +148,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
 
         _mcpAgentGuard = new LocalMcpAgentGuard();
+        _persistenceAndHostsGuard = new PersistenceAndHostsGuard();
 
         _tamperSentinel = new TamperSentinel();
         if (_tamperSentinel.MarkStartedAndCheckUncleanPrevious(out var tamperDetail) && !string.IsNullOrWhiteSpace(tamperDetail))
@@ -167,6 +170,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         {
             _ = RunPeriodicSyncLoopAsync(_backgroundCts.Token);
             _ = RunProcessCommandGuardLoopAsync(_backgroundCts.Token);
+            _ = RunPersistenceAndHostsGuardLoopAsync(_backgroundCts.Token);
         }
     }
 
@@ -736,13 +740,37 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     heuristic.PolicyCategory,
                     "FLAGGED",
                     $"Live Heuristic ({appName})",
-                    heuristic.Reason);
+                    heuristic.Reason,
+                    appPath);
 
                 if (LocalThreatHeuristics.TryClaimPushSlot(heuristic.Indicator))
                 {
                     _ = PushLocalFlagAsync(heuristic);
                 }
                 continue;
+            }
+
+            // 3. Outbound binary launched from Temp / Downloads / AppData -> async SHA-256 Bloom check
+            if (!string.IsNullOrWhiteSpace(appPath) &&
+                PersistenceAndHostsGuard.IsHighRiskTarget(appPath) &&
+                File.Exists(appPath) &&
+                (!_hashedOutboundPaths.TryGetValue(appPath, out var hashUntil) || hashUntil <= now))
+            {
+                _hashedOutboundPaths[appPath] = now.AddMinutes(30);
+                var capturedPath = appPath;
+                var capturedName = appName;
+                var capturedRemoteIp = IPAddress.TryParse(host, out _) ? host : null;
+                _ = Task.Run(async () =>
+                {
+                    var sha = await DownloadsThreatWatcher.ComputeSha256Async(capturedPath).ConfigureAwait(false);
+                    if (string.IsNullOrWhiteSpace(sha)) return;
+                    var hashInd = $"ioc:hash:{sha}";
+                    var b = _bloom;
+                    if (b is not null && b.MightContain(hashInd))
+                    {
+                        await VerifyBloomHitAsync(hashInd, $"Temp/Downloads Outbound ({capturedName})", capturedPath, capturedPath, capturedRemoteIp).ConfigureAwait(false);
+                    }
+                });
             }
 
             _auditStore.RecordCleanCheck();
@@ -1191,6 +1219,52 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
 
         return null;
+    }
+
+    private async Task RunPersistenceAndHostsGuardLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            // Initial baseline capture right after startup
+            _persistenceAndHostsGuard.CheckForChanges();
+
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(60));
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                if (_disposed) break;
+                try
+                {
+                    var findings = _persistenceAndHostsGuard.CheckForChanges();
+                    foreach (var f in findings)
+                    {
+                        _auditStore.RecordHit(
+                            f.Indicator,
+                            f.Category,
+                            IsBlockMode ? "BLOCKED" : "FLAGGED",
+                            f.SourceLabel,
+                            f.Summary,
+                            f.FilePath);
+
+                        // Bidirectional ThreatBridge sync: share canonical non-PII indicator
+                        if (LocalThreatHeuristics.TryClaimPushSlot(f.Indicator))
+                        {
+                            _ = PushLocalFlagAsync(new LocalHeuristicMatch(
+                                f.Indicator,
+                                f.Category,
+                                f.Summary,
+                                0.86));
+                        }
+                    }
+                }
+                catch
+                {
+                    // Never crash background guard loop.
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     public void Dispose()

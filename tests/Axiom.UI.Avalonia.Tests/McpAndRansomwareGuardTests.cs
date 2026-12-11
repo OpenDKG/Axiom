@@ -88,4 +88,34 @@ public sealed class McpAndRansomwareGuardTests
         Assert.NotNull(cmdMatch);
         Assert.Equal("security:ransomware", cmdMatch!.PolicyCategory);
     }
+
+    [Fact]
+    public void PersistenceAndHostsGuard_DetectsHostsTamper_AndNewStartupPayload()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "axiom-persist-test-" + Guid.NewGuid().ToString("N"));
+        var startupDir = Path.Combine(tempDir, "Startup");
+        Directory.CreateDirectory(startupDir);
+        try
+        {
+            var hostsFile = Path.Combine(tempDir, "hosts");
+            var stateFile = Path.Combine(tempDir, "baseline.json");
+            File.WriteAllText(hostsFile, "127.0.0.1 localhost\n");
+
+            var guard = new PersistenceAndHostsGuard(stateFile, hostsFile, [startupDir]);
+            // First scan records baseline
+            Assert.Empty(guard.CheckForChanges());
+
+            // Simulate malware tampering hosts + dropping a startup script
+            File.AppendAllText(hostsFile, "185.199.108.153 login.bank-example.com\n");
+            File.WriteAllText(Path.Combine(startupDir, "updater.ps1"), "powershell -enc AAAA");
+
+            var findings = guard.CheckForChanges();
+            Assert.Contains(findings, f => f.Indicator == "ioc:domain:login.bank-example.com" && f.SourceLabel == "Hosts Tamper Guard");
+            Assert.Contains(findings, f => f.Indicator.StartsWith("ioc:hash:", StringComparison.Ordinal) && f.SourceLabel == "Persistence Guard");
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }
