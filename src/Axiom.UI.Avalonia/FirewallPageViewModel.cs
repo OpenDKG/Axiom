@@ -744,6 +744,24 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
     internal Func<Task>? RecheckProtection { get; set; }
 
     [RelayCommand(CanExecute = nameof(CanToggleShield))]
+    private async Task SetShieldOnAsync()
+    {
+        if (!ShieldEnabled)
+        {
+            await ToggleShieldAsync().ConfigureAwait(true);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanToggleShield))]
+    private async Task SetShieldOffAsync()
+    {
+        if (ShieldEnabled)
+        {
+            await ToggleShieldAsync().ConfigureAwait(true);
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(CanToggleShield))]
     private async Task ToggleShieldAsync()
     {
         ShieldActionError = null;

@@ -28,11 +28,18 @@
                                                FontSize="11" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Content="{Binding PrivacyShield.ProtectionToggleText}" Command="{Binding PrivacyShield.ToggleProtectionCommand}"
-                    Classes.primary="{Binding !PrivacyShield.IsProtectionOn}" Classes.danger="{Binding PrivacyShield.IsProtectionOn}"
-                    IsEnabled="{Binding !PrivacyShield.IsBusy}" Padding="14,6" FontSize="11.5" />
-            <Button Content="Refresh" Command="{Binding PrivacyShield.RefreshCommand}" Padding="11,6" />
-            <Button Content="Configure" Command="{Binding OpenSettingsCommand}" Padding="11,6" />
+            <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Switch Privacy Shield DNS resolver between active Block enforcement and Off/Audit mode">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Block (On)" Classes="segment" Classes.primary="{Binding PrivacyShield.IsProtectionOn}"
+                        IsEnabled="{Binding !PrivacyShield.IsBusy}"
+                        Command="{Binding PrivacyShield.SetProtectionOnCommand}" Padding="12,4" />
+                <Button Content="Audit (Off)" Classes="segment" Classes.primary="{Binding !PrivacyShield.IsProtectionOn}"
+                        IsEnabled="{Binding !PrivacyShield.IsBusy}"
+                        Command="{Binding PrivacyShield.SetProtectionOffCommand}" Padding="12,4" />
+              </StackPanel>
+            </Border>
+            <Button Content="Refresh" Command="{Binding PrivacyShield.RefreshCommand}" Padding="11,5" FontSize="11" />
+            <Button Content="Configure" Command="{Binding OpenSettingsCommand}" Padding="11,5" FontSize="11" />
           </StackPanel>
         </Grid>
       </Border>

@@ -979,6 +979,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             RefreshStatus();
         }
 
+        ThreatShield.InspectConnections(_monitor.Connections);
         _ = ProbeServiceAsync();
         _ = ProbeProtectionAsync();
     }

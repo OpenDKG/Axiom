@@ -151,7 +151,7 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
           <StackPanel Grid.Column="0" Spacing="4">
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <controls:AxiomSelectableTextBlock Text="CLOUD THREAT SHIELD" Classes="kpi-label" VerticalAlignment="Center" />
+              <controls:AxiomSelectableTextBlock Text="THREATSHIELD DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
               <Border Background="{DynamicResource Axiom.AccentSoft}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
                 <controls:AxiomSelectableTextBlock Text="{Binding ThreatShield.VerificationBadge}" Foreground="{DynamicResource Axiom.Accent}" FontSize="9.5" FontWeight="Bold" />
               </Border>
@@ -165,8 +165,16 @@
                                                FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Content="Open Threat Shield" Command="{Binding OpenThreatShieldCommand}" Classes="primary" Padding="12,6" FontSize="11" />
-            <Button Content="Live Graph" Command="{Binding ThreatShield.OpenThreatGraphCommand}" Padding="12,6" FontSize="11" />
+            <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Switch Cloud Threat Shield between Block and Audit mode">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Content="Block (On)" Classes="segment" Classes.primary="{Binding ThreatShield.IsBlockMode}"
+                        Command="{Binding ThreatShield.SetBlockModeCommand}" Padding="10,4" />
+                <Button Content="Audit (Monitor)" Classes="segment" Classes.primary="{Binding ThreatShield.IsAuditMode}"
+                        Command="{Binding ThreatShield.SetAuditModeCommand}" Padding="10,4" />
+              </StackPanel>
+            </Border>
+            <Button Content="Open ThreatShield" Command="{Binding OpenThreatShieldCommand}" Classes="primary" Padding="12,5" FontSize="11" />
+            <Button Content="Live Graph" Command="{Binding ThreatShield.OpenThreatGraphCommand}" Padding="10,5" FontSize="11" />
           </StackPanel>
         </Grid>
       </Border>

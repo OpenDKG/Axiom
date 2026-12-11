@@ -36,14 +36,14 @@
                  Foreground="{DynamicResource Axiom.Critical}" FontSize="10.5" TextWrapping="Wrap" />
     </StackPanel>
 
-    <!-- One compact row: agents, network and privacy key numbers -->
-    <Grid Grid.Row="1" ColumnDefinitions="*,12,*,12,*">
+    <!-- Compact 4-column dashboard row: Agent, ThreatShield, Network, and Privacy -->
+    <Grid Grid.Row="1" ColumnDefinitions="*,8,*,8,*,8,*">
 
       <Border Grid.Column="0" Classes="card" Padding="10">
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="AGENT DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="Open" Command="{Binding OpenAgentsCommand}" Padding="8,2" FontSize="10" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenAgentsCommand}" Padding="7,2" FontSize="10" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
             <TextBlock Text="Sessions" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
@@ -62,11 +62,40 @@
         </StackPanel>
       </Border>
 
-      <Border Grid.Column="2" Classes="card" Padding="10">
+      <Border Grid.Column="2" Classes="card" Padding="10" IsVisible="{Binding HasThreatShield}">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="THREATSHIELD DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenThreatShieldCommand}" Padding="7,2" FontSize="10" />
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Mode" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Content="Block" Classes="segment" Classes.primary="{Binding ThreatShield.IsBlockMode}"
+                        Command="{Binding ThreatShield.SetBlockModeCommand}" Padding="5,1" FontSize="9.5" />
+                <Button Content="Audit" Classes="segment" Classes.primary="{Binding ThreatShield.IsAuditMode}"
+                        Command="{Binding ThreatShield.SetAuditModeCommand}" Padding="5,1" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="1" Text="Checked" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ThreatShield.TotalCheckedCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Axiom.TextPrimary}" />
+            <TextBlock Grid.Row="2" Text="Blocked" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ThreatShield.BlockedHitCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Axiom.Critical}" />
+            <TextBlock Grid.Row="3" Text="Audited" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ThreatShield.AuditedFlaggedCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Axiom.Warning}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Column="4" Classes="card" Padding="10">
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="NETWORK OVERVIEW" Classes="kpi-label" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="Open" Command="{Binding OpenNetworkOverviewCommand}" Padding="8,2" FontSize="10" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenNetworkOverviewCommand}" Padding="7,2" FontSize="10" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
             <TextBlock Text="Active sockets" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
@@ -85,11 +114,11 @@
         </StackPanel>
       </Border>
 
-      <Border Grid.Column="4" Classes="card" Padding="10">
+      <Border Grid.Column="6" Classes="card" Padding="10">
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto">
             <TextBlock Text="PRIVACY DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Content="Open" Command="{Binding OpenPrivacyCommand}" Padding="8,2" FontSize="10" />
+            <Button Grid.Column="1" Content="Open" Command="{Binding OpenPrivacyCommand}" Padding="7,2" FontSize="10" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
             <TextBlock Text="Active rules" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />

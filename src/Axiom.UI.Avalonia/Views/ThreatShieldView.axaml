@@ -28,12 +28,16 @@
             </Border>
             <StackPanel Spacing="2" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <controls:AxiomSelectableTextBlock Text="Cloud Threat Shield" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" />
+                <controls:AxiomSelectableTextBlock Text="ThreatShield Dashboard" FontSize="14" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" />
                 <Border Background="{DynamicResource Axiom.AccentSoft}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
                   <controls:AxiomSelectableTextBlock Text="{Binding VerificationBadge}" FontSize="9.5" FontWeight="Bold"
                                                      Classes.tone-ok="{Binding IsVerifiedSync}"
                                                      Classes.tone-fail="{Binding IsDisconnected}"
                                                      Classes.tone-idle="{Binding IsChecking}" />
+                </Border>
+                <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="10" Padding="8,2" VerticalAlignment="Center">
+                  <controls:AxiomSelectableTextBlock Text="{Binding RealtimeGuardBadge}" FontSize="9" FontWeight="SemiBold"
+                                                     Foreground="{DynamicResource Axiom.TextSecondary}" />
                 </Border>
               </StackPanel>
               <controls:AxiomSelectableTextBlock Text="{Binding StatusSummary}" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextTrimming="CharacterEllipsis" MaxWidth="540" />

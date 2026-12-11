@@ -67,7 +67,7 @@ public sealed class AvaloniaPageTests
         Assert.Contains(shell.Pages, page => page.Title == "Agent Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Network Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Privacy Dashboard");
-        Assert.Contains(shell.Pages, page => page.Title == "Threat Shield");
+        Assert.Contains(shell.Pages, page => page.Title == "ThreatShield Dashboard");
         Assert.Contains(shell.Pages, page => page.Title == "Integrations");
         Assert.Contains(shell.Pages, page => page.Title == "Agent Protection");
         Assert.Contains(shell.Pages, page => page.Title == "Agent Activity");
@@ -84,7 +84,7 @@ public sealed class AvaloniaPageTests
         Assert.Equal(
             [
                 "Agent Dashboard",
-                "Threat Shield",
+                "ThreatShield Dashboard",
                 "Network Dashboard",
                 "Privacy Dashboard",
                 "Agent Protection",

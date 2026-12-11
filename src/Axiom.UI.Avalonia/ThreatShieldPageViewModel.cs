@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -9,6 +12,7 @@ using System.Text.Json;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Axiom.Contracts.Threat;
 using Axiom.Presentation;
 
 namespace Axiom.UI.Avalonia;
@@ -23,6 +27,10 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly ThreatShieldAuditStore _auditStore;
     private readonly HttpClient _http;
     private readonly string _relayBaseUrl;
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _seenEndpoints = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DownloadsThreatWatcher? _downloadsWatcher;
+    private volatile ThreatBridgeBloomFilter? _bloom;
+    private bool _disposed;
     private string _mode;
 
     [ObservableProperty]
@@ -84,8 +92,10 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     public ThreatShieldPageViewModel(
         ThreatBridgeModeStore? modeStore = null,
-        ThreatShieldAuditStore? auditStore = null)
-        : base("Threat Shield", "Cloud threat shield, verified sync & live hit dashboard", "T")
+        ThreatShieldAuditStore? auditStore = null,
+        bool enableDownloadsWatcher = true,
+        string? downloadsPath = null)
+        : base("ThreatShield Dashboard", "Cloud threat shield, verified sync & live hit dashboard", "T")
     {
         _modeStore = modeStore ?? new ThreatBridgeModeStore();
         _auditStore = auditStore ?? new ThreatShieldAuditStore();
@@ -105,10 +115,21 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Axiom-ThreatBridge/0.1");
 
+        if (enableDownloadsWatcher)
+        {
+            _downloadsWatcher = new DownloadsThreatWatcher(InspectDownloadedFileHashAsync, downloadsPath);
+        }
+
         _auditStore.Updated += OnAuditStoreUpdated;
         RefreshAuditSnapshot();
         _ = RefreshStatusAsync();
     }
+
+    public bool IsDownloadsWatching => _downloadsWatcher?.IsWatching ?? false;
+
+    public string RealtimeGuardBadge => IsDownloadsWatching
+        ? "REALTIME: CONNECTIONS + DOWNLOADS"
+        : "REALTIME: CONNECTIONS";
 
     public ObservableCollection<ThreatShieldHitRecord> LiveHits { get; } = new();
 
@@ -220,6 +241,17 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     shortSha = actualSha.Length >= 12 ? actualSha[..12] : actualSha;
                     verified = string.IsNullOrWhiteSpace(expectedSha256)
                         || string.Equals(actualSha, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase);
+                    if (verified)
+                    {
+                        try
+                        {
+                            _bloom = ThreatBridgeBloomFilter.FromBytes(raw);
+                        }
+                        catch
+                        {
+                            verified = false;
+                        }
+                    }
                 }
             }
 
@@ -502,8 +534,201 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         OnPropertyChanged(nameof(CompactSummaryText));
     }
 
+    /// <summary>
+    /// Inspects live outbound connections in real time using the in-memory Bloom filter (~0.01 ms)
+    /// and local threat heuristics, recording hits into the Threat Shield Dashboard.
+    /// </summary>
+    public void InspectConnections(IEnumerable<ConnectionRow> connections)
+    {
+        if (_disposed || connections is null)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (_seenEndpoints.Count > 4096)
+        {
+            _seenEndpoints.Clear();
+        }
+
+        var bloom = _bloom;
+        foreach (var row in connections)
+        {
+            var host = ExtractRemoteHost(row.RemoteEndpoint);
+            if (string.IsNullOrWhiteSpace(host) || IsLocalOrPrivateHost(host))
+            {
+                continue;
+            }
+
+            var appPath = row.Source.AppPath ?? string.Empty;
+            var appName = string.IsNullOrWhiteSpace(row.AppDisplayName) ? "Unknown process" : row.AppDisplayName;
+            var cacheKey = $"{host}|{appPath}";
+            if (_seenEndpoints.TryGetValue(cacheKey, out var until) && until > now)
+            {
+                continue;
+            }
+
+            _seenEndpoints[cacheKey] = now.AddMinutes(10);
+
+            var indicator = IPAddress.TryParse(host, out _)
+                ? $"ioc:ip:{host}"
+                : $"ioc:domain:{host}";
+
+            // 1. Fast ~0.01 ms in-memory Bloom filter check (0 network calls for 99.9% clean traffic)
+            if (bloom is not null && bloom.MightContain(indicator))
+            {
+                _ = VerifyBloomHitAsync(indicator, $"Live Connection ({appName})");
+                continue;
+            }
+
+            // 2. Local heuristic check (lookalike phishing, DGA/Punycode, Temp/Downloads raw-IP outbound)
+            var heuristic = LocalThreatHeuristics.EvaluateIndicator(host, appPath);
+            if (heuristic is not null)
+            {
+                _auditStore.RecordHit(
+                    heuristic.Indicator,
+                    heuristic.PolicyCategory,
+                    "FLAGGED",
+                    $"Live Heuristic ({appName})",
+                    heuristic.Reason);
+
+                if (LocalThreatHeuristics.TryClaimPushSlot(heuristic.Indicator))
+                {
+                    _ = PushLocalFlagAsync(heuristic);
+                }
+                continue;
+            }
+
+            _auditStore.RecordCleanCheck();
+        }
+    }
+
+    /// <summary>
+    /// Evaluates a newly downloaded file's SHA-256 hash against the local Bloom filter
+    /// and verifies any match against the ThreatBridge Thin Relay.
+    /// </summary>
+    public async Task InspectDownloadedFileHashAsync(string filePath, string sha256Hex)
+    {
+        if (_disposed || string.IsNullOrWhiteSpace(sha256Hex))
+        {
+            return;
+        }
+
+        var fileName = Path.GetFileName(filePath);
+        var indicator = $"ioc:hash:{sha256Hex.Trim().ToLowerInvariant()}";
+        var bloom = _bloom;
+        if (bloom is not null && !bloom.MightContain(indicator))
+        {
+            _auditStore.RecordCleanCheck();
+            return;
+        }
+
+        await VerifyBloomHitAsync(indicator, $"Downloads Watcher ({fileName})").ConfigureAwait(false);
+    }
+
+    private async Task VerifyBloomHitAsync(string indicator, string processOrSource)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            var url = $"{_relayBaseUrl}/v1/check?indicator={Uri.EscapeDataString(indicator)}";
+            using var resp = await _http.GetAsync(url).ConfigureAwait(false);
+            if (!resp.IsSuccessStatusCode)
+            {
+                _auditStore.RecordCleanCheck();
+                return;
+            }
+
+            var text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            var verdict = root.TryGetProperty("verdict", out var v) ? (v.GetString() ?? "unknown") : "unknown";
+            var category = root.TryGetProperty("policy_category", out var cat) ? (cat.GetString() ?? "security:malware") : "security:malware";
+            if (string.Equals(verdict, "unknown", StringComparison.OrdinalIgnoreCase))
+            {
+                _auditStore.RecordCleanCheck();
+                return;
+            }
+
+            var decision = IsBlockMode && string.Equals(verdict, "block", StringComparison.OrdinalIgnoreCase)
+                ? "BLOCKED"
+                : "AUDITED";
+            _auditStore.RecordHit(
+                indicator,
+                category,
+                decision,
+                processOrSource,
+                $"Realtime ThreatBridge match ({verdict.ToUpperInvariant()}) in {ModeBadge} mode.");
+        }
+        catch
+        {
+            // Fail-open when offline.
+        }
+    }
+
+    private static string? ExtractRemoteHost(string? remoteEndpoint)
+    {
+        var raw = (remoteEndpoint ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(raw) || raw == "—")
+        {
+            return null;
+        }
+
+        // Handle bracketed IPv6 [2001:db8::1]:443
+        if (raw.StartsWith('['))
+        {
+            var end = raw.IndexOf(']');
+            return end > 1 ? raw[1..end].Trim().ToLowerInvariant() : null;
+        }
+
+        var colon = raw.LastIndexOf(':');
+        if (colon > 0 && raw.IndexOf(':') == colon)
+        {
+            raw = raw[..colon];
+        }
+
+        return raw.Trim().TrimEnd('.').ToLowerInvariant();
+    }
+
+    private static bool IsLocalOrPrivateHost(string host)
+    {
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+            host.EndsWith(".local", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!IPAddress.TryParse(host, out var ip))
+        {
+            return false;
+        }
+
+        if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any))
+        {
+            return true;
+        }
+
+        var b = ip.GetAddressBytes();
+        if (b.Length == 4)
+        {
+            return b[0] == 10
+                || b[0] == 127
+                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+                || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 169 && b[1] == 254);
+        }
+
+        return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal;
+    }
+
     public void Dispose()
     {
+        _disposed = true;
+        _downloadsWatcher?.Dispose();
         _auditStore.Updated -= OnAuditStoreUpdated;
         _http.Dispose();
     }

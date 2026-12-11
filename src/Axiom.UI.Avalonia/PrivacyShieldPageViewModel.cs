@@ -675,6 +675,24 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
     }
 
     [RelayCommand]
+    private async Task SetProtectionOnAsync()
+    {
+        if (!IsProtectionOn)
+        {
+            await ToggleProtectionAsync().ConfigureAwait(true);
+        }
+    }
+
+    [RelayCommand]
+    private async Task SetProtectionOffAsync()
+    {
+        if (IsProtectionOn)
+        {
+            await ToggleProtectionAsync().ConfigureAwait(true);
+        }
+    }
+
+    [RelayCommand]
     private async Task ToggleProtectionAsync()
     {
         if (IsProtectionOn)
