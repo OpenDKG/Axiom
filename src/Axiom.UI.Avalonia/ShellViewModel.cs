@@ -162,6 +162,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _shellActions,
             serviceClient,
             listenerInspector);
+        ThreatShield = new ThreatShieldPageViewModel();
         Agents = new AgentsPageViewModel(
             Security,
             agentSessions,
@@ -233,6 +234,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             AiAnalyst,
             Firewall,
             PrivacyShield,
+            ThreatShield,
             Security,
             Settings,
             Support,
@@ -600,6 +602,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             NavigationPages.Add(SimpleHome);
             NavigationPages.Add(Firewall);
             NavigationPages.Add(PrivacyOverview);
+            NavigationPages.Add(ThreatShield);
             NavigationPages.Add(Settings);
             NavigationPages.Add(Support);
         }
@@ -671,6 +674,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public FirewallPageViewModel Firewall { get; }
 
     public PrivacyShieldPageViewModel PrivacyShield { get; }
+
+    public ThreatShieldPageViewModel ThreatShield { get; }
 
     public SecurityPageViewModel Security { get; }
 

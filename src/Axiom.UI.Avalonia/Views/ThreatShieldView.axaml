@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Axiom.UI.Avalonia.Controls"
+             x:Class="Axiom.UI.Avalonia.Views.ThreatShieldView">
+  <UserControl.Styles>
+    <Style Selector=":is(TextBlock).tone-ok">
+      <Setter Property="Foreground" Value="{DynamicResource Axiom.Success}" />
+    </Style>
+    <Style Selector=":is(TextBlock).tone-fail">
+      <Setter Property="Foreground" Value="{DynamicResource Axiom.Critical}" />
+    </Style>
+    <Style Selector=":is(TextBlock).tone-idle">
+      <Setter Property="Foreground" Value="{DynamicResource Axiom.TextMuted}" />
+    </Style>
+  </UserControl.Styles>
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,18,24,24" Spacing="14">
+
+      <!-- Live Status Banner -->
+      <Border Classes="card" Padding="16">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <controls:AxiomSelectableTextBlock Text="Cloud Threat Shield — ThreatBridge" Classes="section-title" />
+            <controls:AxiomSelectableTextBlock Text="{Binding StatusSummary}" FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
+            <controls:AxiomSelectableTextBlock Text="{Binding CorpusDetail}" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+            <Button Content="Refresh" Padding="10,4" FontSize="11.5" Command="{Binding RefreshStatusCommand}" />
+            <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="5" Padding="10,4" VerticalAlignment="Center">
+              <controls:AxiomSelectableTextBlock Text="{Binding StatusBadge}" FontSize="10.5" FontWeight="Bold"
+                                                 Classes.tone-ok="{Binding IsConnected}"
+                                                 Classes.tone-fail="{Binding IsDisconnected}"
+                                                 Classes.tone-idle="{Binding IsChecking}" />
+            </Border>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Protection Mode (Audit vs Block) + Graph Launcher -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Grid.Column="0" Spacing="3">
+              <controls:AxiomSelectableTextBlock Text="Protection Mode (System-Wide Threat Intelligence)" Classes="section-title" />
+              <controls:AxiomSelectableTextBlock Text="{Binding ModeDescription}" FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
+            </StackPanel>
+            <Border Grid.Column="1" Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="5" Padding="10,4" VerticalAlignment="Top">
+              <controls:AxiomSelectableTextBlock Text="{Binding ModeBadge}" FontSize="10.5" FontWeight="Bold"
+                                                 Classes.tone-ok="{Binding IsBlockMode}"
+                                                 Classes.tone-idle="{Binding IsAuditMode}" />
+            </Border>
+          </Grid>
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Audit (Alert Only)" Padding="12,5" FontSize="11.5"
+                    IsEnabled="{Binding IsBlockMode}"
+                    Command="{Binding SetAuditModeCommand}" />
+            <Button Content="Block (Enforce)" Classes="danger" Padding="12,5" FontSize="11.5"
+                    IsEnabled="{Binding IsAuditMode}"
+                    Command="{Binding SetBlockModeCommand}" />
+            <Button Content="Open Live Threat Graph" Padding="12,5" FontSize="11.5"
+                    Command="{Binding OpenThreatGraphCommand}" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Quick Live Indicator Check -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <controls:AxiomSelectableTextBlock Text="Quick Threat Lookup" Classes="section-title" />
+          <controls:AxiomSelectableTextBlock Text="Check any npm/PyPI package (e.g. dep:npm:--hiljson@1.0.0), domain, URL, or SHA-256 hash against ThreatBridge."
+                                             FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" Text="{Binding LookupInput}" Watermark="dep:npm:package@1.0.0 or ioc:domain:example.com" />
+            <Button Grid.Column="1" Content="Check" Padding="14,6" FontSize="11.5" Command="{Binding CheckIndicatorCommand}" />
+          </Grid>
+          <Border IsVisible="{Binding HasLookupResult}" Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="6" Padding="10,8">
+            <controls:AxiomSelectableTextBlock Text="{Binding LookupResult}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Axiom.TextPrimary}" TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Border>
+
+      <!-- Scope Clarification -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="6">
+          <controls:AxiomSelectableTextBlock Text="How Threat Shield Fits Into Axiom" Classes="section-title" />
+          <controls:AxiomSelectableTextBlock Text="• Threat Shield (this tab): Malware packages, phishing domains, spyware &amp; SHA-256 malware hashes via ThreatBridge."
+                                             FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
+          <controls:AxiomSelectableTextBlock Text="• Privacy: Local DNS blocking for ads &amp; trackers (kept separate so ad blocks do not clutter security incidents)."
+                                             FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
+          <controls:AxiomSelectableTextBlock Text="• AI Protection (Blackbox): Guardrails for AI coding agents (Claude, Cursor, Hermes, MCP tools)."
+                                             FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

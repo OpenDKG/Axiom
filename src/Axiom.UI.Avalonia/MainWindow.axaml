@@ -95,6 +95,9 @@
     <DataTemplate DataType="local:PrivacyShieldPageViewModel">
       <views:PrivacyShieldView />
     </DataTemplate>
+    <DataTemplate DataType="local:ThreatShieldPageViewModel">
+      <views:ThreatShieldView />
+    </DataTemplate>
     <DataTemplate DataType="local:SecurityPageViewModel">
       <views:SecurityView />
     </DataTemplate>
