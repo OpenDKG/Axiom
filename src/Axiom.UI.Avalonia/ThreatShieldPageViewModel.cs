@@ -34,6 +34,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly AntiRansomwareWatcher? _ransomwareWatcher;
     private readonly LocalMcpAgentGuard _mcpAgentGuard;
     private readonly TamperSentinel _tamperSentinel;
+    private readonly Func<string, string?, string, Task<bool>>? _onBlockThreatEndpoint;
+    private readonly CancellationTokenSource _backgroundCts = new();
+    private readonly ConcurrentDictionary<int, DateTimeOffset> _inspectedPids = new();
     private volatile ThreatBridgeBloomFilter? _bloom;
     private readonly bool _enableBackgroundGuards;
     private int _mcpAuditRan;
@@ -111,12 +114,14 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         ThreatShieldAuditStore? auditStore = null,
         bool enableDownloadsWatcher = true,
         string? downloadsPath = null,
-        LocalQuarantineStore? quarantineStore = null)
+        LocalQuarantineStore? quarantineStore = null,
+        Func<string, string?, string, Task<bool>>? onBlockThreatEndpoint = null)
         : base("ThreatShield Dashboard", "Cloud threat shield, verified sync & live hit dashboard", "T")
     {
         _modeStore = modeStore ?? new ThreatBridgeModeStore();
         _auditStore = auditStore ?? new ThreatShieldAuditStore();
         _quarantineStore = quarantineStore ?? new LocalQuarantineStore();
+        _onBlockThreatEndpoint = onBlockThreatEndpoint;
         _mode = _modeStore.GetMode();
         _relayBaseUrl = (Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
             ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
@@ -158,6 +163,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         RefreshAuditSnapshot();
         RefreshQuarantineList();
         _ = RefreshStatusAsync();
+        if (_enableBackgroundGuards)
+        {
+            _ = RunPeriodicSyncLoopAsync(_backgroundCts.Token);
+            _ = RunProcessCommandGuardLoopAsync(_backgroundCts.Token);
+        }
     }
 
     public ObservableCollection<QuarantinedFileEntry> QuarantinedItems { get; } = new();
@@ -712,7 +722,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
             if (bloom is not null && bloom.MightContain(indicator))
             {
-                _ = VerifyBloomHitAsync(indicator, $"Live Connection ({appName})");
+                var remoteIp = IPAddress.TryParse(host, out _) ? host : null;
+                _ = VerifyBloomHitAsync(indicator, $"Live Connection ({appName})", filePath: null, appPath: appPath, remoteIp: remoteIp);
                 continue;
             }
 
@@ -773,7 +784,12 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         await VerifyBloomHitAsync(indicator, $"Downloads Watcher ({fileName})", filePath).ConfigureAwait(false);
     }
 
-    private async Task VerifyBloomHitAsync(string indicator, string processOrSource, string? filePath = null)
+    private async Task VerifyBloomHitAsync(
+        string indicator,
+        string processOrSource,
+        string? filePath = null,
+        string? appPath = null,
+        string? remoteIp = null)
     {
         if (_disposed)
         {
@@ -803,15 +819,31 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 return;
             }
 
-            var decision = IsBlockMode && string.Equals(verdict, "block", StringComparison.OrdinalIgnoreCase)
-                ? "BLOCKED"
-                : "AUDITED";
+            var isBlockAction = IsBlockMode && string.Equals(verdict, "block", StringComparison.OrdinalIgnoreCase);
+            var enforcementNote = string.Empty;
+            if (isBlockAction)
+            {
+                // Real enforcement #1: auto-quarantine confirmed malicious downloaded files
+                if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+                {
+                    var qRes = _quarantineStore.QuarantineFile(filePath, $"Auto-quarantined verified {category} threat ({indicator})");
+                    enforcementNote = qRes.Success ? " · Auto-quarantined" : $" · Quarantine skipped ({qRes.Message})";
+                }
+                // Real enforcement #2: apply OS firewall outbound block rule for confirmed malicious connection
+                else if (!string.IsNullOrWhiteSpace(appPath) && _onBlockThreatEndpoint is not null)
+                {
+                    var blocked = await _onBlockThreatEndpoint(appPath, remoteIp, $"{category} ({indicator})").ConfigureAwait(false);
+                    enforcementNote = blocked ? " · Firewall rule applied" : " · Firewall enforcement pending";
+                }
+            }
+
+            var decision = isBlockAction ? "BLOCKED" : "AUDITED";
             _auditStore.RecordHit(
                 indicator,
                 category,
                 decision,
                 processOrSource,
-                $"Realtime ThreatBridge match ({verdict.ToUpperInvariant()}) in {ModeBadge} mode.",
+                $"Realtime ThreatBridge match ({verdict.ToUpperInvariant()}) in {ModeBadge} mode{enforcementNote}.",
                 filePath);
         }
         catch
@@ -912,7 +944,17 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             "security:ransomware",
             action,
             alert.Reason,
-            alert.Detail);
+            alert.Detail,
+            alert.FilePath);
+
+        if (LocalThreatHeuristics.TryClaimPushSlot(alert.Indicator))
+        {
+            _ = PushLocalFlagAsync(new LocalHeuristicMatch(
+                alert.Indicator,
+                "security:ransomware",
+                alert.Reason,
+                0.92));
+        }
     }
 
     private void RunLocalMcpAudit()
@@ -935,6 +977,16 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     IsBlockMode ? "BLOCKED" : "FLAGGED",
                     "Local MCP Agent Guard",
                     f.Summary);
+
+                // Share canonical non-PII AI/MCP indicator with ThreatBridge for community defense
+                if (LocalThreatHeuristics.TryClaimPushSlot(f.Indicator))
+                {
+                    _ = PushLocalFlagAsync(new LocalHeuristicMatch(
+                        f.Indicator,
+                        f.Category,
+                        f.Summary,
+                        0.88));
+                }
             }
         }
         catch
@@ -943,9 +995,209 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
     }
 
+    private async Task RunPeriodicSyncLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
+            var ticks = 0;
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                ticks++;
+                if (ticks % 24 == 0)
+                {
+                    // Every 6 hours: full Bloom + Graph overview + community flags refresh
+                    Dispatcher.UIThread.Post(() => _ = RefreshStatusAsync());
+                }
+                else
+                {
+                    // Every 15 minutes: lightweight community live flags refresh
+                    try
+                    {
+                        using var flagsResp = await _http.GetAsync($"{_relayBaseUrl}/v1/flags/recent", ct).ConfigureAwait(false);
+                        if (flagsResp.IsSuccessStatusCode)
+                        {
+                            var flagsText = await flagsResp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                            using var flagsDoc = JsonDocument.Parse(flagsText);
+                            if (flagsDoc.RootElement.TryGetProperty("flags", out var flagsEl) &&
+                                flagsEl.ValueKind == JsonValueKind.Array)
+                            {
+                                foreach (var item in flagsEl.EnumerateArray())
+                                {
+                                    var fid = item.TryGetProperty("identifier", out var idEl) ? idEl.GetString() : null;
+                                    var fcat = item.TryGetProperty("policy_category", out var catEl) ? (catEl.GetString() ?? "security:malware") : "security:malware";
+                                    if (!string.IsNullOrWhiteSpace(fid))
+                                    {
+                                        _liveCommunityFlags[fid] = fcat;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore transient offline errors
+                    }
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private static readonly HashSet<string> WatchedScriptOrBackupProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "vssadmin", "wbadmin", "wmic", "bcdedit", "mshta", "certutil", "powershell", "pwsh",
+    };
+
+    private async Task RunProcessCommandGuardLoopAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
+            while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
+            {
+                if (_disposed) break;
+                try
+                {
+                    InspectRunningHighRiskProcesses();
+                }
+                catch
+                {
+                    // Never crash background guard loop.
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private void InspectRunningHighRiskProcesses()
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (_inspectedPids.Count > 1024)
+        {
+            _inspectedPids.Clear();
+        }
+
+        foreach (var proc in Process.GetProcesses())
+        {
+            using (proc)
+            {
+                string name;
+                int pid;
+                try
+                {
+                    name = proc.ProcessName;
+                    pid = proc.Id;
+                }
+                catch
+                {
+                    continue;
+                }
+
+                if (!WatchedScriptOrBackupProcesses.Contains(name))
+                {
+                    continue;
+                }
+
+                if (_inspectedPids.TryGetValue(pid, out var seenUntil) && seenUntil > now)
+                {
+                    continue;
+                }
+
+                _inspectedPids[pid] = now.AddMinutes(2);
+                var cmdLine = TryReadProcessCommandLine(pid);
+                if (string.IsNullOrWhiteSpace(cmdLine))
+                {
+                    continue;
+                }
+
+                var match = LocalThreatHeuristics.EvaluateCommandLine(cmdLine, name);
+                if (match is null)
+                {
+                    continue;
+                }
+
+                var killedNote = string.Empty;
+                if (IsBlockMode)
+                {
+                    try
+                    {
+                        proc.Kill(entireProcessTree: true);
+                        killedNote = " · Process terminated";
+                    }
+                    catch
+                    {
+                        killedNote = " · Requires elevation to terminate";
+                    }
+                }
+
+                _auditStore.RecordHit(
+                    match.Indicator,
+                    match.PolicyCategory,
+                    IsBlockMode ? "BLOCKED" : "FLAGGED",
+                    $"Command Guard ({name})",
+                    match.Reason + killedNote);
+
+                if (LocalThreatHeuristics.TryClaimPushSlot(match.Indicator))
+                {
+                    _ = PushLocalFlagAsync(match);
+                }
+            }
+        }
+    }
+
+    private string? TryReadProcessCommandLine(int pid)
+    {
+        if (pid == Environment.ProcessId)
+        {
+            return null;
+        }
+
+        try
+        {
+            if (OperatingSystem.IsLinux())
+            {
+                var raw = File.ReadAllText($"/proc/{pid}/cmdline");
+                return raw.Replace('\0', ' ').Trim();
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                using var ps = new Process();
+                ps.StartInfo = new ProcessStartInfo
+                {
+                    FileName = "wmic",
+                    Arguments = $"process where ProcessId={pid} get CommandLine /value",
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                if (!ps.Start()) return null;
+                _inspectedPids[ps.Id] = DateTimeOffset.UtcNow.AddMinutes(5);
+                var output = ps.StandardOutput.ReadToEnd();
+                ps.WaitForExit(1500);
+                const string prefix = "CommandLine=";
+                var idx = output.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+                return idx >= 0 ? output[(idx + prefix.Length)..].Trim() : null;
+            }
+        }
+        catch
+        {
+            // Ignore access denied / exited process
+        }
+
+        return null;
+    }
+
     public void Dispose()
     {
         _disposed = true;
+        try { _backgroundCts.Cancel(); } catch { }
+        _backgroundCts.Dispose();
         _tamperSentinel.MarkCleanShutdown();
         _downloadsWatcher?.Dispose();
         _ransomwareWatcher?.Dispose();

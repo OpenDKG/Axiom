@@ -586,6 +586,66 @@ public sealed partial class FirewallPageViewModel : PageViewModel, IDisposable, 
 
     private bool CanApplyNewRule() => WritesEnabled && !IsBusy && !IsApplyingRule;
 
+    /// <summary>
+    /// Applies a real OS firewall outbound block rule when ThreatShield confirms a
+    /// verified <c>block</c> threat in Block mode. Never blocks critical OS/Axiom binaries
+    /// without a specific malicious remote IP.
+    /// </summary>
+    public async Task<bool> TryAutoBlockThreatEndpointAsync(string? appPath, string? remoteIp, string reason)
+    {
+        if (_client is null)
+        {
+            return false;
+        }
+
+        var path = (appPath ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(path) || !Path.IsPathFullyQualified(path))
+        {
+            return false;
+        }
+
+        var fileName = Path.GetFileName(path);
+        var isProtectedOsOrSelf =
+            fileName.Equals("svchost.exe", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("lsass.exe", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Equals("services.exe", StringComparison.OrdinalIgnoreCase) ||
+            fileName.StartsWith("Axiom", StringComparison.OrdinalIgnoreCase);
+
+        var hasRemoteIp = !string.IsNullOrWhiteSpace(remoteIp) && System.Net.IPAddress.TryParse(remoteIp, out _);
+        if (isProtectedOsOrSelf && !hasRemoteIp)
+        {
+            return false;
+        }
+
+        try
+        {
+            var spec = new RuleSpec
+            {
+                ManagedRuleId = hasRemoteIp
+                    ? RuleIdentity.ForApp($"{path}#tb:{remoteIp}", FirewallDirection.Outbound)
+                    : RuleIdentity.ForApp(path, FirewallDirection.Outbound),
+                AppPath = path,
+                Direction = FirewallDirection.Outbound,
+                Action = FirewallAction.Block,
+                Profiles = FirewallProfile.Domain | FirewallProfile.Private | FirewallProfile.Public,
+                Protocol = ParseProtocol("Any"),
+                RemoteAddresses = hasRemoteIp ? [remoteIp!] : Array.Empty<string>(),
+                Enabled = true,
+                CreatedBy = "Axiom ThreatShield",
+                Description = $"ThreatShield auto-block: {reason}",
+            };
+
+            var result = await _client
+                .SendAsync<RuleApplyResult>(IpcCommandTypes.RuleApply, spec, CancellationToken.None)
+                .ConfigureAwait(false);
+            return result.Success;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     [RelayCommand(CanExecute = nameof(CanApplyNewRule))]
     private async Task ApplyNewRuleAsync()
     {

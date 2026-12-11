@@ -162,7 +162,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             _shellActions,
             serviceClient,
             listenerInspector);
-        ThreatShield = new ThreatShieldPageViewModel();
+        ThreatShield = new ThreatShieldPageViewModel(
+            onBlockThreatEndpoint: (appPath, remoteIp, reason) =>
+                Firewall.TryAutoBlockThreatEndpointAsync(appPath, remoteIp, reason));
         Agents = new AgentsPageViewModel(
             Security,
             agentSessions,
