@@ -176,9 +176,13 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     public ObservableCollection<QuarantinedFileEntry> QuarantinedItems { get; } = new();
 
+    public ObservableCollection<AllowedHashEntry> AllowedHashes { get; } = new();
+
     public bool HasQuarantinedItems => QuarantinedItems.Count > 0;
 
     public bool HasNoQuarantinedItems => QuarantinedItems.Count == 0;
+
+    public bool HasAllowedHashes => AllowedHashes.Count > 0;
 
     public bool IsDownloadsWatching => _downloadsWatcher?.IsWatching ?? false;
 
@@ -788,6 +792,13 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             return;
         }
 
+        // Respect permanent user Restore & Trust SHA-256 allowlist
+        if (_quarantineStore.IsAllowedHash(sha256Hex))
+        {
+            _auditStore.RecordCleanCheck();
+            return;
+        }
+
         var fileName = Path.GetFileName(filePath);
         var indicator = $"ioc:hash:{sha256Hex.Trim().ToLowerInvariant()}";
         if (_liveCommunityFlags.TryGetValue(indicator, out var liveCat))
@@ -821,6 +832,13 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     {
         if (_disposed)
         {
+            return;
+        }
+
+        if (indicator.StartsWith("ioc:hash:", StringComparison.OrdinalIgnoreCase) &&
+            _quarantineStore.IsAllowedHash(indicator))
+        {
+            _auditStore.RecordCleanCheck();
             return;
         }
 
@@ -947,6 +965,17 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
     }
 
+    [RelayCommand]
+    private void RevokeAllowedHash(AllowedHashEntry? entry)
+    {
+        if (entry is null) return;
+        if (_quarantineStore.RevokeAllowedHash(entry.Sha256))
+        {
+            HasQuarantineStatus = true;
+            QuarantineStatusText = $"Revoked local trust for '{entry.FileName}' ({entry.ShortSha256}).";
+        }
+    }
+
     private void RefreshQuarantineList()
     {
         QuarantinedItems.Clear();
@@ -955,8 +984,15 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             QuarantinedItems.Add(item);
         }
 
+        AllowedHashes.Clear();
+        foreach (var allowed in _quarantineStore.GetAllowedHashes())
+        {
+            AllowedHashes.Add(allowed);
+        }
+
         OnPropertyChanged(nameof(HasQuarantinedItems));
         OnPropertyChanged(nameof(HasNoQuarantinedItems));
+        OnPropertyChanged(nameof(HasAllowedHashes));
     }
 
     private void OnRansomwareAlert(RansomwareAlert alert)

@@ -85,8 +85,8 @@ public sealed class AvaloniaPageTests
             [
                 "Agent Dashboard",
                 "ThreatShield Dashboard",
-                "Network Dashboard",
                 "Privacy Dashboard",
+                "Network Dashboard",
                 "Agent Protection",
                 "Agent Activity",
                 "Agent Health",
@@ -356,11 +356,11 @@ public sealed class AvaloniaPageTests
     [InlineData("PROTECTED", true, false, false)]
     [InlineData("VERIFIED BLOCKING", true, false, false)]
     [InlineData("HOOK LOADED", true, false, false)]
-    [InlineData("HOOK INSTALLED", false, true, false)]
+    [InlineData("HOOK INSTALLED", true, false, false)]
     [InlineData("TRUST REQUIRED", false, true, false)]
     [InlineData("DETECTED", false, true, false)]
     [InlineData("AUDIT ONLY", false, true, false)]
-    [InlineData("DEGRADED", false, false, true)]
+    [InlineData("DEGRADED", false, true, false)]
     [InlineData("OFFLINE", false, false, true)]
     [InlineData("FAIL", false, false, true)]
     [InlineData("NOT DETECTED", false, false, false)]

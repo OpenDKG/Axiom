@@ -235,7 +235,8 @@
                       <controls:AxiomSelectableTextBlock Text="{Binding Reason}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                      <Button Content="Restore" Padding="9,4" FontSize="11"
+                      <Button Content="Restore &amp; Trust" Padding="9,4" FontSize="11"
+                              ToolTip.Tip="Restore this file and permanently trust its SHA-256 hash locally so Axiom won't re-quarantine it."
                               Command="{Binding $parent[ListBox].DataContext.RestoreQuarantinedCommand}"
                               CommandParameter="{Binding}" />
                       <Button Content="Delete" Classes="danger" Padding="9,4" FontSize="11"
@@ -247,6 +248,27 @@
               </DataTemplate>
             </ListBox.ItemTemplate>
           </ListBox>
+          <StackPanel IsVisible="{Binding HasAllowedHashes}" Spacing="6" Margin="0,4,0,0">
+            <controls:AxiomSelectableTextBlock Text="PERMANENTLY TRUSTED FILE HASHES (ALLOWLIST)" Classes="kpi-label" />
+            <ItemsControl ItemsSource="{Binding AllowedHashes}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="6" Margin="0,0,0,4" Padding="8,5" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="1">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <controls:AxiomSelectableTextBlock Text="{Binding FileName}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.Success}" />
+                        <controls:AxiomSelectableTextBlock Text="{Binding ShortSha256}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" />
+                        <controls:AxiomSelectableTextBlock Text="{Binding TimeLabel}" FontSize="10" Foreground="{DynamicResource Axiom.TextMuted}" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Content="Revoke" Padding="8,2" FontSize="10.5"
+                              Command="{Binding $parent[ItemsControl].DataContext.RevokeAllowedHashCommand}"
+                              CommandParameter="{Binding}" />
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
         </StackPanel>
       </Border>
 

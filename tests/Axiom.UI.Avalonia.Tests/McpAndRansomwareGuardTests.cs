@@ -118,4 +118,39 @@ public sealed class McpAndRansomwareGuardTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void Quarantine_RestoreAndTrust_PermanentlyAllowsSha256_UntilRevoked()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "axiom-quar-trust-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var store = new LocalQuarantineStore(tempDir);
+            var sampleFile = Path.Combine(tempDir, "tool.bin");
+            File.WriteAllText(sampleFile, "custom user utility binary payload");
+
+            var q = store.QuarantineFile(sampleFile, "Test hit", killRunningProcess: false);
+            Assert.True(q.Success);
+            Assert.NotNull(q.Entry);
+            Assert.False(store.IsAllowedHash(q.Entry!.Sha256));
+
+            var restored = store.RestoreFile(q.Entry.Id, trustHash: true);
+            Assert.True(restored.Success);
+            Assert.True(File.Exists(sampleFile));
+            Assert.True(store.IsAllowedHash(q.Entry.Sha256));
+            Assert.True(store.IsAllowedHash($"ioc:hash:{q.Entry.Sha256}"));
+
+            // Persists across reload
+            var reloaded = new LocalQuarantineStore(tempDir);
+            Assert.True(reloaded.IsAllowedHash(q.Entry.Sha256));
+
+            Assert.True(reloaded.RevokeAllowedHash(q.Entry.Sha256));
+            Assert.False(reloaded.IsAllowedHash(q.Entry.Sha256));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
 }

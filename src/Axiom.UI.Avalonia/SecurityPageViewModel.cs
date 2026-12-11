@@ -160,11 +160,11 @@ public sealed record ProtectedAgent(string Kind, string Target, string Status, s
     /// Traffic-light tone for the status badge. Green means the hook is loaded or verified,
     /// orange means it is installed but still needs trust or a test, red means the guard failed.
     /// </summary>
-    public bool ToneOk => Status is "PROTECTED" or "VERIFIED BLOCKING" or "HOOK LOADED";
+    public bool ToneOk => Status is "PROTECTED" or "VERIFIED BLOCKING" or "HOOK LOADED" or "HOOK INSTALLED";
 
-    public bool ToneWarn => Status is "HOOK INSTALLED" or "TRUST REQUIRED" or "DETECTED" or "AUDIT ONLY" or "TESTING";
+    public bool ToneWarn => Status is "DEGRADED" or "TRUST REQUIRED" or "DETECTED" or "AUDIT ONLY" or "TESTING";
 
-    public bool ToneFail => Status is "DEGRADED" or "OFFLINE" or "FAIL" or "NOT CONNECTED";
+    public bool ToneFail => Status is "OFFLINE" or "FAIL" or "NOT CONNECTED";
 
     public bool ToneIdle => !ToneOk && !ToneWarn && !ToneFail;
 

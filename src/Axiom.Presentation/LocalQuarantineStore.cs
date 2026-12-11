@@ -24,6 +24,15 @@ public sealed record QuarantinedFileEntry(
         : $"{Math.Max(1, SizeBytes / 1024)} KB";
 }
 
+public sealed record AllowedHashEntry(
+    string Sha256,
+    string FileName,
+    DateTimeOffset AllowedUtc)
+{
+    public string ShortSha256 => Sha256.Length > 14 ? Sha256[..14] + "…" : Sha256;
+    public string TimeLabel => AllowedUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
+}
+
 public sealed record QuarantineResult(bool Success, string Message, QuarantinedFileEntry? Entry = null);
 
 /// <summary>
@@ -51,6 +60,7 @@ public sealed class LocalQuarantineStore
 
     private readonly object _gate = new();
     private readonly List<QuarantinedFileEntry> _entries = new();
+    private readonly List<AllowedHashEntry> _allowedHashes = new();
 
     public LocalQuarantineStore(string? localAppData = null)
     {
@@ -65,12 +75,15 @@ public sealed class LocalQuarantineStore
 
         QuarantineDirectory = Path.Combine(baseDir, "Axiom", "Quarantine");
         IndexPath = Path.Combine(QuarantineDirectory, "quarantine-index.json");
+        AllowlistPath = Path.Combine(QuarantineDirectory, "allowlist.json");
         LoadExisting();
     }
 
     public string QuarantineDirectory { get; }
 
     public string IndexPath { get; }
+
+    public string AllowlistPath { get; }
 
     public event EventHandler? Updated;
 
@@ -80,6 +93,88 @@ public sealed class LocalQuarantineStore
         {
             return _entries.ToArray();
         }
+    }
+
+    public IReadOnlyList<AllowedHashEntry> GetAllowedHashes()
+    {
+        lock (_gate)
+        {
+            return _allowedHashes.ToArray();
+        }
+    }
+
+    public bool IsAllowedHash(string? sha256)
+    {
+        var clean = NormalizeSha256(sha256);
+        if (string.IsNullOrEmpty(clean))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            return _allowedHashes.Any(e => string.Equals(e.Sha256, clean, StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    public void AllowHash(string sha256, string fileName)
+    {
+        var clean = NormalizeSha256(sha256);
+        if (string.IsNullOrEmpty(clean))
+        {
+            return;
+        }
+
+        lock (_gate)
+        {
+            _allowedHashes.RemoveAll(e => string.Equals(e.Sha256, clean, StringComparison.OrdinalIgnoreCase));
+            _allowedHashes.Insert(0, new AllowedHashEntry(clean, string.IsNullOrWhiteSpace(fileName) ? "Trusted file" : fileName.Trim(), DateTimeOffset.UtcNow));
+            SaveAllowlistLocked();
+        }
+
+        Updated?.Invoke(this, EventArgs.Empty);
+    }
+
+    public bool RevokeAllowedHash(string sha256)
+    {
+        var clean = NormalizeSha256(sha256);
+        if (string.IsNullOrEmpty(clean))
+        {
+            return false;
+        }
+
+        bool removed;
+        lock (_gate)
+        {
+            removed = _allowedHashes.RemoveAll(e => string.Equals(e.Sha256, clean, StringComparison.OrdinalIgnoreCase)) > 0;
+            if (removed)
+            {
+                SaveAllowlistLocked();
+            }
+        }
+
+        if (removed)
+        {
+            Updated?.Invoke(this, EventArgs.Empty);
+        }
+
+        return removed;
+    }
+
+    private static string NormalizeSha256(string? raw)
+    {
+        var s = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        if (s.StartsWith("ioc:hash:", StringComparison.Ordinal))
+        {
+            s = s["ioc:hash:".Length..];
+        }
+
+        if (s.StartsWith("sha256:", StringComparison.Ordinal))
+        {
+            s = s["sha256:".Length..];
+        }
+
+        return s;
     }
 
     public static bool IsProtectedSystemPath(string path)
@@ -179,7 +274,7 @@ public sealed class LocalQuarantineStore
         }
     }
 
-    public QuarantineResult RestoreFile(string id)
+    public QuarantineResult RestoreFile(string id, bool trustHash = true)
     {
         QuarantinedFileEntry? entry;
         lock (_gate)
@@ -214,8 +309,14 @@ public sealed class LocalQuarantineStore
             }
 
             File.Move(quarPath, dest, overwrite: false);
+            if (trustHash && !string.IsNullOrWhiteSpace(entry.Sha256))
+            {
+                AllowHash(entry.Sha256, entry.FileName);
+            }
+
             RemoveEntry(entry.Id);
-            return new QuarantineResult(true, $"Restored '{entry.FileName}' to {dest}.");
+            var suffix = trustHash ? " (SHA-256 permanently trusted locally)." : ".";
+            return new QuarantineResult(true, $"Restored '{entry.FileName}' to {dest}{suffix}");
         }
         catch (Exception ex)
         {
@@ -300,20 +401,34 @@ public sealed class LocalQuarantineStore
     {
         try
         {
-            if (!File.Exists(IndexPath))
+            if (File.Exists(IndexPath))
             {
-                return;
-            }
-
-            var list = JsonSerializer.Deserialize<List<QuarantinedFileEntry>>(File.ReadAllText(IndexPath), JsonOptions);
-            if (list is not null)
-            {
-                _entries.AddRange(list);
+                var list = JsonSerializer.Deserialize<List<QuarantinedFileEntry>>(File.ReadAllText(IndexPath), JsonOptions);
+                if (list is not null)
+                {
+                    _entries.AddRange(list);
+                }
             }
         }
         catch
         {
             // Start clean if index is unreadable.
+        }
+
+        try
+        {
+            if (File.Exists(AllowlistPath))
+            {
+                var allowed = JsonSerializer.Deserialize<List<AllowedHashEntry>>(File.ReadAllText(AllowlistPath), JsonOptions);
+                if (allowed is not null)
+                {
+                    _allowedHashes.AddRange(allowed);
+                }
+            }
+        }
+        catch
+        {
+            // Start clean if allowlist is unreadable.
         }
     }
 
@@ -328,6 +443,20 @@ public sealed class LocalQuarantineStore
         catch
         {
             // Never crash UI on index write errors.
+        }
+    }
+
+    private void SaveAllowlistLocked()
+    {
+        try
+        {
+            Directory.CreateDirectory(QuarantineDirectory);
+            var json = JsonSerializer.Serialize(_allowedHashes, JsonOptions);
+            File.WriteAllText(AllowlistPath, json + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+        catch
+        {
+            // Never crash UI on allowlist write errors.
         }
     }
 }

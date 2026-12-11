@@ -139,7 +139,7 @@
                           <MenuItem Header="Copy domain"
                                     Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CopyBlockedDomainCommand}"
                                     CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext}" />
-                          <MenuItem Header="Check in Blackbox graph"
+                          <MenuItem Header="Check &amp; sync in ThreatBridge graph"
                                     Command="{Binding $parent[ContextMenu].PlacementTarget.Tag.CheckGraphCommand}"
                                     CommandParameter="{Binding $parent[ContextMenu].PlacementTarget.DataContext.Latest}" />
                           <Separator />
@@ -164,7 +164,7 @@
                       <controls:AxiomSelectableTextBlock Grid.Column="4" Text="{Binding LastLocalDateTimeText}" Classes="mono" FontSize="10.5"
                                                          Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
                       <Button Grid.Column="5" Content="Graph" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"
-                              ToolTip.Tip="Look up this domain in the local Blackbox graph (read-only)."
+                              ToolTip.Tip="Check this domain in Cloudflare ThreatBridge (submits as a deduplicated privacy FLAG if not yet tracked)."
                               Command="{Binding $parent[UserControl].DataContext.PrivacyShield.CheckGraphCommand}"
                               CommandParameter="{Binding Latest}" />
                       <Button Grid.Column="6" Content="Allow" Padding="8,2" Margin="4,0,0,0" FontSize="10.5"

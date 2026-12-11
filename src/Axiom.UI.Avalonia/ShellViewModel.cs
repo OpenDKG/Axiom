@@ -233,8 +233,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         [
             AgentDashboard,
             ThreatShield,
-            Overview,
             PrivacyOverview,
+            Overview,
             Agents,
             AgentStats,
             AgentHealth,
