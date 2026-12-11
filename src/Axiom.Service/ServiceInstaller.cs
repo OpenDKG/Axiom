@@ -152,7 +152,8 @@ internal static class ServiceInstaller
         // Existing installs keep their old binPath after sc create returns 1073.
         _ = RunSc($"config {ServiceInfo.ServiceName} binPath= \"\\\"{target}\\\"\"");
         _ = RunSc($"description {ServiceInfo.ServiceName} \"Axiom - Free Open-Source Network & AI Agent Security\"");
-        _ = RunSc($"failure {ServiceInfo.ServiceName} reset= 86400 actions= restart/5000");
+        _ = RunSc($"failure {ServiceInfo.ServiceName} reset= 86400 actions= restart/1000/restart/2000/restart/5000");
+        _ = RunSc($"failureflag {ServiceInfo.ServiceName} 1");
         var start = RunSc($"start {ServiceInfo.ServiceName}");
         if (start is 2 or 1053)
         {

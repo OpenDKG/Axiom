@@ -110,4 +110,32 @@ public sealed class ThreatShieldDashboardTests
 
         Assert.Null(LocalThreatHeuristics.EvaluateCommandLine("git status", "git.exe"));
     }
+
+    [Fact]
+    public void TamperSentinel_detects_unclean_previous_shutdown_and_clears_on_clean_stop()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "axiom-tamper-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var sentinel = new TamperSentinel(tempRoot);
+            Directory.CreateDirectory(Path.GetDirectoryName(sentinel.SentinelPath)!);
+            File.WriteAllText(sentinel.SentinelPath, """{"running":true,"cleanStop":false,"pid":999999,"startedUtc":"2026-12-11T10:00:00Z"}""");
+
+            var unclean = sentinel.MarkStartedAndCheckUncleanPrevious(out var detail);
+            Assert.True(unclean);
+            Assert.NotNull(detail);
+            Assert.Contains("999999", detail, StringComparison.Ordinal);
+
+            sentinel.MarkCleanShutdown();
+            var afterClean = sentinel.MarkStartedAndCheckUncleanPrevious(out _);
+            Assert.False(afterClean);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
 }

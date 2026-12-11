@@ -30,6 +30,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenEndpoints = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _liveCommunityFlags = new(StringComparer.OrdinalIgnoreCase);
     private readonly DownloadsThreatWatcher? _downloadsWatcher;
+    private readonly TamperSentinel _tamperSentinel;
     private volatile ThreatBridgeBloomFilter? _bloom;
     private bool _disposed;
     private string _mode;
@@ -119,6 +120,17 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         if (enableDownloadsWatcher)
         {
             _downloadsWatcher = new DownloadsThreatWatcher(InspectDownloadedFileHashAsync, downloadsPath);
+        }
+
+        _tamperSentinel = new TamperSentinel();
+        if (_tamperSentinel.MarkStartedAndCheckUncleanPrevious(out var tamperDetail) && !string.IsNullOrWhiteSpace(tamperDetail))
+        {
+            _auditStore.RecordHit(
+                "ioc:behavior:axiom-unclean-termination",
+                "security:spyware",
+                "FLAGGED",
+                "Tamper Sentinel",
+                tamperDetail);
         }
 
         _auditStore.Updated += OnAuditStoreUpdated;
@@ -780,6 +792,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     public void Dispose()
     {
         _disposed = true;
+        _tamperSentinel.MarkCleanShutdown();
         _downloadsWatcher?.Dispose();
         _auditStore.Updated -= OnAuditStoreUpdated;
         _http.Dispose();

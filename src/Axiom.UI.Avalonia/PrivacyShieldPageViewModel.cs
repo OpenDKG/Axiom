@@ -609,11 +609,73 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
             return;
         }
 
+        var domain = (row.Domain ?? string.Empty).Trim().TrimEnd('.').ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(domain))
+        {
+            return;
+        }
+
+        var indicator = $"ioc:domain:{domain}";
+        var relayBase = (Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
+            ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
+            ?? ThreatBridgeModeStore.DefaultRelayBaseUrl).Trim().TrimEnd('/');
+
+        string threatBridgeNote;
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(4) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("Axiom-ThreatBridge/0.1");
+            using var checkResp = await http
+                .GetAsync($"{relayBase}/v1/check?indicator={Uri.EscapeDataString(indicator)}")
+                .ConfigureAwait(true);
+            if (checkResp.IsSuccessStatusCode)
+            {
+                var body = await checkResp.Content.ReadAsStringAsync().ConfigureAwait(true);
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                var verdict = doc.RootElement.TryGetProperty("verdict", out var v) ? (v.GetString() ?? "unknown") : "unknown";
+                var cat = doc.RootElement.TryGetProperty("policy_category", out var c) ? (c.GetString() ?? "privacy:tracker") : "privacy:tracker";
+                if (!string.Equals(verdict, "unknown", StringComparison.OrdinalIgnoreCase))
+                {
+                    threatBridgeNote = $"ThreatBridge: ALREADY TRACKED ({verdict.ToUpperInvariant()} · {cat}) — no duplicate submitted.";
+                }
+                else
+                {
+                    var submitJson = System.Text.Json.JsonSerializer.Serialize(new
+                    {
+                        identifier = indicator,
+                        source_id = "axiom",
+                        kind = "tracker",
+                        policy_category = "privacy:tracker",
+                        severity = "low",
+                        evidence = new
+                        {
+                            detector = "axiom-privacy-shield",
+                            blocked_category = "privacy:tracker",
+                            observed_utc = DateTimeOffset.UtcNow.ToString("O"),
+                        },
+                    });
+                    using var content = new System.Net.Http.StringContent(submitJson, System.Text.Encoding.UTF8, "application/json");
+                    using var subResp = await http.PostAsync($"{relayBase}/v1/submit", content).ConfigureAwait(true);
+                    threatBridgeNote = subResp.IsSuccessStatusCode
+                        ? "ThreatBridge: NEW domain submitted as deduplicated privacy FLAG to shared graph."
+                        : "ThreatBridge: not present yet (submission skipped).";
+                }
+            }
+            else
+            {
+                threatBridgeNote = $"ThreatBridge relay unavailable (HTTP {(int)checkResp.StatusCode}).";
+            }
+        }
+        catch
+        {
+            threatBridgeNote = "ThreatBridge relay offline (fail-open).";
+        }
+
         var result = await _graphLookup
             .LookupDomainAsync(row.Domain, CancellationToken.None)
             .ConfigureAwait(true);
         await _ui
-            .ShowMessageAsync("Local threat graph lookup", result.Describe(), CancellationToken.None)
+            .ShowMessageAsync("ThreatBridge & Local Graph Lookup", $"{threatBridgeNote}\n\n{result.Describe()}", CancellationToken.None)
             .ConfigureAwait(true);
     }
 
