@@ -45,18 +45,27 @@
             <TextBlock Text="AGENT DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="Open" Command="{Binding OpenAgentsCommand}" Padding="7,2" FontSize="10" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
-            <TextBlock Text="Sessions" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Column="1" Text="{Binding Agents.SessionCount}" FontSize="12.5" FontWeight="SemiBold"
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Mode" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Content="Block" Classes="segment" Classes.primary="{Binding Agents.Security.BlackboxModeIsBlock}"
+                        Command="{Binding Agents.Security.SetBlackboxModeCommand}" CommandParameter="block" Padding="5,1" FontSize="9.5" />
+                <Button Content="Audit" Classes="segment" Classes.primary="{Binding Agents.Security.BlackboxModeIsAudit}"
+                        Command="{Binding Agents.Security.SetBlackboxModeCommand}" CommandParameter="audit" Padding="5,1" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="1" Text="Sessions" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Agents.SessionCount}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <TextBlock Grid.Row="1" Text="Tool calls" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Agents.ToolCallCount}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="2" Text="Tool calls" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Agents.ToolCallCount}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <TextBlock Grid.Row="2" Text="Blocked" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Agents.BlockSummary.Blocked}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="3" Text="Blocked" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Agents.BlockSummary.Blocked}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.Critical}" />
-            <TextBlock Grid.Row="3" Text="Flagged" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Agents.FlaggedFindingCount}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="4" Text="Flagged" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Agents.FlaggedFindingCount}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.Warning}" />
           </Grid>
         </StackPanel>
@@ -97,18 +106,27 @@
             <TextBlock Text="NETWORK OVERVIEW" Classes="kpi-label" VerticalAlignment="Center" />
             <Button Grid.Column="1" Content="Open" Command="{Binding OpenNetworkOverviewCommand}" Padding="7,2" FontSize="10" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
-            <TextBlock Text="Active sockets" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Column="1" Text="{Binding Overview.ConnectionsText}" FontSize="12.5" FontWeight="SemiBold"
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
+            <TextBlock Text="Firewall" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Content="On" Classes="segment" Classes.primary="{Binding Firewall.ShieldEnabled}"
+                        Command="{Binding Firewall.SetShieldOnCommand}" Padding="6,1" FontSize="9.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding !Firewall.ShieldEnabled}"
+                        Command="{Binding Firewall.SetShieldOffCommand}" Padding="6,1" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="1" Text="Active sockets" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Overview.ConnectionsText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <TextBlock Grid.Row="1" Text="Processes" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Overview.ProcessesText}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="2" Text="Processes" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Overview.ProcessesText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <TextBlock Grid.Row="2" Text="Loopback" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Overview.LoopbackText}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="3" Text="Loopback" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Overview.LoopbackText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <TextBlock Grid.Row="3" Text="Throughput" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Overview.DownloadText}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="4" Text="Throughput" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Overview.DownloadText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.Download}" />
           </Grid>
         </StackPanel>
@@ -121,15 +139,23 @@
             <Button Grid.Column="1" Content="Open" Command="{Binding OpenPrivacyCommand}" Padding="7,2" FontSize="10" />
           </Grid>
           <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
-            <TextBlock Text="Active rules" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Column="1" Text="{Binding PrivacyShield.RuleCountText}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Text="DNS" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+            <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="1">
+                <Button Content="Block" Classes="segment" Classes.primary="{Binding PrivacyShield.IsProtectionOn}"
+                        IsEnabled="{Binding !PrivacyShield.IsBusy}"
+                        Command="{Binding PrivacyShield.SetProtectionOnCommand}" Padding="5,1" FontSize="9.5" />
+                <Button Content="Off" Classes="segment" Classes.primary="{Binding !PrivacyShield.IsProtectionOn}"
+                        IsEnabled="{Binding !PrivacyShield.IsBusy}"
+                        Command="{Binding PrivacyShield.SetProtectionOffCommand}" Padding="6,1" FontSize="9.5" />
+              </StackPanel>
+            </Border>
+            <TextBlock Grid.Row="1" Text="Active rules" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PrivacyShield.RuleCountText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <TextBlock Grid.Row="1" Text="Queries" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding PrivacyShield.QueriesCountText}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="2" Text="Queries" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PrivacyShield.QueriesCountText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <TextBlock Grid.Row="2" Text="Allowed" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding PrivacyShield.AllowedCountText}" FontSize="12.5" FontWeight="SemiBold"
-                       Foreground="{DynamicResource Axiom.Success}" />
             <TextBlock Grid.Row="3" Text="Blocked" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
             <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PrivacyShield.BlockedCountText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.Critical}" />
