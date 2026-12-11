@@ -12,11 +12,13 @@ public sealed record ThreatShieldHitRecord(
     string Category,
     string Decision,
     string ProcessOrSource,
-    string Detail)
+    string Detail,
+    string? FilePath = null)
 {
     public string TimeLabel => TimestampUtc.ToLocalTime().ToString("HH:mm:ss", CultureInfo.InvariantCulture);
     public bool IsBlocked => string.Equals(Decision, "BLOCKED", StringComparison.OrdinalIgnoreCase);
     public bool IsFlagged => string.Equals(Decision, "FLAGGED", StringComparison.OrdinalIgnoreCase);
+    public bool CanQuarantine => !string.IsNullOrWhiteSpace(FilePath);
 }
 
 public sealed record ThreatShieldSnapshot(
@@ -77,7 +79,8 @@ public sealed class ThreatShieldAuditStore
         string category,
         string decision,
         string processOrSource,
-        string detail)
+        string detail,
+        string? filePath = null)
     {
         var normalizedCategory = NormalizeCategoryLabel(category);
         var normalizedDecision = (decision ?? "AUDITED").Trim().ToUpperInvariant();
@@ -87,7 +90,8 @@ public sealed class ThreatShieldAuditStore
             normalizedCategory,
             normalizedDecision,
             string.IsNullOrWhiteSpace(processOrSource) ? "Axiom Threat Shield" : processOrSource.Trim(),
-            (detail ?? string.Empty).Trim());
+            (detail ?? string.Empty).Trim(),
+            string.IsNullOrWhiteSpace(filePath) ? null : filePath.Trim());
 
         lock (_gate)
         {

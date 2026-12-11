@@ -25,6 +25,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 {
     private readonly ThreatBridgeModeStore _modeStore;
     private readonly ThreatShieldAuditStore _auditStore;
+    private readonly LocalQuarantineStore _quarantineStore;
     private readonly HttpClient _http;
     private readonly string _relayBaseUrl;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenEndpoints = new(StringComparer.OrdinalIgnoreCase);
@@ -92,15 +93,26 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     [ObservableProperty]
     private bool _hasLookupResult;
 
+    [ObservableProperty]
+    private string _quarantinePathInput = string.Empty;
+
+    [ObservableProperty]
+    private string _quarantineStatusText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasQuarantineStatus;
+
     public ThreatShieldPageViewModel(
         ThreatBridgeModeStore? modeStore = null,
         ThreatShieldAuditStore? auditStore = null,
         bool enableDownloadsWatcher = true,
-        string? downloadsPath = null)
+        string? downloadsPath = null,
+        LocalQuarantineStore? quarantineStore = null)
         : base("ThreatShield Dashboard", "Cloud threat shield, verified sync & live hit dashboard", "T")
     {
         _modeStore = modeStore ?? new ThreatBridgeModeStore();
         _auditStore = auditStore ?? new ThreatShieldAuditStore();
+        _quarantineStore = quarantineStore ?? new LocalQuarantineStore();
         _mode = _modeStore.GetMode();
         _relayBaseUrl = (Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
             ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
@@ -134,9 +146,17 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
 
         _auditStore.Updated += OnAuditStoreUpdated;
+        _quarantineStore.Updated += OnQuarantineStoreUpdated;
         RefreshAuditSnapshot();
+        RefreshQuarantineList();
         _ = RefreshStatusAsync();
     }
+
+    public ObservableCollection<QuarantinedFileEntry> QuarantinedItems { get; } = new();
+
+    public bool HasQuarantinedItems => QuarantinedItems.Count > 0;
+
+    public bool HasNoQuarantinedItems => QuarantinedItems.Count == 0;
 
     public bool IsDownloadsWatching => _downloadsWatcher?.IsWatching ?? false;
 
@@ -192,6 +212,57 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     [RelayCommand]
     private void ClearHits() => _auditStore.Clear();
+
+    [RelayCommand]
+    private void QuarantineFileFromInput()
+    {
+        var res = _quarantineStore.QuarantineFile(QuarantinePathInput, "Manual quarantine from ThreatShield Dashboard");
+        HasQuarantineStatus = true;
+        QuarantineStatusText = res.Message;
+        if (res.Success)
+        {
+            QuarantinePathInput = string.Empty;
+        }
+    }
+
+    [RelayCommand]
+    private void QuarantineHit(ThreatShieldHitRecord? hit)
+    {
+        if (hit is null || string.IsNullOrWhiteSpace(hit.FilePath))
+        {
+            return;
+        }
+
+        var res = _quarantineStore.QuarantineFile(hit.FilePath, $"Quarantined from {hit.Category} hit ({hit.Indicator})");
+        HasQuarantineStatus = true;
+        QuarantineStatusText = res.Message;
+    }
+
+    [RelayCommand]
+    private void RestoreQuarantined(QuarantinedFileEntry? entry)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        var res = _quarantineStore.RestoreFile(entry.Id);
+        HasQuarantineStatus = true;
+        QuarantineStatusText = res.Message;
+    }
+
+    [RelayCommand]
+    private void DeleteQuarantined(QuarantinedFileEntry? entry)
+    {
+        if (entry is null)
+        {
+            return;
+        }
+
+        var res = _quarantineStore.DeletePermanently(entry.Id);
+        HasQuarantineStatus = true;
+        QuarantineStatusText = res.Message;
+    }
 
     [RelayCommand]
     private async Task RefreshStatusAsync()
@@ -674,7 +745,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 liveCat,
                 "FLAGGED",
                 $"Downloads Watcher ({fileName})",
-                "Matched fresh community FLAG shared across Axiom ThreatBridge nodes.");
+                "Matched fresh community FLAG shared across Axiom ThreatBridge nodes.",
+                filePath);
             return;
         }
 
@@ -685,10 +757,10 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             return;
         }
 
-        await VerifyBloomHitAsync(indicator, $"Downloads Watcher ({fileName})").ConfigureAwait(false);
+        await VerifyBloomHitAsync(indicator, $"Downloads Watcher ({fileName})", filePath).ConfigureAwait(false);
     }
 
-    private async Task VerifyBloomHitAsync(string indicator, string processOrSource)
+    private async Task VerifyBloomHitAsync(string indicator, string processOrSource, string? filePath = null)
     {
         if (_disposed)
         {
@@ -726,7 +798,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 category,
                 decision,
                 processOrSource,
-                $"Realtime ThreatBridge match ({verdict.ToUpperInvariant()}) in {ModeBadge} mode.");
+                $"Realtime ThreatBridge match ({verdict.ToUpperInvariant()}) in {ModeBadge} mode.",
+                filePath);
         }
         catch
         {
@@ -789,12 +862,37 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal;
     }
 
+    private void OnQuarantineStoreUpdated(object? sender, EventArgs e)
+    {
+        if (Dispatcher.UIThread.CheckAccess())
+        {
+            RefreshQuarantineList();
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(RefreshQuarantineList);
+        }
+    }
+
+    private void RefreshQuarantineList()
+    {
+        QuarantinedItems.Clear();
+        foreach (var item in _quarantineStore.GetEntries())
+        {
+            QuarantinedItems.Add(item);
+        }
+
+        OnPropertyChanged(nameof(HasQuarantinedItems));
+        OnPropertyChanged(nameof(HasNoQuarantinedItems));
+    }
+
     public void Dispose()
     {
         _disposed = true;
         _tamperSentinel.MarkCleanShutdown();
         _downloadsWatcher?.Dispose();
         _auditStore.Updated -= OnAuditStoreUpdated;
+        _quarantineStore.Updated -= OnQuarantineStoreUpdated;
         _http.Dispose();
     }
 }

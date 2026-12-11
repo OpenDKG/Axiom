@@ -138,4 +138,54 @@ public sealed class ThreatShieldDashboardTests
             }
         }
     }
+
+    [Fact]
+    public void LocalQuarantineStore_quarantines_restores_deletes_and_blocks_system_paths()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "axiom-quar-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(tempRoot);
+            var store = new LocalQuarantineStore(tempRoot);
+
+            // Safety guard: OS system path must be refused
+            var sysRes = store.QuarantineFile(
+                OperatingSystem.IsWindows() ? @"C:\Windows\System32\cmd.exe" : "/bin/sh",
+                "test",
+                killRunningProcess: false);
+            Assert.False(sysRes.Success);
+
+            // Create a fake suspicious file and quarantine it
+            var sampleFile = Path.Combine(tempRoot, "dropper.exe");
+            File.WriteAllText(sampleFile, "fake-malware-payload-123");
+
+            var qRes = store.QuarantineFile(sampleFile, "ThreatBridge match", killRunningProcess: false);
+            Assert.True(qRes.Success);
+            Assert.NotNull(qRes.Entry);
+            Assert.False(File.Exists(sampleFile));
+            Assert.Single(store.GetEntries());
+
+            // Restore and verify identical contents
+            var rRes = store.RestoreFile(qRes.Entry.Id);
+            Assert.True(rRes.Success);
+            Assert.True(File.Exists(sampleFile));
+            Assert.Equal("fake-malware-payload-123", File.ReadAllText(sampleFile));
+            Assert.Empty(store.GetEntries());
+
+            // Quarantine again and permanently delete
+            var qRes2 = store.QuarantineFile(sampleFile, "Confirmed threat", killRunningProcess: false);
+            Assert.True(qRes2.Success);
+            var dRes = store.DeletePermanently(qRes2.Entry!.Id);
+            Assert.True(dRes.Success);
+            Assert.False(File.Exists(sampleFile));
+            Assert.Empty(store.GetEntries());
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
 }

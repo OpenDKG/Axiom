@@ -186,7 +186,62 @@
                       <controls:AxiomSelectableTextBlock Text="{Binding Indicator}" Classes="mono" FontSize="11.5" Foreground="{DynamicResource Axiom.TextPrimary}" TextTrimming="CharacterEllipsis" />
                       <controls:AxiomSelectableTextBlock Text="{Binding Detail}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
-                    <controls:AxiomSelectableTextBlock Grid.Column="4" Text="{Binding ProcessOrSource}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <controls:AxiomSelectableTextBlock Text="{Binding ProcessOrSource}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+                      <Button Content="Quarantine" Classes="danger" Padding="8,2" FontSize="10"
+                              IsVisible="{Binding CanQuarantine}"
+                              Command="{Binding $parent[ListBox].DataContext.QuarantineHitCommand}"
+                              CommandParameter="{Binding}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </StackPanel>
+      </Border>
+
+      <!-- Safe Local Quarantine (user-initiated, always reversible) -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <StackPanel Spacing="2">
+            <controls:AxiomSelectableTextBlock Text="Safe Quarantine Vault" Classes="section-title" />
+            <controls:AxiomSelectableTextBlock Text="Isolate suspicious files (stops matching process, strips execute rights, renames to .quar). Files are never auto-deleted — Restore or Delete permanently anytime."
+                                               FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" Text="{Binding QuarantinePathInput}" PlaceholderText="Full path to suspicious file (e.g. C:\Users\...\Downloads\suspect.exe)" />
+            <Button Grid.Column="1" Content="Quarantine File" Classes="danger" Padding="12,6" FontSize="11.5" Command="{Binding QuarantineFileFromInputCommand}" />
+          </Grid>
+          <Border IsVisible="{Binding HasQuarantineStatus}" Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="6" Padding="10,7">
+            <controls:AxiomSelectableTextBlock Text="{Binding QuarantineStatusText}" FontSize="11.5" Foreground="{DynamicResource Axiom.TextPrimary}" TextWrapping="Wrap" />
+          </Border>
+          <Border IsVisible="{Binding HasNoQuarantinedItems}" Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="8" Padding="12,10">
+            <controls:AxiomSelectableTextBlock Text="Quarantine vault is empty." FontSize="11.5" Foreground="{DynamicResource Axiom.TextMuted}" />
+          </Border>
+          <ListBox IsVisible="{Binding HasQuarantinedItems}" Classes="flat-list" MaxHeight="200" ItemsSource="{Binding QuarantinedItems}">
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Border Padding="8,7" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,0,0,1">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <controls:AxiomSelectableTextBlock Text="{Binding FileName}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource Axiom.TextPrimary}" />
+                        <controls:AxiomSelectableTextBlock Text="{Binding SizeLabel}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+                        <controls:AxiomSelectableTextBlock Text="{Binding ShortSha256}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+                        <controls:AxiomSelectableTextBlock Text="{Binding TimeLabel}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <controls:AxiomSelectableTextBlock Text="{Binding OriginalPath}" Classes="mono" FontSize="10.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextTrimming="CharacterEllipsis" />
+                      <controls:AxiomSelectableTextBlock Text="{Binding Reason}" FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Content="Restore" Padding="9,4" FontSize="11"
+                              Command="{Binding $parent[ListBox].DataContext.RestoreQuarantinedCommand}"
+                              CommandParameter="{Binding}" />
+                      <Button Content="Delete" Classes="danger" Padding="9,4" FontSize="11"
+                              Command="{Binding $parent[ListBox].DataContext.DeleteQuarantinedCommand}"
+                              CommandParameter="{Binding}" />
+                    </StackPanel>
                   </Grid>
                 </Border>
               </DataTemplate>
