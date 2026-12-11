@@ -21,6 +21,7 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
     private readonly Action _openNetworkAdvanced;
     private readonly Action _switchToAdvanced;
     private readonly Action _openAgentsAdvanced;
+    private readonly Action _openThreatShield;
 
     public SimpleHomePageViewModel(
         OverviewPageViewModel overview,
@@ -31,18 +32,22 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
         Action openPrivacyOverview,
         Action openNetworkAdvanced,
         Action switchToAdvanced,
-        Action? openAgentsAdvanced = null)
+        Action? openAgentsAdvanced = null,
+        ThreatShieldPageViewModel? threatShield = null,
+        Action? openThreatShield = null)
         : base("Home", "Essential firewall, privacy blocker, network, and AI agent overview", "H")
     {
         Overview = overview ?? throw new ArgumentNullException(nameof(overview));
         Firewall = firewall ?? throw new ArgumentNullException(nameof(firewall));
         PrivacyShield = privacyShield ?? throw new ArgumentNullException(nameof(privacyShield));
         Agents = agents ?? throw new ArgumentNullException(nameof(agents));
+        ThreatShield = threatShield;
         _openFirewall = openFirewall ?? throw new ArgumentNullException(nameof(openFirewall));
         _openPrivacyOverview = openPrivacyOverview ?? throw new ArgumentNullException(nameof(openPrivacyOverview));
         _openNetworkAdvanced = openNetworkAdvanced ?? throw new ArgumentNullException(nameof(openNetworkAdvanced));
         _switchToAdvanced = switchToAdvanced ?? throw new ArgumentNullException(nameof(switchToAdvanced));
         _openAgentsAdvanced = openAgentsAdvanced ?? switchToAdvanced;
+        _openThreatShield = openThreatShield ?? switchToAdvanced;
 
         Firewall.PropertyChanged += OnChildPropertyChanged;
         PrivacyShield.PropertyChanged += OnChildPropertyChanged;
@@ -63,6 +68,13 @@ public sealed partial class SimpleHomePageViewModel : PageViewModel, IActivatabl
     public PrivacyShieldPageViewModel PrivacyShield { get; }
 
     public AgentsPageViewModel Agents { get; }
+
+    public ThreatShieldPageViewModel? ThreatShield { get; }
+
+    public bool HasThreatShield => ThreatShield is not null;
+
+    [RelayCommand]
+    private void OpenThreatShield() => _openThreatShield();
 
     public ObservableCollection<AppRow> TopApps => Overview.TopApps;
 

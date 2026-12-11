@@ -1,0 +1,71 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+using System.IO;
+using Axiom.Presentation;
+using Xunit;
+
+namespace Axiom.UI.Avalonia.Tests;
+
+public sealed class ThreatShieldDashboardTests
+{
+    [Fact]
+    public void LocalThreatHeuristics_detects_lookalike_phishing_and_ignores_official_domains()
+    {
+        var hit = LocalThreatHeuristics.EvaluateIndicator("ioc:domain:metamask-verify-wallet-99x.xyz");
+        Assert.NotNull(hit);
+        Assert.Equal("security:phishing", hit.PolicyCategory);
+
+        var official = LocalThreatHeuristics.EvaluateIndicator("ioc:domain:metamask.io");
+        Assert.Null(official);
+    }
+
+    [Fact]
+    public void LocalThreatHeuristics_detects_temp_folder_raw_ip_outbound()
+    {
+        var hit = LocalThreatHeuristics.EvaluateIndicator(
+            "185.220.101.42",
+            @"C:\Users\demo\AppData\Local\Temp\dropper.exe");
+        Assert.NotNull(hit);
+        Assert.Equal("security:malware", hit.PolicyCategory);
+        Assert.Equal("ioc:ip:185.220.101.42", hit.Indicator);
+
+        var privateIp = LocalThreatHeuristics.EvaluateIndicator(
+            "192.168.1.10",
+            @"C:\Users\demo\AppData\Local\Temp\updater.exe");
+        Assert.Null(privateIp);
+    }
+
+    [Fact]
+    public void ThreatShieldAuditStore_records_persists_and_clears_hits()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "axiom-ts-test-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var store = new ThreatShieldAuditStore(tempRoot);
+            store.RecordHit("dep:npm:--hiljson@1.0.0", "security:malware", "BLOCKED", "Test", "Matched");
+            store.RecordHit("ioc:domain:metamask-verify-99x.xyz", "security:phishing", "FLAGGED", "Heuristic", "Lookalike");
+            store.RecordCleanCheck();
+
+            var snap = store.GetSnapshot();
+            Assert.Equal(3, snap.TotalChecked);
+            Assert.Equal(1, snap.BlockedCount);
+            Assert.Equal(1, snap.FlaggedCount);
+            Assert.Equal(2, snap.RecentHits.Count);
+            Assert.Equal(2, snap.CategoryBars.Count);
+
+            // Reload from disk to verify persistence
+            var reloaded = new ThreatShieldAuditStore(tempRoot).GetSnapshot();
+            Assert.Equal(2, reloaded.RecentHits.Count);
+            Assert.Equal(1, reloaded.BlockedCount);
+
+            store.Clear();
+            Assert.Empty(store.GetSnapshot().RecentHits);
+        }
+        finally
+        {
+            if (Directory.Exists(tempRoot))
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+        }
+    }
+}

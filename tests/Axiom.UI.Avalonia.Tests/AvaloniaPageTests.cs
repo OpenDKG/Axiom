@@ -84,6 +84,7 @@ public sealed class AvaloniaPageTests
         Assert.Equal(
             [
                 "Agent Dashboard",
+                "Threat Shield",
                 "Network Dashboard",
                 "Privacy Dashboard",
                 "Agent Protection",
@@ -92,7 +93,6 @@ public sealed class AvaloniaPageTests
                 "AI Analyst",
                 "Network Control",
                 "Privacy Shield",
-                "Threat Shield",
                 "Integrations",
                 "Settings",
                 "Help & Support",

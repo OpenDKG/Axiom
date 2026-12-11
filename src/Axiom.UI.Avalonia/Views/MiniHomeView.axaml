@@ -146,6 +146,14 @@
                      Classes.tone-fail="{Binding !Agents.Security.DkgConnected}" />
             <TextBlock Text="DKG" FontSize="10.5" Foreground="{DynamicResource Axiom.TextSecondary}" />
           </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasThreatShield}" ToolTip.Tip="{Binding ThreatShield.CompactSummaryText}">
+            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                     Classes.tone-ok="{Binding ThreatShield.IsConnected}"
+                     Classes.tone-fail="{Binding ThreatShield.IsDisconnected}"
+                     Classes.tone-idle="{Binding ThreatShield.IsChecking}" />
+            <TextBlock Text="ThreatShield" FontSize="10.5" Foreground="{DynamicResource Axiom.TextSecondary}" />
+            <Button Content="Open" Command="{Binding OpenThreatShieldCommand}" Padding="6,1" FontSize="9.5" />
+          </StackPanel>
         </StackPanel>
       </Grid>
     </Border>

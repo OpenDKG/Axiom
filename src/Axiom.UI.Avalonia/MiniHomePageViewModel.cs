@@ -29,6 +29,7 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
     private readonly Action _openWebsite;
     private readonly Func<Task> _openGitHub;
     private readonly Action _expandView;
+    private readonly Action _openThreatShield;
 
     public MiniHomePageViewModel(
         OverviewPageViewModel overview,
@@ -43,13 +44,16 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         Action openSupport,
         Action openWebsite,
         Func<Task> openGitHub,
-        Action expandView)
+        Action expandView,
+        ThreatShieldPageViewModel? threatShield = null,
+        Action? openThreatShield = null)
         : base("Mini", "Compact blocked activity monitor", "M")
     {
         Overview = overview ?? throw new ArgumentNullException(nameof(overview));
         Firewall = firewall ?? throw new ArgumentNullException(nameof(firewall));
         PrivacyShield = privacyShield ?? throw new ArgumentNullException(nameof(privacyShield));
         Agents = agents ?? throw new ArgumentNullException(nameof(agents));
+        ThreatShield = threatShield;
         VersionText = versionText ?? string.Empty;
         _openNetworkOverview = openNetworkOverview ?? throw new ArgumentNullException(nameof(openNetworkOverview));
         _openPrivacy = openPrivacy ?? throw new ArgumentNullException(nameof(openPrivacy));
@@ -59,6 +63,7 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         _openWebsite = openWebsite ?? throw new ArgumentNullException(nameof(openWebsite));
         _openGitHub = openGitHub ?? throw new ArgumentNullException(nameof(openGitHub));
         _expandView = expandView ?? throw new ArgumentNullException(nameof(expandView));
+        _openThreatShield = openThreatShield ?? expandView;
 
         Firewall.PropertyChanged += OnChildPropertyChanged;
         PrivacyShield.PropertyChanged += OnChildPropertyChanged;
@@ -83,6 +88,13 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
     public AgentsPageViewModel Agents { get; }
 
     public OverviewPageViewModel Overview { get; }
+
+    public ThreatShieldPageViewModel? ThreatShield { get; }
+
+    public bool HasThreatShield => ThreatShield is not null;
+
+    [RelayCommand]
+    private void OpenThreatShield() => _openThreatShield();
 
     public string VersionText { get; }
 

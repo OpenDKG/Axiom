@@ -200,7 +200,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             openPrivacyOverview: () => SelectedPage = PrivacyOverview,
             openNetworkAdvanced: () => NavigateContextual(Overview),
             switchToAdvanced: () => _uiMode.Apply(UiMode.Advanced),
-            openAgentsAdvanced: () => NavigateContextual(Agents));
+            openAgentsAdvanced: () => NavigateContextual(Agents),
+            threatShield: ThreatShield,
+            openThreatShield: () => SelectedPage = ThreatShield);
         MiniHome = new MiniHomePageViewModel(
             Overview,
             Firewall,
@@ -222,10 +224,13 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             openSupport: () => OpenSupportCommand.Execute(null),
             openWebsite: () => OpenWebsiteCommand.Execute(null),
             openGitHub: OpenGitHubAsync,
-            expandView: () => _uiMode.Apply(UiMode.Advanced));
+            expandView: () => _uiMode.Apply(UiMode.Advanced),
+            threatShield: ThreatShield,
+            openThreatShield: () => NavigateContextual(ThreatShield));
         Pages =
         [
             AgentDashboard,
+            ThreatShield,
             Overview,
             PrivacyOverview,
             Agents,
@@ -234,7 +239,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             AiAnalyst,
             Firewall,
             PrivacyShield,
-            ThreatShield,
             Security,
             Settings,
             Support,
