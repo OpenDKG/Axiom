@@ -28,6 +28,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly HttpClient _http;
     private readonly string _relayBaseUrl;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenEndpoints = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, string> _liveCommunityFlags = new(StringComparer.OrdinalIgnoreCase);
     private readonly DownloadsThreatWatcher? _downloadsWatcher;
     private volatile ThreatBridgeBloomFilter? _bloom;
     private bool _disposed;
@@ -288,6 +289,27 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     GraphCategoryTotals = dict;
                 }
             }
+
+            // Pull fresh community FLAGs submitted by other Axiom nodes (instant cross-node sharing)
+            using var flagsResp = await _http.GetAsync($"{_relayBaseUrl}/v1/flags/recent").ConfigureAwait(true);
+            if (flagsResp.IsSuccessStatusCode)
+            {
+                var flagsText = await flagsResp.Content.ReadAsStringAsync().ConfigureAwait(true);
+                using var flagsDoc = JsonDocument.Parse(flagsText);
+                if (flagsDoc.RootElement.TryGetProperty("flags", out var flagsEl) &&
+                    flagsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in flagsEl.EnumerateArray())
+                    {
+                        var fid = item.TryGetProperty("identifier", out var idEl) ? idEl.GetString() : null;
+                        var fcat = item.TryGetProperty("policy_category", out var catEl) ? (catEl.GetString() ?? "security:malware") : "security:malware";
+                        if (!string.IsNullOrWhiteSpace(fid))
+                        {
+                            _liveCommunityFlags[fid] = fcat;
+                        }
+                    }
+                }
+            }
         }
         catch
         {
@@ -436,11 +458,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         {
             var payload = JsonSerializer.Serialize(new
             {
+                identifier = match.Indicator,
                 source_id = "axiom",
-                threat_id = match.Indicator,
+                kind = "candidate",
                 policy_category = match.PolicyCategory,
-                severity = "medium",
-                verdict = "flag",
+                severity = "high",
                 evidence = new
                 {
                     detector = "axiom-local-heuristics",
@@ -451,8 +473,13 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             });
 
             using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            using var resp = await _http.PostAsync($"{_relayBaseUrl}/v1/observations", content).ConfigureAwait(true);
-            return resp.IsSuccessStatusCode;
+            using var resp = await _http.PostAsync($"{_relayBaseUrl}/v1/submit", content).ConfigureAwait(true);
+            if (resp.IsSuccessStatusCode)
+            {
+                _liveCommunityFlags[match.Indicator] = match.PolicyCategory;
+                return true;
+            }
+            return false;
         }
         catch
         {
@@ -574,7 +601,18 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 ? $"ioc:ip:{host}"
                 : $"ioc:domain:{host}";
 
-            // 1. Fast ~0.01 ms in-memory Bloom filter check (0 network calls for 99.9% clean traffic)
+            // 1. Fast ~0.01 ms in-memory Bloom filter + live community flags check
+            if (_liveCommunityFlags.TryGetValue(indicator, out var liveCat))
+            {
+                _auditStore.RecordHit(
+                    indicator,
+                    liveCat,
+                    "FLAGGED",
+                    $"Community Live Flag ({appName})",
+                    "Matched fresh community FLAG shared across Axiom ThreatBridge nodes.");
+                continue;
+            }
+
             if (bloom is not null && bloom.MightContain(indicator))
             {
                 _ = VerifyBloomHitAsync(indicator, $"Live Connection ({appName})");
@@ -616,6 +654,17 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
         var fileName = Path.GetFileName(filePath);
         var indicator = $"ioc:hash:{sha256Hex.Trim().ToLowerInvariant()}";
+        if (_liveCommunityFlags.TryGetValue(indicator, out var liveCat))
+        {
+            _auditStore.RecordHit(
+                indicator,
+                liveCat,
+                "FLAGGED",
+                $"Downloads Watcher ({fileName})",
+                "Matched fresh community FLAG shared across Axiom ThreatBridge nodes.");
+            return;
+        }
+
         var bloom = _bloom;
         if (bloom is not null && !bloom.MightContain(indicator))
         {
