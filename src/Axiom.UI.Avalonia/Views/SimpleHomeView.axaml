@@ -161,8 +161,10 @@
             </StackPanel>
             <controls:AxiomSelectableTextBlock Text="{Binding ThreatShield.CompactSummaryText}"
                                                FontSize="12" Foreground="{DynamicResource Axiom.TextPrimary}" FontWeight="SemiBold" TextWrapping="Wrap" />
+            <controls:AxiomSelectableTextBlock Text="Core PC Protection (no DKG/Blackbox required): Malware · Ransomware Watcher · Phishing · Spyware · AI Supply Chain · Offline MCP Guard · Safe Quarantine Vault"
+                                               FontSize="11" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
             <controls:AxiomSelectableTextBlock Text="{Binding ThreatShield.CorpusDetail}"
-                                               FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+                                               FontSize="10.5" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Border Classes="segmented-control" VerticalAlignment="Center" ToolTip.Tip="Switch Cloud Threat Shield between Block and Audit mode">

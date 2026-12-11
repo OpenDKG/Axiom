@@ -100,11 +100,31 @@ internal static class SetupDefaults
             ["serviceInstalled"] = false,
             ["shieldEnabled"] = false,
             ["privacyEnabled"] = false,
+            ["threatShieldEnabled"] = true,
+            ["antiRansomwareEnabled"] = true,
+            ["localMcpGuardEnabled"] = true,
             ["autostartEnabled"] = false,
             ["blackboxInstalled"] = blackboxInstalled,
             ["dkgInstalled"] = dkgInstalled,
             ["agentHooksInstalled"] = hooksInstalled,
         };
+
+        // Enable core ThreatShield (Block mode: Malware, Ransomware, Phishing, Spyware, AI Supply Chain + Quarantine)
+        // for both Complete and Light/Simple installs without requiring DKG or Blackbox.
+        try
+        {
+            var tbStore = new ThreatBridgeModeStore();
+            if (!File.Exists(tbStore.ConfigPath))
+            {
+                tbStore.SetMode(ThreatBridgeModeStore.BlockMode);
+            }
+
+            report("ThreatShield & Anti-Ransomware: enabled in Block mode (Malware, Ransomware, Phishing, Spyware, AI Supply Chain, Safe Quarantine).");
+        }
+        catch
+        {
+            // Non-fatal: ThreatShield falls back to default mode inside the app.
+        }
 
         if (options.EffectiveInstallBlackbox &&
             options.AllowManualThreatSharing &&

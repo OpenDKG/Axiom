@@ -682,7 +682,7 @@ internal sealed class SetupNativeWindow : IDisposable
             g, completeBounds, HitId.CardComplete,
             selected: _installMode == SetupInstallMode.Complete,
             title: "Complete",
-            subtitle: "Firewall, DNS privacy & AI agent security",
+            subtitle: "Full PC + AI agent security & hooks",
             badgeText: "RECOMMENDED",
             badgeWidth: S(88),
             badgeFill: _palette.PillFill,
@@ -690,9 +690,9 @@ internal sealed class SetupNativeWindow : IDisposable
             badgeFg: _palette.PillText,
             bullets:
             [
-                "Axiom Service, Shield & Privacy DNS",
-                "MCP Guard, DKG Edge Lite & 11 hooks",
-                "Autostart, tray & community feed",
+                "Firewall, Privacy DNS & ThreatShield",
+                "Anti-Ransomware, Quarantine & MCP Guard",
+                "AI agent hooks, autostart & live feed",
             ],
             footerMeta: "~30–60 sec setup",
             showWriteScopeLink: true);
@@ -701,17 +701,17 @@ internal sealed class SetupNativeWindow : IDisposable
             g, lightBounds, HitId.CardLight,
             selected: _installMode == SetupInstallMode.Light,
             title: "Light",
-            subtitle: "Seamless firewall & DNS, no AI agents",
-            badgeText: "NO AGENTS",
-            badgeWidth: S(76),
+            subtitle: "Core PC shield, no DKG or Blackbox",
+            badgeText: "SIMPLE CORE",
+            badgeWidth: S(82),
             badgeFill: _palette.BtnBg,
             badgeBorder: _installMode == SetupInstallMode.Light ? _palette.Accent : _palette.Border,
             badgeFg: _palette.TextSecondary,
             bullets:
             [
-                "Axiom Service & Shield (ask policy)",
-                "Privacy Shield DNS blocker + DoH",
-                "Autostart, tray & community feed",
+                "Firewall Shield & Privacy DNS + DoH",
+                "ThreatShield, Anti-Ransomware & Quarantine",
+                "Offline MCP Guard (no DKG / Blackbox)",
             ],
             footerMeta: "~30–60 sec setup",
             showWriteScopeLink: false);
