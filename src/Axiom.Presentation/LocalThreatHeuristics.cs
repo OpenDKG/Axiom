@@ -46,8 +46,15 @@ public static class LocalThreatHeuristics
 
     private static readonly string[] TempPathMarkers =
     [
-        @"\temp\", "/tmp/", @"\downloads\", "/downloads/", @"\appdata\local\temp\", @"\appdata\roaming\",
+        @"\temp\", "/tmp/", @"\downloads\", "/downloads/", @"\appdata\local\temp\",
     ];
+
+    private static readonly HashSet<string> KnownLegitimateRawIpApps = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "telegram.exe", "telegram", "discord.exe", "discord", "code.exe", "spotify.exe",
+        "slack.exe", "zoom.exe", "steam.exe", "chrome.exe", "msedge.exe", "firefox.exe",
+        "brave.exe", "teams.exe", "whatsapp.exe", "signal.exe", "viber.exe", "skype.exe",
+    };
 
     private static readonly ConcurrentDictionary<string, DateTimeOffset> Cooldown = new(StringComparer.OrdinalIgnoreCase);
 
@@ -284,6 +291,12 @@ public static class LocalThreatHeuristics
     private static LocalHeuristicMatch? CheckSuspiciousTempOutbound(string rawIndicator, string processPath)
     {
         var normPath = processPath.ToLowerInvariant();
+        var fileName = Path.GetFileName(normPath);
+        if (!string.IsNullOrEmpty(fileName) && KnownLegitimateRawIpApps.Contains(fileName))
+        {
+            return null;
+        }
+
         var inTemp = TempPathMarkers.Any(m => normPath.Contains(m, StringComparison.Ordinal));
         if (!inTemp)
         {
@@ -294,7 +307,7 @@ public static class LocalThreatHeuristics
             ? rawIndicator["ioc:ip:".Length..]
             : rawIndicator;
 
-        if (IPAddress.TryParse(candidate, out var ip) && !IPAddress.IsLoopback(ip) && !IsPrivateIp(ip))
+        if (IPAddress.TryParse(candidate, out var ip) && !IPAddress.IsLoopback(ip) && !IsPrivateIp(ip) && !IsKnownLegitimateServiceIp(ip))
         {
             return new LocalHeuristicMatch(
                 $"ioc:ip:{ip}",
@@ -304,6 +317,16 @@ public static class LocalThreatHeuristics
         }
 
         return null;
+    }
+
+    private static bool IsKnownLegitimateServiceIp(IPAddress ip)
+    {
+        var b = ip.GetAddressBytes();
+        if (b.Length != 4) return false;
+        // Official Telegram DC ranges (149.154.160.0/20, 91.108.4.0/22, 91.108.56.0/22)
+        if (b[0] == 149 && b[1] == 154 && b[2] >= 160 && b[2] <= 175) return true;
+        if (b[0] == 91 && b[1] == 108 && ((b[2] >= 4 && b[2] <= 7) || (b[2] >= 56 && b[2] <= 59))) return true;
+        return false;
     }
 
     private static bool IsPrivateIp(IPAddress ip)

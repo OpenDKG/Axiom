@@ -153,4 +153,13 @@ public sealed class McpAndRansomwareGuardTests
             Directory.Delete(tempDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void LocalHeuristics_DoesNotFalsePositive_OnTelegramInAppDataRoaming()
+    {
+        var match = LocalThreatHeuristics.EvaluateIndicator(
+            "149.154.167.92",
+            @"C:\Users\demo\AppData\Roaming\Telegram Desktop\Telegram.exe");
+        Assert.Null(match);
+    }
 }

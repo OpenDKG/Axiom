@@ -26,7 +26,7 @@ public sealed class PersistenceAndHostsGuard
 {
     private static readonly string[] HighRiskPathMarkers =
     [
-        @"\temp\", "/tmp/", @"\downloads\", "/downloads/", @"\appdata\local\temp\", @"\appdata\roaming\",
+        @"\temp\", "/tmp/", @"\downloads\", "/downloads/", @"\appdata\local\temp\",
     ];
 
     private readonly string _statePath;

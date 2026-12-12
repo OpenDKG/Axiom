@@ -77,7 +77,7 @@
             <TextBlock Text="THREATSHIELD DASHBOARD" Classes="kpi-label" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <Button Grid.Column="1" Content="Open" Command="{Binding OpenThreatShieldCommand}" Padding="7,2" FontSize="10" />
           </Grid>
-          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="4">
+          <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="4">
             <TextBlock Text="Mode" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" VerticalAlignment="Center" />
             <Border Grid.Column="1" Classes="segmented-control" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal" Spacing="1">
@@ -87,14 +87,17 @@
                         Command="{Binding ThreatShield.SetAuditModeCommand}" Padding="5,1" FontSize="9.5" />
               </StackPanel>
             </Border>
-            <TextBlock Grid.Row="1" Text="Checked" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ThreatShield.TotalCheckedCount}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="1" Text="Active rules" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding ThreatShield.SyncedIndicatorsText}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.TextPrimary}" />
-            <TextBlock Grid.Row="2" Text="Blocked" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ThreatShield.BlockedHitCount}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="2" Text="Checked" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ThreatShield.TotalCheckedCount}" FontSize="12.5" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Axiom.TextPrimary}" />
+            <TextBlock Grid.Row="3" Text="Blocked" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ThreatShield.BlockedHitCount}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.Critical}" />
-            <TextBlock Grid.Row="3" Text="Audited" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
-            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding ThreatShield.AuditedFlaggedCount}" FontSize="12.5" FontWeight="SemiBold"
+            <TextBlock Grid.Row="4" Text="Audited" FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" />
+            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding ThreatShield.AuditedFlaggedCount}" FontSize="12.5" FontWeight="SemiBold"
                        Foreground="{DynamicResource Axiom.Warning}" />
           </Grid>
         </StackPanel>
