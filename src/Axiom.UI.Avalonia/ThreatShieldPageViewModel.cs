@@ -198,6 +198,12 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             Timeout = TimeSpan.FromSeconds(5),
         };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Axiom-ThreatBridge/0.1");
+        _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-App", "axiom");
+        var anonNodeId = LoadOrCreateAnonymousNodeId();
+        if (!string.IsNullOrWhiteSpace(anonNodeId))
+        {
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Axiom-Node", anonNodeId);
+        }
 
         _enableBackgroundGuards = enableDownloadsWatcher;
         if (enableDownloadsWatcher)
@@ -1519,6 +1525,37 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
         catch (OperationCanceledException)
         {
+        }
+    }
+
+    private static string LoadOrCreateAnonymousNodeId()
+    {
+        try
+        {
+            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(appData))
+            {
+                appData = Path.GetTempPath();
+            }
+
+            var path = Path.Combine(appData, "Axiom", "anon-node-id.txt");
+            if (File.Exists(path))
+            {
+                var existing = File.ReadAllText(path).Trim().ToLowerInvariant();
+                if (existing.StartsWith("ax-", StringComparison.Ordinal) && existing.Length is >= 7 and <= 16)
+                {
+                    return existing;
+                }
+            }
+
+            var generated = "ax-" + Guid.NewGuid().ToString("N")[..6];
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, generated);
+            return generated;
+        }
+        catch
+        {
+            return "ax-" + Guid.NewGuid().ToString("N")[..6];
         }
     }
 
