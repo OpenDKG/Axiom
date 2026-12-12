@@ -121,6 +121,24 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private bool _hasQuarantineStatus;
 
     [ObservableProperty]
+    private string _dlpFolderInput = string.Empty;
+
+    [ObservableProperty]
+    private string _dlpFolderResultText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasDlpFolderResult;
+
+    [ObservableProperty]
+    private string _dlpBreachInput = string.Empty;
+
+    [ObservableProperty]
+    private string _dlpBreachResultText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasDlpBreachResult;
+
+    [ObservableProperty]
     private string _activitySearchText = string.Empty;
 
     [ObservableProperty]
@@ -710,6 +728,84 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         catch
         {
             return false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ScanFolderForSecretsAsync()
+    {
+        var folder = (DlpFolderInput ?? string.Empty).Trim().Trim('"');
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            DlpFolderResultText = "Enter a local project or workspace folder path to audit for exposed secrets.";
+            HasDlpFolderResult = true;
+            return;
+        }
+
+        if (!Directory.Exists(folder))
+        {
+            DlpFolderResultText = $"Folder not found: {folder}";
+            HasDlpFolderResult = true;
+            return;
+        }
+
+        DlpFolderResultText = "Scanning local folder for exposed API keys, private keys, and credentials…";
+        HasDlpFolderResult = true;
+
+        var findings = await Task.Run(() => LocalDataProtectionGuard.ScanDirectoryForSecrets(folder)).ConfigureAwait(true);
+        if (findings.Count == 0)
+        {
+            DlpFolderResultText = $"Clean — no exposed API keys, private keys, or credential tokens detected in '{folder}'.";
+            return;
+        }
+
+        var previewLines = findings
+            .Take(5)
+            .Select(f => $"• {f.SecretType} ({f.MaskedPreview}) in {f.Location}")
+            .ToArray();
+        var moreSuffix = findings.Count > 5 ? $"\n… and {findings.Count - 5} more finding(s)." : string.Empty;
+        DlpFolderResultText = $"Found {findings.Count} exposed secret(s) — rotate/remove before sharing or pushing:\n{string.Join("\n", previewLines)}{moreSuffix}";
+
+        foreach (var f in findings.Take(10))
+        {
+            _auditStore.RecordHit(
+                $"dlp:secret:{f.SecretType.ToLowerInvariant().Replace(' ', '-')}",
+                "security:spyware",
+                "FLAGGED",
+                "Data Protection (DLP)",
+                f.Summary,
+                Path.Combine(folder, f.Location));
+        }
+    }
+
+    [RelayCommand]
+    private async Task CheckBreachExposureAsync()
+    {
+        var secret = DlpBreachInput ?? string.Empty;
+        // Clear input immediately so passwords/secrets never linger in memory or UI bindings
+        DlpBreachInput = string.Empty;
+
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            DlpBreachResultText = "Enter a password or token to check anonymously via HIBP k-anonymity.";
+            HasDlpBreachResult = true;
+            return;
+        }
+
+        DlpBreachResultText = "Checking 5-character SHA-1 k-anonymity prefix against public breach corpus…";
+        HasDlpBreachResult = true;
+
+        var result = await LocalDataProtectionGuard.CheckPasswordExposureAsync(_http, secret, _backgroundCts.Token).ConfigureAwait(true);
+        DlpBreachResultText = result.Message;
+
+        if (result.IsExposed)
+        {
+            _auditStore.RecordHit(
+                "dlp:breach:hibp-exposed",
+                "security:spyware",
+                "FLAGGED",
+                "Data Protection (HIBP k-Anonymity)",
+                result.Message);
         }
     }
 
@@ -1325,15 +1421,31 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 isPackageFlaggedByBloom: bloom is null ? null : depId => bloom.MightContain(depId),
                 extraContentEvaluator: (content, configPath) =>
                 {
-                    var m = _runtimeShields.EvaluateMcpContent(content, Path.GetFileName(configPath));
-                    return m is null
-                        ? null
-                        : new McpGuardFinding(
+                    var fileName = Path.GetFileName(configPath);
+                    var m = _runtimeShields.EvaluateMcpContent(content, fileName);
+                    if (m is not null)
+                    {
+                        return new McpGuardFinding(
                             m.Indicator,
                             m.PolicyCategory,
                             m.Confidence >= 0.95 ? "critical" : "high",
                             m.Reason,
                             configPath);
+                    }
+
+                    var dlpHits = LocalDataProtectionGuard.ScanText(content, fileName);
+                    if (dlpHits.Count > 0)
+                    {
+                        var first = dlpHits[0];
+                        return new McpGuardFinding(
+                            $"dlp:mcp-secret:{first.SecretType.ToLowerInvariant().Replace(' ', '-')}",
+                            "security:spyware",
+                            first.Severity,
+                            $"Data Protection (DLP): {first.Summary}",
+                            configPath);
+                    }
+
+                    return null;
                 });
             foreach (var f in findings)
             {
@@ -1447,7 +1559,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     private static readonly HashSet<string> WatchedScriptOrBackupProcesses = new(StringComparer.OrdinalIgnoreCase)
     {
-        "vssadmin", "wbadmin", "wmic", "bcdedit", "mshta", "certutil", "powershell", "pwsh",
+        "vssadmin", "wbadmin", "wmic", "bcdedit", "mshta", "certutil", "powershell", "pwsh", "curl", "wget",
     };
 
     private async Task RunProcessCommandGuardLoopAsync(CancellationToken ct)
@@ -1532,6 +1644,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     if (match is null)
                     {
                         match = LocalThreatHeuristics.EvaluateCommandLine(cmdLine, name);
+                        shouldTerminate = match is not null && match.Confidence >= 0.90;
+                    }
+                    if (match is null)
+                    {
+                        match = LocalDataProtectionGuard.EvaluateCommandLineForDataLeak(cmdLine, name);
                         shouldTerminate = match is not null && match.Confidence >= 0.90;
                     }
                     if (match is null)

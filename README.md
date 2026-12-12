@@ -4,17 +4,59 @@
 
 ## Install and launch
 
+### Desktop App (GUI + OS Firewall + Endpoint Shield)
+
 **Windows x64** · Run in PowerShell to install and start the latest Windows release for your user.
 
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-from-github.ps1'))) -PublicRelease
 ```
 
-**Ubuntu 24.04 amd64 and macOS Intel** · Run in a desktop terminal with `curl` and Bash. The same command selects the published package for your platform.
+**Ubuntu 24.04 amd64 and macOS (Apple Silicon & Intel)** · Run in a desktop terminal with `curl` and Bash. The same command selects the published package for your platform.
 
 ```bash
 installer="$(curl -fsSL https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-from-github.sh)" && bash -c "$installer"
 ```
+
+---
+
+### Axiom CLI & AI Security Gateway (Headless — Windows, Linux & macOS)
+
+For servers, CI/CD pipelines, developer terminals, or running **`axiom gateway`** as a lightweight AI Security Gateway reverse proxy between your backend server and Microsoft Azure AI / OpenAI / Anthropic:
+
+**Windows x64 (PowerShell)**
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-cli.ps1')))
+```
+
+**Linux x64 & macOS (Apple Silicon + Intel)**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-cli.sh | bash
+```
+
+**Quick CLI & AI Gateway examples:**
+
+```bash
+# Audit any local folder/repo for leaked API keys, private keys, or .env tokens (CI/CD exit code 2 on findings)
+axiom scan-secrets .
+
+# Anonymous HIBP k-anonymity breach check (sends ONLY 5-char SHA-1 prefix)
+axiom breach-check
+
+# Check a domain, IP, SHA-256 hash, or package against ThreatBridge + local heuristics
+axiom check suspicious-domain.example
+
+# Audit local AI/MCP configs and installed Browser / IDE extensions
+axiom scan-mcp
+axiom scan-extensions
+
+# Run Axiom AI Security Gateway in front of Azure OpenAI / Foundry / OpenAI / Anthropic
+axiom gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
+```
+
+---
 
 The scripts verify downloaded packages against their SHA-256 hashes. On Windows this installs
 the core app. Use the graphical setup for the optional Complete installation. On Ubuntu, APT
@@ -101,16 +143,17 @@ telemetry. Optional AI and reputation features can contact external services whe
 Blackbox and DKG can contact external services and network peers once installed, and the default
 Windows Setup (Complete) installs and starts both.
 
-Axiom brings together seven integrated protection layers across **Windows, macOS (Apple Silicon & Intel), and Linux** — working cleanly alongside built-in OS security (such as Windows Defender) with zero telemetry and zero heavy local servers required in **Simple / Light Mode**:
+Axiom brings together **nine integrated protection layers** across **Windows, macOS (Apple Silicon & Intel), and Linux** (Desktop App + Headless CLI & AI Security Gateway) — working cleanly alongside built-in OS security (such as Windows Defender) with zero telemetry and zero heavy local servers required in **Simple / Light Mode**:
 
 - **OS-Level Outbound Firewall Shield** — real-time visibility for TCP/UDP IPv4/IPv6 sockets and applications, enforcing Axiom-owned firewall rules (`WFP`, `nftables`/`eBPF`, `pf`) with automatic outbound blocking for verified critical threats in **Block** mode.
 - **Privacy Shield (Local DNS Blocker + DoH)** — blocks ads, trackers, telemetry, and malicious domains locally before connections open, encrypts DNS via DNS-over-HTTPS, and integrates deduplicated Cloudflare ThreatBridge lookup/submission.
-- **ThreatShield Cloud Intelligence (ThreatBridge Thin Relay)** — syncs a compact `~319 KB` SHA-256 verified Bloom filter (`266,000+` open-license Malware, Ransomware, AI Supply Chain, Phishing, and Spyware indicators) so 99.9% of clean lookups resolve locally in `~0.01 ms`. Pulls live community flags every 15 minutes, refreshes the full index every 6 hours, and shares anonymized non-PII sightings back to the [ThreatBridge Observatory](https://threatbridge-thin-relay.opendkg.workers.dev/graph).
-- **Anti-Ransomware Shield & Command-Line Guard** — watches `Documents` & `Desktop` for 48+ known ransomware extensions, ransom note drops, and rapid mass-rename bursts; monitors high-risk binaries (`vssadmin`, `wbadmin`, `wmic`, `bcdedit`, `powershell`, `mshta`, `certutil`) for shadow-copy deletion and ClickFix attacks.
+- **ThreatShield Cloud Intelligence (ThreatBridge Thin Relay)** — syncs a compact `~320 KB` SHA-256 verified Bloom filter (`267,000+` open-license Malware, Ransomware, AI Supply Chain, Phishing, Crypto Scam, and Spyware indicators) plus **14 cryptographically signed Runtime Shields** (`ECDSA P-256` pinned) so 99.9% of clean lookups resolve locally in `~0.01 ms`. Shares anonymized non-PII sightings back to the [ThreatBridge Observatory](https://threatbridge-thin-relay.opendkg.workers.dev/graph).
+- **Local Data Protection (DLP & Secret Guard)** — detects leaked API keys, PEM private keys, and cloud/AI tokens in local MCP configs, command-line exfiltration attempts (`curl`/`wget`/`powershell` targeting `.env`, `id_rsa`, `.aws/credentials`, browser/wallet stores), and one-click local folder/repo audits — plus anonymous HIBP `k-anonymity` password breach checks (sends only the first 5 SHA-1 hex chars).
+- **Headless CLI & AI Security Gateway (`axiom gateway`)** — single-file cross-platform CLI (`Windows`, `Linux`, `macOS`) that can sit directly as an HTTP reverse proxy between your application server and cloud AI endpoints (Microsoft Azure OpenAI / Foundry, OpenAI, Anthropic) to block or redact leaked secrets (`--redact`), stop prompt injections, and inspect AI responses in real time.
+- **Anti-Ransomware Shield & Command-Line Guard** — watches `Documents` & `Desktop` for 48+ known ransomware extensions, ransom note drops, and rapid mass-rename bursts; monitors high-risk binaries (`vssadmin`, `wbadmin`, `wmic`, `bcdedit`, `powershell`, `mshta`, `certutil`, `curl`, `wget`) for shadow-copy deletion, ClickFix, and credential exfiltration.
 - **Real-Time Downloads Watcher & Safe Quarantine Vault** — checks newly downloaded executables/scripts and Temp/Downloads outbound binaries via SHA-256; isolates confirmed threats into `.quar` (never auto-deleted) with one-click **Restore & Trust** (`SHA-256` local allowlist) and **Revoke**.
-- **Standalone Offline AI Agent & MCP Guard** — scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (`U+E0000–E007F`, BiDi overrides), tool poisoning, silent `SHA-256` rug-pull tampering, and malicious `npx`/`uvx`/`pip` packages — plus optional deep **OriginTrail DKG v10 (WM/SWM)** and **Umanitek Blackbox** integration.
+- **Standalone Offline AI Agent, MCP & Browser/IDE Extension Guard** — scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (`U+E0000–E007F`, BiDi overrides), tool poisoning, silent `SHA-256` rug-pull tampering, and malicious `npx`/`uvx`/`pip` packages, plus scans installed Chrome/Edge/Brave/Vivaldi and VS Code/Cursor/Windsurf extensions — with optional **OriginTrail DKG v10 (WM/SWM)** and **Umanitek Blackbox** integration.
 - **Persistence, `hosts` File & Self-Defense (Tamper Protection)** — monitors startup persistence entries, system `hosts` file `SHA-256` baselines, and OS service auto-recovery (`1s/2s/5s`) with unclean-termination alerts.
-  (localhost only) and a local audit view.
 
 Blackbox and OriginTrail DKG are optional. Axiom works without either; when present, they add
 agent-level guardrails and signed threat-intelligence context respectively.

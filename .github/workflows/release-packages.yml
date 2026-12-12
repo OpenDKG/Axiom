@@ -73,6 +73,11 @@ jobs:
           $version = ([xml](Get-Content -Raw Directory.Build.props)).Project.PropertyGroup.Version
           $setup = Get-Item -LiteralPath release/Axiom-Setup.exe
           if ($setup.VersionInfo.ProductVersion -ne $version) { throw 'Windows setup version does not match source' }
+          dotnet publish src/Axiom.Cli/Axiom.Cli.csproj -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false `
+            -p:RestoreLockedMode=false -o "$env:RUNNER_TEMP/axiom-cli-win-x64"
+          if ($LASTEXITCODE -ne 0) { throw 'Failed to publish Axiom.Cli (win-x64)' }
+          Compress-Archive -Path "$env:RUNNER_TEMP/axiom-cli-win-x64/axiom.exe" -DestinationPath "$PWD/release/axiom-cli-win-x64.zip" -Force
           git rev-parse HEAD | Set-Content release/SOURCE-COMMIT.txt -Encoding ascii
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
@@ -127,8 +132,12 @@ jobs:
           mkdir -p release
           git rev-parse HEAD > release/SOURCE-COMMIT.txt
           cp "$package" release/
+          dotnet publish src/Axiom.Cli/Axiom.Cli.csproj -c Release -r linux-x64 --self-contained true \
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false \
+            -p:RestoreLockedMode=false -o "$RUNNER_TEMP/axiom-cli-linux-x64"
+          tar -czf release/axiom-cli-linux-x64.tar.gz -C "$RUNNER_TEMP/axiom-cli-linux-x64" axiom
           cd release
-          sha256sum "$(basename "$package")" > SHA256SUMS.txt
+          sha256sum "$(basename "$package")" axiom-cli-linux-x64.tar.gz > SHA256SUMS.txt
       - name: Install the package and smoke-test axiomd and Axiom
         run: scripts/linux/smoke-install.sh build/linux/axiom-firewall_*.deb
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -205,8 +214,12 @@ jobs:
           mkdir -p release
           git rev-parse HEAD > release/SOURCE-COMMIT.txt
           ditto -c -k --sequesterRsrc --keepParent "$app" "release/$package"
+          dotnet publish src/Axiom.Cli/Axiom.Cli.csproj -c Release -r ${{ matrix.rid }} --self-contained true \
+            -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:DebugType=None -p:DebugSymbols=false \
+            -p:RestoreLockedMode=false -o "$RUNNER_TEMP/axiom-cli-${{ matrix.rid }}"
+          tar -czf "release/axiom-cli-${{ matrix.rid }}.tar.gz" -C "$RUNNER_TEMP/axiom-cli-${{ matrix.rid }}" axiom
           cd release
-          shasum -a 256 "$package" > SHA256SUMS.txt
+          shasum -a 256 "$package" "axiom-cli-${{ matrix.rid }}.tar.gz" > SHA256SUMS.txt
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ matrix.artifact }}

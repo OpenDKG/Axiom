@@ -4,9 +4,8 @@ using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Axiom.Presentation;
 
-namespace Axiom.UI.Avalonia;
+namespace Axiom.Presentation;
 
 public sealed record RuntimeShieldRule(
     string Id,

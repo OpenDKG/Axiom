@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Axiom.Cli/Axiom.Cli.csproj" />
     <Project Path="src/Axiom.Contracts/Axiom.Contracts.csproj" />
     <Project Path="src/Axiom.Core/Axiom.Core.csproj" />
     <Project Path="src/Axiom.Desktop.Avalonia.MacOS/Axiom.Desktop.Avalonia.MacOS.csproj" />

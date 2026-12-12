@@ -297,6 +297,33 @@
         </StackPanel>
       </Border>
 
+      <!-- Local Data Protection (DLP & Secret Guard) -->
+      <Border Classes="card" Padding="16">
+        <StackPanel Spacing="10">
+          <StackPanel Spacing="2">
+            <controls:AxiomSelectableTextBlock Text="Data Protection (Local DLP &amp; Secret Guard)" Classes="section-title" />
+            <controls:AxiomSelectableTextBlock Text="Prevent API keys, private keys, and credentials from leaking into AI chats or public repos. Scan local folders for exposed secrets or check password exposure anonymously via 5-char k-anonymity."
+                                               FontSize="11" Foreground="{DynamicResource Axiom.TextMuted}" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" Text="{Binding DlpFolderInput}" PlaceholderText="Local project or folder path to audit for exposed keys / .env (e.g. C:\Users\...\Projects\app)" />
+            <Button Grid.Column="1" Content="Scan Folder for Secrets" Padding="12,6" FontSize="11.5" Command="{Binding ScanFolderForSecretsCommand}" />
+          </Grid>
+          <Border IsVisible="{Binding HasDlpFolderResult}" Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="6" Padding="10,7">
+            <controls:AxiomSelectableTextBlock Text="{Binding DlpFolderResultText}" Classes="mono" FontSize="11" Foreground="{DynamicResource Axiom.TextPrimary}" TextWrapping="Wrap" />
+          </Border>
+
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" Text="{Binding DlpBreachInput}" PasswordChar="•" PlaceholderText="Check if a password or token appeared in public breaches (anonymous k-anonymity — never leaves PC)" />
+            <Button Grid.Column="1" Content="Check Exposure" Padding="12,6" FontSize="11.5" Command="{Binding CheckBreachExposureCommand}" />
+          </Grid>
+          <Border IsVisible="{Binding HasDlpBreachResult}" Background="{DynamicResource Axiom.SurfaceAlt}" CornerRadius="6" Padding="10,7">
+            <controls:AxiomSelectableTextBlock Text="{Binding DlpBreachResultText}" FontSize="11.5" Foreground="{DynamicResource Axiom.TextPrimary}" TextWrapping="Wrap" />
+          </Border>
+        </StackPanel>
+      </Border>
+
       <!-- Safe Local Quarantine (user-initiated, always reversible) -->
       <Border Classes="card" Padding="16">
         <StackPanel Spacing="10">
