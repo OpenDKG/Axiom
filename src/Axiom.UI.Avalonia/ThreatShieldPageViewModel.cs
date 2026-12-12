@@ -36,6 +36,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly PersistenceAndHostsGuard _persistenceAndHostsGuard;
     private readonly TamperSentinel _tamperSentinel;
     private readonly Func<string, string?, string, Task<bool>>? _onBlockThreatEndpoint;
+    private readonly Func<(bool BlackboxActive, bool DkgActive)>? _getEcosystemStatus;
+    private readonly object _ecosystemHeaderGate = new();
     private readonly IUserInteraction? _ui;
     private readonly CancellationTokenSource _backgroundCts = new();
     private readonly ConcurrentDictionary<int, long> _inspectedPids = new();
@@ -175,13 +177,15 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         string? downloadsPath = null,
         LocalQuarantineStore? quarantineStore = null,
         Func<string, string?, string, Task<bool>>? onBlockThreatEndpoint = null,
-        IUserInteraction? ui = null)
+        IUserInteraction? ui = null,
+        Func<(bool BlackboxActive, bool DkgActive)>? getEcosystemStatus = null)
         : base("ThreatShield Dashboard", "Cloud threat shield, verified sync & live hit dashboard", "T")
     {
         _modeStore = modeStore ?? new ThreatBridgeModeStore();
         _auditStore = auditStore ?? new ThreatShieldAuditStore();
         _quarantineStore = quarantineStore ?? new LocalQuarantineStore();
         _onBlockThreatEndpoint = onBlockThreatEndpoint;
+        _getEcosystemStatus = getEcosystemStatus;
         _ui = ui;
         _mode = _modeStore.GetMode();
         _relayBaseUrl = (Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
@@ -355,9 +359,33 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         QuarantineStatusText = res.Message;
     }
 
+    private void ApplyEcosystemHeaders()
+    {
+        if (_getEcosystemStatus is null) return;
+        bool bb;
+        bool dkg;
+        try
+        {
+            (bb, dkg) = _getEcosystemStatus();
+        }
+        catch
+        {
+            return;
+        }
+
+        lock (_ecosystemHeaderGate)
+        {
+            _http.DefaultRequestHeaders.Remove("X-Blackbox-Active");
+            _http.DefaultRequestHeaders.Remove("X-DKG-Active");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Blackbox-Active", bb ? "1" : "0");
+            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-DKG-Active", dkg ? "1" : "0");
+        }
+    }
+
     [RelayCommand]
     private async Task RefreshStatusAsync()
     {
+        ApplyEcosystemHeaders();
         IsChecking = true;
         StatusBadge = "CHECKING";
         VerificationBadge = "SYNCING";
@@ -1303,6 +1331,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     // Every 60 minutes: lightweight community live flags refresh
                     try
                     {
+                        ApplyEcosystemHeaders();
                         using var flagsResp = await _http.GetAsync($"{_relayBaseUrl}/v1/flags/recent", ct).ConfigureAwait(false);
                         if (flagsResp.IsSuccessStatusCode)
                         {
