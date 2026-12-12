@@ -33,6 +33,7 @@
               <Button Content="OpenDKG Website" Command="{Binding OpenWebsiteCommand}" Classes="primary" Padding="12,5" Margin="0,0,8,6" FontSize="11" />
               <Button Content="Live ThreatBridge Graph" Command="{Binding OpenObservatoryCommand}" Padding="12,5" Margin="0,0,8,6" FontSize="11" />
               <Button Content="GitHub Repository" Command="{Binding OpenRepositoryCommand}" Padding="12,5" Margin="0,0,8,6" FontSize="11" />
+              <Button Content="Report an Issue" Command="{Binding OpenIssuesCommand}" Padding="12,5" Margin="0,0,8,6" FontSize="11" />
               <Button Command="{Binding OpenSupportCommand}" Padding="12,5" Margin="0,0,0,6" FontSize="11">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <PathIcon Width="11" Height="11" Foreground="{DynamicResource Axiom.Critical}" Data="{DynamicResource Axiom.Icon.Heart}" />
@@ -103,7 +104,7 @@
             <StackPanel Spacing="5">
               <controls:AxiomSelectableTextBlock Text="• Syncs a SHA-256 verified local Bloom filter covering Malware, Ransomware, AI Supply Chain, Phishing, and Spyware." FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
               <controls:AxiomSelectableTextBlock Text="• Privacy-first (~0.01 ms local lookup): 99.9% of clean checks resolve in local RAM with zero data leaving your PC; only Bloom candidates verify via /v1/check." FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
-              <controls:AxiomSelectableTextBlock Text="• Bidirectional defense: pulls live community flags every 15m and full Bloom updates every 6h while sharing anonymized non-PII sightings back to the Observatory." FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
+              <controls:AxiomSelectableTextBlock Text="• Bidirectional defense: pulls live community flags every 60m and full Bloom updates every 6h while sharing anonymized non-PII sightings back to the Observatory." FontSize="11.5" Foreground="{DynamicResource Axiom.TextSecondary}" TextWrapping="Wrap" />
             </StackPanel>
           </StackPanel>
         </Border>

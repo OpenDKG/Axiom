@@ -13,7 +13,7 @@ public sealed partial class SupportPageViewModel : PageViewModel
     private readonly IUserInteraction _ui;
 
     public SupportPageViewModel(IUserInteraction ui)
-        : base("Help & Support", "How to use Axiom, report issues and support the project", "S")
+        : base("How to Use", "Step-by-step guide to using Axiom's protection layers", "S")
     {
         _ui = ui ?? throw new ArgumentNullException(nameof(ui));
         _config = DonationDestinations.Load();

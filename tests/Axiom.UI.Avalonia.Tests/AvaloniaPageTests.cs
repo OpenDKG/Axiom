@@ -95,7 +95,7 @@ public sealed class AvaloniaPageTests
                 "Privacy Shield",
                 "Integrations",
                 "Settings",
-                "Help & Support",
+                "How to Use",
                 "About Axiom",
             ],
             shell.Pages.Select(page => page.Title));

@@ -29,6 +29,9 @@ public sealed partial class AboutAxiomPageViewModel : PageViewModel
     private void OpenRepository() => OpenUrl(ProjectLinks.Repository);
 
     [RelayCommand]
+    private void OpenIssues() => OpenUrl(ProjectLinks.NewIssue);
+
+    [RelayCommand]
     private void OpenObservatory() => OpenUrl(ObservatoryUrl);
 
     [RelayCommand]
