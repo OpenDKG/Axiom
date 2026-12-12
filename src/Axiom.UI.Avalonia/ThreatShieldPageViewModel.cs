@@ -34,6 +34,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly AntiRansomwareWatcher? _ransomwareWatcher;
     private readonly LocalMcpAgentGuard _mcpAgentGuard;
     private readonly PersistenceAndHostsGuard _persistenceAndHostsGuard;
+    private readonly RuntimeShieldsCatalog _runtimeShields = new();
     private readonly TamperSentinel _tamperSentinel;
     private readonly Func<string, string?, string, Task<bool>>? _onBlockThreatEndpoint;
     private readonly Func<(bool BlackboxActive, bool DkgActive)>? _getEcosystemStatus;
@@ -458,14 +459,19 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 }
             }
 
+            await _runtimeShields.RefreshAsync(_http, _relayBaseUrl).ConfigureAwait(true);
+
             IsVerifiedSync = ok && verified;
             VerificationBadge = IsVerifiedSync ? "VERIFIED SYNC" : (ok ? "CONNECTED" : "DEGRADED");
             BloomFingerprintText = IsVerifiedSync
                 ? $"SHA-256 {shortSha}… verified at {DateTimeOffset.Now:HH:mm:ss}"
                 : "Bloom integrity check pending";
+            var shieldsNote = _runtimeShields.ActiveCount > 0
+                ? $" · {_runtimeShields.ActiveCount} signed runtime shields active."
+                : string.Empty;
             StatusSummary = IsVerifiedSync
-                ? $"Verified sync with {_relayBaseUrl} — 99.9% of clean checks resolve locally via Bloom filter."
-                : $"Connected to {_relayBaseUrl}.";
+                ? $"Verified sync with {_relayBaseUrl} — 99.9% of clean checks resolve locally via Bloom filter{shieldsNote}"
+                : $"Connected to {_relayBaseUrl}{shieldsNote}";
 
             // Load category totals for the native mini threat graph
             using var ovResp = await _http.GetAsync($"{_relayBaseUrl}/v1/graph/overview").ConfigureAwait(true);
@@ -1441,7 +1447,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         continue;
                     }
 
-                    var match = LocalThreatHeuristics.EvaluateCommandLine(cmdLine, name);
+                    var match = _runtimeShields.EvaluateCommandLine(cmdLine, name)
+                                ?? LocalThreatHeuristics.EvaluateCommandLine(cmdLine, name);
                     if (match is null)
                     {
                         continue;
