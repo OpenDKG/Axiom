@@ -38,7 +38,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly Func<string, string?, string, Task<bool>>? _onBlockThreatEndpoint;
     private readonly IUserInteraction? _ui;
     private readonly CancellationTokenSource _backgroundCts = new();
-    private readonly ConcurrentDictionary<int, DateTimeOffset> _inspectedPids = new();
+    private readonly ConcurrentDictionary<int, long> _inspectedPids = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _hashedOutboundPaths = new(StringComparer.OrdinalIgnoreCase);
     private volatile ThreatBridgeBloomFilter? _bloom;
     private readonly bool _enableBackgroundGuards;
@@ -1365,75 +1365,84 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     private void InspectRunningHighRiskProcesses()
     {
-        var now = DateTimeOffset.UtcNow;
-        if (_inspectedPids.Count > 1024)
+        if (_inspectedPids.Count > 512)
         {
             _inspectedPids.Clear();
         }
 
-        foreach (var proc in Process.GetProcesses())
+        foreach (var watchedName in WatchedScriptOrBackupProcesses)
         {
-            using (proc)
+            Process[] matches;
+            try
             {
-                string name;
-                int pid;
-                try
-                {
-                    name = proc.ProcessName;
-                    pid = proc.Id;
-                }
-                catch
-                {
-                    continue;
-                }
+                matches = Process.GetProcessesByName(watchedName);
+            }
+            catch
+            {
+                continue;
+            }
 
-                if (!WatchedScriptOrBackupProcesses.Contains(name))
+            foreach (var proc in matches)
+            {
+                using (proc)
                 {
-                    continue;
-                }
-
-                if (_inspectedPids.TryGetValue(pid, out var seenUntil) && seenUntil > now)
-                {
-                    continue;
-                }
-
-                _inspectedPids[pid] = now.AddMinutes(2);
-                var cmdLine = TryReadProcessCommandLine(pid);
-                if (string.IsNullOrWhiteSpace(cmdLine))
-                {
-                    continue;
-                }
-
-                var match = LocalThreatHeuristics.EvaluateCommandLine(cmdLine, name);
-                if (match is null)
-                {
-                    continue;
-                }
-
-                var killedNote = string.Empty;
-                if (IsBlockMode)
-                {
+                    string name;
+                    int pid;
+                    long startTicks = -1;
                     try
                     {
-                        proc.Kill(entireProcessTree: true);
-                        killedNote = " · Process terminated";
+                        name = proc.ProcessName;
+                        pid = proc.Id;
+                        try { startTicks = proc.StartTime.ToUniversalTime().Ticks; } catch { startTicks = -1; }
                     }
                     catch
                     {
-                        killedNote = " · Requires elevation to terminate";
+                        continue;
                     }
-                }
 
-                _auditStore.RecordHit(
-                    match.Indicator,
-                    match.PolicyCategory,
-                    IsBlockMode ? "BLOCKED" : "FLAGGED",
-                    $"Command Guard ({name})",
-                    match.Reason + killedNote);
+                    if (_inspectedPids.TryGetValue(pid, out var seenTicks) && seenTicks == startTicks)
+                    {
+                        continue;
+                    }
 
-                if (LocalThreatHeuristics.TryClaimPushSlot(match.Indicator))
-                {
-                    _ = PushLocalFlagAsync(match);
+                    _inspectedPids[pid] = startTicks;
+                    var cmdLine = TryReadProcessCommandLine(pid);
+                    if (string.IsNullOrWhiteSpace(cmdLine))
+                    {
+                        continue;
+                    }
+
+                    var match = LocalThreatHeuristics.EvaluateCommandLine(cmdLine, name);
+                    if (match is null)
+                    {
+                        continue;
+                    }
+
+                    var killedNote = string.Empty;
+                    if (IsBlockMode)
+                    {
+                        try
+                        {
+                            proc.Kill(entireProcessTree: true);
+                            killedNote = " · Process terminated";
+                        }
+                        catch
+                        {
+                            killedNote = " · Requires elevation to terminate";
+                        }
+                    }
+
+                    _auditStore.RecordHit(
+                        match.Indicator,
+                        match.PolicyCategory,
+                        IsBlockMode ? "BLOCKED" : "FLAGGED",
+                        $"Command Guard ({name})",
+                        match.Reason + killedNote);
+
+                    if (LocalThreatHeuristics.TryClaimPushSlot(match.Indicator))
+                    {
+                        _ = PushLocalFlagAsync(match);
+                    }
                 }
             }
         }
@@ -1466,7 +1475,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     CreateNoWindow = true,
                 };
                 if (!ps.Start()) return null;
-                _inspectedPids[ps.Id] = DateTimeOffset.UtcNow.AddMinutes(5);
+                long psStart = -1;
+                try { psStart = ps.StartTime.ToUniversalTime().Ticks; } catch { psStart = -1; }
+                _inspectedPids[ps.Id] = psStart;
                 var output = ps.StandardOutput.ReadToEnd();
                 ps.WaitForExit(1500);
                 const string prefix = "CommandLine=";

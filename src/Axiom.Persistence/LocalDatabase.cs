@@ -55,6 +55,8 @@ public sealed class LocalDatabase(string databasePath)
         await ExecuteNonQueryAsync(connection, "PRAGMA foreign_keys=ON;", cancellationToken);
         await ExecuteNonQueryAsync(connection, "PRAGMA busy_timeout=5000;", cancellationToken);
         await ExecuteNonQueryAsync(connection, "PRAGMA synchronous=NORMAL;", cancellationToken);
+        await ExecuteNonQueryAsync(connection, "PRAGMA cache_size=-4000;", cancellationToken);
+        await ExecuteNonQueryAsync(connection, "PRAGMA wal_autocheckpoint=1000;", cancellationToken);
         await ExecuteNonQueryAsync(connection, BootstrapSql, cancellationToken);
 
         var foreignKeys = await ExecuteScalarAsync(connection, "PRAGMA foreign_keys;", cancellationToken);

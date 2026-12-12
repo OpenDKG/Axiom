@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Runtime;
+using System.Runtime.InteropServices;
 using System.Threading;
 using Avalonia;
 using Avalonia.Controls;
@@ -33,6 +36,48 @@ public partial class App : Application
     private SingleInstanceGuard? _ownedFallbackInstance;
     private volatile bool _exiting;
     private volatile bool _allowExit;
+    private long _lastMemoryTrimTicks;
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool SetProcessWorkingSetSize(nint hProcess, nint dwMinimumWorkingSetSize, nint dwMaximumWorkingSetSize);
+
+    private void ScheduleTrayMemoryTrim()
+    {
+        var nowTicks = DateTimeOffset.UtcNow.Ticks;
+        var prevTicks = Interlocked.Read(ref _lastMemoryTrimTicks);
+        if (nowTicks - prevTicks < TimeSpan.FromSeconds(60).Ticks)
+        {
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _lastMemoryTrimTicks, nowTicks, prevTicks) != prevTicks)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+                if (_exiting) return;
+                GCSettings.LargeObjectHeapCompactionMode = GCLargeObjectHeapCompactionMode.CompactOnce;
+                GC.Collect(2, GCCollectionMode.Aggressive, blocking: false, compacting: true);
+                GC.WaitForPendingFinalizers();
+                if (OperatingSystem.IsWindows())
+                {
+                    using var current = Process.GetCurrentProcess();
+                    _ = SetProcessWorkingSetSize(current.Handle, (nint)(-1), (nint)(-1));
+                }
+            }
+            catch
+            {
+                // Best-effort background memory trim; never disrupt UI or protection.
+            }
+        });
+    }
 
     public override void Initialize() => AvaloniaXamlLoader.Load(this);
 
@@ -157,7 +202,12 @@ public partial class App : Application
             {
                 if (change.Property == Visual.IsVisibleProperty || change.Property == Window.WindowStateProperty)
                 {
-                    _shell?.SetPresentationVisible(window.IsVisible && window.WindowState != WindowState.Minimized);
+                    var isVisible = window.IsVisible && window.WindowState != WindowState.Minimized;
+                    _shell?.SetPresentationVisible(isVisible);
+                    if (!isVisible)
+                    {
+                        ScheduleTrayMemoryTrim();
+                    }
                 }
             };
             AxiomAlertService.Configure(
