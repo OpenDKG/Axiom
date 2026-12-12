@@ -1288,19 +1288,19 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     {
         try
         {
-            using var timer = new PeriodicTimer(TimeSpan.FromMinutes(15));
+            using var timer = new PeriodicTimer(TimeSpan.FromMinutes(60));
             var ticks = 0;
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
                 ticks++;
-                if (ticks % 24 == 0)
+                if (ticks % 6 == 0)
                 {
                     // Every 6 hours: full Bloom + Graph overview + community flags refresh
                     Dispatcher.UIThread.Post(() => _ = RefreshStatusAsync());
                 }
                 else
                 {
-                    // Every 15 minutes: lightweight community live flags refresh
+                    // Every 60 minutes: lightweight community live flags refresh
                     try
                     {
                         using var flagsResp = await _http.GetAsync($"{_relayBaseUrl}/v1/flags/recent", ct).ConfigureAwait(false);
