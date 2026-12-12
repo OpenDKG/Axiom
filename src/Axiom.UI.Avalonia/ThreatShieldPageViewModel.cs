@@ -36,6 +36,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly PersistenceAndHostsGuard _persistenceAndHostsGuard;
     private readonly TamperSentinel _tamperSentinel;
     private readonly Func<string, string?, string, Task<bool>>? _onBlockThreatEndpoint;
+    private readonly IUserInteraction? _ui;
     private readonly CancellationTokenSource _backgroundCts = new();
     private readonly ConcurrentDictionary<int, DateTimeOffset> _inspectedPids = new();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _hashedOutboundPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -111,19 +112,77 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     [ObservableProperty]
     private bool _hasQuarantineStatus;
 
+    [ObservableProperty]
+    private string _activitySearchText = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedActionFilter = "All";
+
+    [ObservableProperty]
+    private string _selectedCategoryFilter = "All";
+
+    [ObservableProperty]
+    private ThreatShieldHitRecord? _selectedHit;
+
+    [ObservableProperty]
+    private string _copyStatusText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasCopyStatus;
+
+    public IReadOnlyList<string> ActionFilterOptions { get; } = ["All", "Blocked", "Flagged", "Audited"];
+
+    public IReadOnlyList<string> CategoryFilterOptions { get; } = ["All", "Malware", "Ransomware", "Phishing", "Spyware", "AI Supply Chain"];
+
+    public ObservableCollection<ThreatShieldHitRecord> FilteredHits { get; } = new();
+
+    public bool HasFilteredHits => FilteredHits.Count > 0;
+
+    public bool HasNoFilteredHits => HasHits && FilteredHits.Count == 0;
+
+    public string FilteredHitsCountText => HasHits
+        ? $"Showing {FilteredHits.Count} of {LiveHits.Count} hit(s)"
+        : "0 hits";
+
+    public bool HasSelectedHit => SelectedHit is not null;
+
+    public bool HasNoSelectedHit => SelectedHit is null;
+
+    public bool SelectedHitHasFilePath => !string.IsNullOrWhiteSpace(SelectedHit?.FilePath);
+
+    public string SelectedHitExplanationText => SelectedHit is null
+        ? "Select any activity entry on the left to inspect its indicator, category, detection engine, and recommended action."
+        : BuildHitExplanation(SelectedHit);
+
+    partial void OnActivitySearchTextChanged(string value) => ApplyHitFilters();
+
+    partial void OnSelectedActionFilterChanged(string value) => ApplyHitFilters();
+
+    partial void OnSelectedCategoryFilterChanged(string value) => ApplyHitFilters();
+
+    partial void OnSelectedHitChanged(ThreatShieldHitRecord? value)
+    {
+        OnPropertyChanged(nameof(HasSelectedHit));
+        OnPropertyChanged(nameof(HasNoSelectedHit));
+        OnPropertyChanged(nameof(SelectedHitHasFilePath));
+        OnPropertyChanged(nameof(SelectedHitExplanationText));
+    }
+
     public ThreatShieldPageViewModel(
         ThreatBridgeModeStore? modeStore = null,
         ThreatShieldAuditStore? auditStore = null,
         bool enableDownloadsWatcher = true,
         string? downloadsPath = null,
         LocalQuarantineStore? quarantineStore = null,
-        Func<string, string?, string, Task<bool>>? onBlockThreatEndpoint = null)
+        Func<string, string?, string, Task<bool>>? onBlockThreatEndpoint = null,
+        IUserInteraction? ui = null)
         : base("ThreatShield Dashboard", "Cloud threat shield, verified sync & live hit dashboard", "T")
     {
         _modeStore = modeStore ?? new ThreatBridgeModeStore();
         _auditStore = auditStore ?? new ThreatShieldAuditStore();
         _quarantineStore = quarantineStore ?? new LocalQuarantineStore();
         _onBlockThreatEndpoint = onBlockThreatEndpoint;
+        _ui = ui;
         _mode = _modeStore.GetMode();
         _relayBaseUrl = (Environment.GetEnvironmentVariable("THREATBRIDGE_URL")
             ?? Environment.GetEnvironmentVariable("THREATBRIDGE_RELAY_URL")
@@ -658,6 +717,166 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
         OnPropertyChanged(nameof(HasHits));
         OnPropertyChanged(nameof(HasNoHits));
+        ApplyHitFilters();
+    }
+
+    private void ApplyHitFilters()
+    {
+        var query = (ActivitySearchText ?? string.Empty).Trim();
+        var actionFilter = SelectedActionFilter ?? "All";
+        var categoryFilter = SelectedCategoryFilter ?? "All";
+
+        var previousSelected = SelectedHit;
+        FilteredHits.Clear();
+        foreach (var hit in LiveHits)
+        {
+            if (!string.Equals(actionFilter, "All", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(hit.Decision, actionFilter, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!string.Equals(categoryFilter, "All", StringComparison.OrdinalIgnoreCase) &&
+                !MatchesCategoryFilter(hit.Category, categoryFilter))
+            {
+                continue;
+            }
+
+            if (!string.IsNullOrEmpty(query) &&
+                !hit.Indicator.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !hit.Category.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !hit.ProcessOrSource.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !hit.Detail.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !(hit.FilePath?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
+            {
+                continue;
+            }
+
+            FilteredHits.Add(hit);
+        }
+
+        if (previousSelected is not null && FilteredHits.Contains(previousSelected))
+        {
+            SelectedHit = previousSelected;
+        }
+        else
+        {
+            SelectedHit = FilteredHits.Count > 0 ? FilteredHits[0] : null;
+        }
+
+        OnPropertyChanged(nameof(HasFilteredHits));
+        OnPropertyChanged(nameof(HasNoFilteredHits));
+        OnPropertyChanged(nameof(FilteredHitsCountText));
+    }
+
+    private static bool MatchesCategoryFilter(string? rawCategory, string filter)
+    {
+        var cat = (rawCategory ?? string.Empty).Trim().ToLowerInvariant();
+        return filter switch
+        {
+            "Malware" => cat.Contains("malware", StringComparison.Ordinal),
+            "Ransomware" => cat.Contains("ransom", StringComparison.Ordinal),
+            "Phishing" => cat.Contains("phish", StringComparison.Ordinal),
+            "Spyware" => cat.Contains("spyware", StringComparison.Ordinal),
+            "AI Supply Chain" => cat.Contains("ai_supply_chain", StringComparison.Ordinal) || cat.Contains("ai-agent", StringComparison.Ordinal) || cat.Contains("ai", StringComparison.Ordinal),
+            _ => true,
+        };
+    }
+
+    private static string BuildHitExplanation(ThreatShieldHitRecord hit)
+    {
+        var cat = (hit.Category ?? string.Empty).ToLowerInvariant();
+        if (cat.Contains("ransom", StringComparison.Ordinal))
+        {
+            return "Ransomware signal: matches known ransomware C2 infrastructure, encryption extension, ransom note drop, mass-rename burst, or backup/shadow-copy destruction attempt.";
+        }
+
+        if (cat.Contains("ai_supply_chain", StringComparison.Ordinal) || cat.Contains("ai-agent", StringComparison.Ordinal))
+        {
+            return "AI Supply Chain / MCP signal: matches a malicious or vulnerable AI/MCP package (OpenSSF / OSV.dev) or local MCP config tampering (hidden Unicode injection, tool poisoning, or SHA-256 rug-pull).";
+        }
+
+        if (cat.Contains("phish", StringComparison.Ordinal))
+        {
+            return "Phishing signal: matches a verified phishing/scam domain, lookalike brand impersonation, or unexpected system hosts-file redirect.";
+        }
+
+        if (cat.Contains("spyware", StringComparison.Ordinal))
+        {
+            return "Spyware / Self-Defense signal: matches spyware/telemetry endpoints, credential-store access heuristics, or Axiom tamper-protection alerts.";
+        }
+
+        return "Malware signal: matches a verified malicious hash, C2 IP/domain, suspicious startup persistence entry, or ClickFix/LOLBin script execution pattern.";
+    }
+
+    [RelayCommand]
+    private void ResetActivityFilters()
+    {
+        ActivitySearchText = string.Empty;
+        SelectedActionFilter = "All";
+        SelectedCategoryFilter = "All";
+    }
+
+    [RelayCommand]
+    private async Task CopySelectedHitAsync(ThreatShieldHitRecord? hit = null)
+    {
+        var target = hit ?? SelectedHit;
+        if (target is null) return;
+        var lines = new List<string>
+        {
+            $"Indicator: {target.Indicator}",
+            $"Decision: {target.Decision}",
+            $"Category: {target.Category}",
+            $"Source: {target.ProcessOrSource}",
+            $"Time: {target.TimeLabel}",
+            $"Detail: {target.Detail}",
+        };
+        if (!string.IsNullOrWhiteSpace(target.FilePath))
+        {
+            lines.Add($"File Path: {target.FilePath}");
+        }
+
+        await CopyToClipboardAsync(string.Join(Environment.NewLine, lines), "Threat details copied to clipboard.").ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task CopyHitIndicatorAsync(ThreatShieldHitRecord? hit = null)
+    {
+        var target = hit ?? SelectedHit;
+        if (target is null) return;
+        await CopyToClipboardAsync(target.Indicator, $"Copied '{target.Indicator}' to clipboard.").ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task InspectSelectedHitInRelayAsync(ThreatShieldHitRecord? hit = null)
+    {
+        var target = hit ?? SelectedHit;
+        if (target is null) return;
+        LookupInput = target.Indicator;
+        await CheckIndicatorAsync().ConfigureAwait(true);
+    }
+
+    private async Task CopyToClipboardAsync(string text, string successMessage)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        try
+        {
+            if (_ui is not null)
+            {
+                await _ui.CopyTextAsync(text, CancellationToken.None).ConfigureAwait(true);
+                CopyStatusText = successMessage;
+                HasCopyStatus = true;
+                return;
+            }
+
+            CopyStatusText = "Select text directly and press Ctrl+C to copy.";
+            HasCopyStatus = true;
+        }
+        catch
+        {
+            CopyStatusText = "Clipboard unavailable — select text and press Ctrl+C.";
+            HasCopyStatus = true;
+        }
     }
 
     private void ApplyMode(string mode)
