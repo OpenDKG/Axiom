@@ -750,15 +750,29 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
     }
 
+    private int _lastSnapshotHitCount = -1;
+    private DateTimeOffset _lastSnapshotTopTimestamp = DateTimeOffset.MinValue;
+
     private void RefreshAuditSnapshot()
     {
         var snap = _auditStore.GetSnapshot();
         TotalCheckedCount = snap.TotalChecked;
         BlockedHitCount = snap.BlockedCount;
         AuditedFlaggedCount = snap.AuditedCount + snap.FlaggedCount;
+
+        var topTs = snap.RecentHits.Count > 0 ? snap.RecentHits[0].TimestampUtc : DateTimeOffset.MinValue;
+        var hitsChanged = snap.RecentHits.Count != _lastSnapshotHitCount || topTs != _lastSnapshotTopTimestamp;
+        if (!hitsChanged)
+        {
+            return;
+        }
+
+        _lastSnapshotHitCount = snap.RecentHits.Count;
+        _lastSnapshotTopTimestamp = topTs;
+
         HitCategoryBars = snap.CategoryBars;
         HitSummaryText = snap.RecentHits.Count > 0
-            ? $"{snap.BlockedCount} blocked · {snap.AuditedCount} audited · {snap.FlaggedCount} flagged by local heuristics"
+            ? $"{snap.BlockedCount} blocked · {snap.AuditedCount} audited · {snap.FlaggedCount} flagged (informational)"
             : "No Threat Shield hits recorded yet. Click Test Shield to verify end-to-end detection.";
 
         LiveHits.Clear();
@@ -769,10 +783,10 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
         OnPropertyChanged(nameof(HasHits));
         OnPropertyChanged(nameof(HasNoHits));
-        ApplyHitFilters();
+        ApplyHitFilters(selectNewest: true);
     }
 
-    private void ApplyHitFilters()
+    private void ApplyHitFilters(bool selectNewest = false)
     {
         var query = (ActivitySearchText ?? string.Empty).Trim();
         var actionFilter = SelectedActionFilter ?? "All";
@@ -807,7 +821,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             FilteredHits.Add(hit);
         }
 
-        if (previousSelected is not null && FilteredHits.Contains(previousSelected))
+        if (!selectNewest && previousSelected is not null && FilteredHits.Contains(previousSelected))
         {
             SelectedHit = previousSelected;
         }

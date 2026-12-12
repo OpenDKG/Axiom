@@ -220,6 +220,14 @@ public sealed class ThreatShieldAuditStore
                         continue;
                     }
 
+                    // Auto-prune legacy false-positive Community Live Flags for protected CDN/Telegram infrastructure
+                    if (rec.IsFlagged &&
+                        rec.ProcessOrSource.StartsWith("Community Live Flag", StringComparison.OrdinalIgnoreCase) &&
+                        LocalThreatHeuristics.IsProtectedInfrastructureIndicator(rec.Indicator))
+                    {
+                        continue;
+                    }
+
                     _hits.Insert(0, rec);
                     _totalChecked++;
                     if (rec.IsBlocked)

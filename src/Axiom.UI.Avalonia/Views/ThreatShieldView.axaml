@@ -189,6 +189,7 @@
           <Grid IsVisible="{Binding HasFilteredHits}" ColumnDefinitions="*,12,330">
             <!-- Left: filterable activity list -->
             <ListBox Grid.Column="0" Classes="flat-list" Background="Transparent" BorderThickness="0" MaxHeight="300"
+                     AutoScrollToSelectedItem="False"
                      ItemsSource="{Binding FilteredHits}"
                      SelectedItem="{Binding SelectedHit, Mode=TwoWay}">
               <ListBox.ItemTemplate>
