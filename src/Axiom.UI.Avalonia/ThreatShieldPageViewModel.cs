@@ -36,7 +36,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly LocalMcpAgentGuard _mcpAgentGuard;
     private readonly PersistenceAndHostsGuard _persistenceAndHostsGuard;
     private readonly RuntimeShieldsCatalog _runtimeShields = new();
-    private volatile bool _wmicUnavailable;
+    private static readonly ConcurrentDictionary<int, byte> OwnHelperPids = new();
+    private static readonly SemaphoreSlim CmdLineQueryGate = new(1, 1);
+    private static volatile bool _wmicUnavailable;
     private readonly TamperSentinel _tamperSentinel;
     private readonly Func<string, string?, string, Task<bool>>? _onBlockThreatEndpoint;
     private readonly Func<(bool BlackboxActive, bool DkgActive)>? _getEcosystemStatus;
@@ -1448,6 +1450,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         continue;
                     }
 
+                    if (OwnHelperPids.ContainsKey(pid))
+                    {
+                        continue;
+                    }
+
                     if (_inspectedPids.TryGetValue(pid, out var seenTicks) && seenTicks == startTicks)
                     {
                         continue;
@@ -1548,7 +1555,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     private string? TryReadProcessCommandLine(int pid)
     {
-        if (pid == Environment.ProcessId)
+        if (pid == Environment.ProcessId || OwnHelperPids.ContainsKey(pid))
         {
             return null;
         }
@@ -1563,75 +1570,108 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
             if (OperatingSystem.IsMacOS())
             {
-                using var ps = new Process();
-                ps.StartInfo = new ProcessStartInfo
+                if (!CmdLineQueryGate.Wait(0)) return null;
+                try
                 {
-                    FileName = "ps",
-                    Arguments = $"-p {pid} -o command=",
-                    RedirectStandardOutput = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                };
-                if (!ps.Start()) return null;
-                var output = ps.StandardOutput.ReadToEnd();
-                ps.WaitForExit(1500);
-                return string.IsNullOrWhiteSpace(output) ? null : output.Trim();
+                    using var ps = new Process();
+                    ps.StartInfo = new ProcessStartInfo
+                    {
+                        FileName = "ps",
+                        Arguments = $"-p {pid} -o command=",
+                        RedirectStandardOutput = true,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                    };
+                    if (!ps.Start()) return null;
+                    if (OwnHelperPids.Count > 512)
+                    {
+                        OwnHelperPids.Clear();
+                    }
+                    OwnHelperPids[ps.Id] = 0;
+                    var output = ps.StandardOutput.ReadToEnd();
+                    ps.WaitForExit(1500);
+                    return string.IsNullOrWhiteSpace(output) ? null : output.Trim();
+                }
+                finally
+                {
+                    CmdLineQueryGate.Release();
+                }
             }
 
             if (OperatingSystem.IsWindows())
             {
-                if (!_wmicUnavailable)
+                if (!CmdLineQueryGate.Wait(0)) return null;
+                try
                 {
-                    try
+                    if (!_wmicUnavailable)
                     {
-                        using var wmic = new Process();
-                        wmic.StartInfo = new ProcessStartInfo
+                        try
                         {
-                            FileName = "wmic",
-                            Arguments = $"process where ProcessId={pid} get CommandLine /value",
-                            RedirectStandardOutput = true,
-                            UseShellExecute = false,
-                            CreateNoWindow = true,
-                        };
-                        if (wmic.Start())
-                        {
+                            using var wmic = new Process();
+                            wmic.StartInfo = new ProcessStartInfo
+                            {
+                                FileName = "wmic",
+                                Arguments = $"process where ProcessId={pid} get CommandLine /value",
+                                RedirectStandardOutput = true,
+                                UseShellExecute = false,
+                                CreateNoWindow = true,
+                            };
+                            if (!wmic.Start()) return null;
+                            OwnHelperPids[wmic.Id] = 0;
                             long wStart = -1;
                             try { wStart = wmic.StartTime.ToUniversalTime().Ticks; } catch { wStart = -1; }
                             _inspectedPids[wmic.Id] = wStart;
                             var output = wmic.StandardOutput.ReadToEnd();
-                            wmic.WaitForExit(1500);
+                            if (!wmic.WaitForExit(1500))
+                            {
+                                try { wmic.Kill(); } catch { }
+                                return null;
+                            }
+
                             const string prefix = "CommandLine=";
                             var idx = output.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
-                            if (idx >= 0)
-                            {
-                                return output[(idx + prefix.Length)..].Trim();
-                            }
+                            return idx >= 0 ? output[(idx + prefix.Length)..].Trim() : null;
+                        }
+                        catch (System.ComponentModel.Win32Exception)
+                        {
+                            // Windows 11 24H2+ removes wmic.exe by default; switch to CIM fallback permanently.
+                            _wmicUnavailable = true;
                         }
                     }
-                    catch (System.ComponentModel.Win32Exception)
-                    {
-                        // Windows 11 24H2+ removes wmic.exe by default; switch to CIM fallback permanently.
-                        _wmicUnavailable = true;
-                    }
-                }
 
-                // Windows 11 24H2+ CIM fallback (strictly registers helper PID to avoid self-inspection)
-                using var ps = new Process();
-                ps.StartInfo = new ProcessStartInfo
+                    // Windows 11 24H2+ CIM fallback (serialized via CmdLineQueryGate + OwnHelperPids to prevent recursion)
+                    using var ps = new Process();
+                    ps.StartInfo = new ProcessStartInfo
+                    {
+                        FileName = "powershell",
+                        Arguments = $"-NoProfile -NonInteractive -Command \"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine\"",
+                        RedirectStandardOutput = true,
+                        UseShellExecute = false,
+                        CreateNoWindow = true,
+                    };
+                    if (!ps.Start()) return null;
+                    if (OwnHelperPids.Count > 512)
+                    {
+                        OwnHelperPids.Clear();
+                    }
+                    OwnHelperPids[ps.Id] = 0;
+                    long psStart = -1;
+                    try { psStart = ps.StartTime.ToUniversalTime().Ticks; } catch { psStart = -1; }
+                    _inspectedPids[ps.Id] = psStart;
+                    var readTask = ps.StandardOutput.ReadToEndAsync();
+                    if (!ps.WaitForExit(2000))
+                    {
+                        try { ps.Kill(); } catch { }
+                        return null;
+                    }
+
+                    var cimOut = readTask.Wait(500) ? readTask.Result : string.Empty;
+                    return string.IsNullOrWhiteSpace(cimOut) ? null : cimOut.Trim();
+                }
+                finally
                 {
-                    FileName = "powershell",
-                    Arguments = $"-NoProfile -NonInteractive -Command \"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine\"",
-                    RedirectStandardOutput = true,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                };
-                if (!ps.Start()) return null;
-                long psStart = -1;
-                try { psStart = ps.StartTime.ToUniversalTime().Ticks; } catch { psStart = -1; }
-                _inspectedPids[ps.Id] = psStart;
-                var cimOut = ps.StandardOutput.ReadToEnd();
-                ps.WaitForExit(2000);
-                return string.IsNullOrWhiteSpace(cimOut) ? null : cimOut.Trim();
+                    CmdLineQueryGate.Release();
+                }
             }
         }
         catch
