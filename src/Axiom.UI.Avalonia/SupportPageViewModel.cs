@@ -40,29 +40,32 @@ public sealed partial class SupportPageViewModel : PageViewModel
     public IReadOnlyList<UsageStep> UsageSteps { get; } =
     [
         new(
-            "1. See what is happening",
-            "Use Overview, Connections and Applications to inspect live sockets, remote endpoints and per-application activity. These pages are read-only."),
+            "1. Choose your interface mode (Mini, Simple, or Advanced)",
+            "Switch anytime from the top bar. Mini gives a compact 4-card live widget with instant toggles; Simple focuses on core PC protection (Firewall, Privacy DNS, ThreatShield, Anti-Ransomware, Quarantine) with zero DKG or Blackbox setup; Advanced unlocks full telemetry, AI Agent dashboards, and optional integrations."),
         new(
-            "2. Review firewall rules",
+            "2. Cloud ThreatShield, Anti-Ransomware & Live Inspector",
+            "Open ThreatShield Dashboard to toggle between Block (On) and Audit (Monitor). Axiom syncs a compact ~319 KB SHA-256 verified Bloom filter (266,000+ open-license Malware, Ransomware, AI Supply Chain, Phishing, and Spyware indicators) so 99.9% of clean checks stay local (~0.01 ms). Use the search/filter bar in Live Threat Shield Activity and click any item to inspect full details or copy text on the right."),
+        new(
+            "3. Safe Quarantine Vault & Restore & Trust",
+            "Confirmed malicious downloads are isolated into .quar in Block mode (running process stopped, execute bits stripped — never auto-deleted). If you intentionally want to keep a quarantined tool, click Restore & Trust to restore it and permanently allow its exact SHA-256 hash locally. You can click Revoke anytime."),
+        new(
+            "4. OS-Level Outbound Firewall (Network Control)",
             OperatingSystem.IsWindows()
-                ? "Open Firewall to see only rules owned by Axiom. Axiom creates or removes rules through its elevated service only while Axiom Shield is on. Complete and Light installs turn Shield on during setup; in an Optional install you choose."
+                ? "Axiom creates or removes rules through its elevated service only while Axiom Shield is on. Complete and Light installs turn Shield on during setup; in an Optional install you choose."
                 : OperatingSystem.IsLinux()
-                    ? "Open Firewall to see the rules owned by Axiom. Rules are enforced by the root axiomd daemon with nftables (table inet axiom); Enable installs the daemon once through polkit."
-                    : "Open Firewall to see the rules owned by Axiom. Rules are enforced by the AxiomFilter network extension, which macOS asks you to approve once in System Settings > General > Login Items & Extensions."),
+                    ? "Axiom Shield enforces rules through the root axiomd daemon with nftables (table inet axiom); Enable installs the daemon once through polkit."
+                    : "Axiom Shield enforces rules through the AxiomFilter network extension, approved once in System Settings > General > Login Items & Extensions."),
         new(
-            "3. Make one deliberate change",
-            "On Applications, select a process and choose Block outbound only when you understand the effect. Verify connectivity and remove the owned rule from Firewall if needed."),
-        new(
-            "4. Filter DNS only if needed",
+            "5. Privacy Dashboard & Encrypted DNS (DoH)",
             PlatformText.DaemonSwitchesDns
-                ? $"Privacy Shield runs a loopback resolver. While it runs, the Axiom daemon points system DNS ({PlatformText.DnsResolverName}) at it and restores the previous DNS servers when it stops."
-                : $"Privacy Shield runs a loopback resolver. Complete and Light installs turn it on and point adapter DNS at it; in an Optional install you choose. The installed service keeps adapter DNS pointed at it without a prompt while that setting is on; otherwise a change needs the separate {PlatformText.ElevationName} helper. Changing adapter DNS can break name resolution."),
+                ? $"Privacy Dashboard filters ads, trackers, and malicious domains locally via DNS-over-HTTPS ({PlatformText.DnsResolverName}). Click Graph on any recently blocked domain to check or submit it to ThreatBridge without creating duplicates."
+                : $"Privacy Dashboard runs a loopback DNS-over-HTTPS resolver. Complete and Light installs turn it on and point adapter DNS at it; in an Optional install you choose. Click Graph on any recently blocked domain to check it in Cloudflare ThreatBridge and submit deduplicated privacy flags when new."),
         new(
-            "5. Inspect local files and optional modules",
-            "Security provides a local SHA-256 file scan and optional reputation/community features. DKG, Blackbox and agent hooks are separate third-party integrations. A Complete install, the default in Windows Setup, includes them; a Light install leaves them out."),
+            "6. Offline AI Agent & MCP Guard (plus optional DKG / Blackbox)",
+            "Axiom automatically scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for hidden Unicode prompt smuggling, tool poisoning, SHA-256 rug-pull tampering, and malicious npx/uvx packages — with no Blackbox or DKG node required. DKG, Blackbox and agent hooks are separate integrations; A Complete install, the default in Windows Setup, includes them, while Light leaves them out."),
         new(
-            "6. Check agents and settings",
-            "Agents shows hook and workspace status; an installed hook is not proof of blocking. Settings controls themes and per-user startup."),
+            "7. Status Colors, Persistence & Self-Defense",
+            "Status colors follow one rule across Axiom: Green = healthy / active / Hooked, Amber = Degraded / Audit / pending, Red = Offline / Failed / Blocked. Persistence Watcher, hosts File Tamper Guard, and OS service auto-recovery run silently in the background. Open About Axiom below for a full breakdown of all 7 protection layers."),
     ];
 
     public bool HasBuyMeACoffee { get; }

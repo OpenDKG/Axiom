@@ -194,6 +194,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         AgentStats = new AgentStatsPageViewModel(Agents);
         AgentDashboard = new AgentDashboardPageViewModel(Agents);
         AgentHealth = new AgentHealthPageViewModel(Agents, Security);
+        AboutAxiom = new AboutAxiomPageViewModel(VersionText);
         SimpleHome = new SimpleHomePageViewModel(
             Overview,
             Firewall,
@@ -245,6 +246,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             Security,
             Settings,
             Support,
+            AboutAxiom,
         ];
 
         ApplyNavigationMode(_uiMode.Current, initialSetup: true);
@@ -612,6 +614,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             NavigationPages.Add(ThreatShield);
             NavigationPages.Add(Settings);
             NavigationPages.Add(Support);
+            NavigationPages.Add(AboutAxiom);
         }
         else
         {
@@ -695,6 +698,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     public AiAnalystPageViewModel AiAnalyst { get; }
 
     public SupportPageViewModel Support { get; }
+
+    public AboutAxiomPageViewModel AboutAxiom { get; }
 
     public SettingsPageViewModel Settings { get; }
 

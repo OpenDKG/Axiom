@@ -113,6 +113,9 @@
     <DataTemplate DataType="local:SupportPageViewModel">
       <views:SupportView />
     </DataTemplate>
+    <DataTemplate DataType="local:AboutAxiomPageViewModel">
+      <views:AboutAxiomView />
+    </DataTemplate>
     <DataTemplate DataType="local:SettingsPageViewModel">
       <views:SettingsView />
     </DataTemplate>

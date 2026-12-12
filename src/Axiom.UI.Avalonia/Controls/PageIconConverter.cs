@@ -57,6 +57,7 @@ public sealed class PageIconConverter : IValueConverter
             "Integrations" => "Axiom.Icon.Integrations",
             "Settings" => "Axiom.Icon.Settings",
             "Help & Support" => "Axiom.Icon.Support",
+            "About Axiom" or "ThreatShield Dashboard" => "Axiom.Icon.ShieldCheck",
             _ => glyph switch
             {
                 "H" or "M" => "Axiom.Icon.Home",

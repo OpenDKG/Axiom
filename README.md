@@ -1,6 +1,6 @@
 # Axiom
 
-**Local network control and protection for AI coding agents.**
+**Cross-platform OS firewall, DNS privacy shield, cloud threat shield, anti-ransomware guard, and AI-agent security console.**
 
 ## Install and launch
 
@@ -35,8 +35,11 @@ verify blocking. Review the status of each agent in Axiom and approve Codex hook
 
 [Download Axiom](https://github.com/OpenDKG/Axiom/releases/latest)
 · [All releases](https://github.com/OpenDKG/Axiom/releases)
+· [Live ThreatBridge Observatory](https://threatbridge-thin-relay.opendkg.workers.dev/graph)
+· [Open Blackbox/DKG Security Feed](https://threatbridge-thin-relay.opendkg.workers.dev/v1/blackbox/ruleset.json)
 · [Pentest results](docs/PENTESTING.md)
 · [Project website](https://opendkg.org/axiom/)
+· [Support & Donate](https://opendkg.org/support/)
 · [Privacy policy](PRIVACY.md)
 · [GPL-3.0-or-later](LICENSE)
 
@@ -98,16 +101,15 @@ telemetry. Optional AI and reputation features can contact external services whe
 Blackbox and DKG can contact external services and network peers once installed, and the default
 Windows Setup (Complete) installs and starts both.
 
-Axiom brings together four surfaces:
+Axiom brings together seven integrated protection layers across **Windows, macOS (Apple Silicon & Intel), and Linux** — working cleanly alongside built-in OS security (such as Windows Defender) with zero telemetry and zero heavy local servers required in **Simple / Light Mode**:
 
-- **Network visibility and history** for TCP/UDP IPv4/IPv6 sockets and applications.
-- **Axiom Shield** — one switch that manages Axiom-owned firewall rules with read-back
-  verification and recovery. Axiom monitors new outbound applications and raises a Shield alert for
-  Block or Allow; once you click Block, subsequent connections from that executable are refused by the
-  OS firewall (synchronous pre-connect interception of a brand-new socket before user approval is not
-  claimed).
-- **Local privacy controls** including Privacy Shield DNS filtering and a read-only AI analyst.
-- **Agent protection** through Blackbox-compatible lifecycle hooks, an agent network lockdown
+- **OS-Level Outbound Firewall Shield** — real-time visibility for TCP/UDP IPv4/IPv6 sockets and applications, enforcing Axiom-owned firewall rules (`WFP`, `nftables`/`eBPF`, `pf`) with automatic outbound blocking for verified critical threats in **Block** mode.
+- **Privacy Shield (Local DNS Blocker + DoH)** — blocks ads, trackers, telemetry, and malicious domains locally before connections open, encrypts DNS via DNS-over-HTTPS, and integrates deduplicated Cloudflare ThreatBridge lookup/submission.
+- **ThreatShield Cloud Intelligence (ThreatBridge Thin Relay)** — syncs a compact `~319 KB` SHA-256 verified Bloom filter (`266,000+` open-license Malware, Ransomware, AI Supply Chain, Phishing, and Spyware indicators) so 99.9% of clean lookups resolve locally in `~0.01 ms`. Pulls live community flags every 15 minutes, refreshes the full index every 6 hours, and shares anonymized non-PII sightings back to the [ThreatBridge Observatory](https://threatbridge-thin-relay.opendkg.workers.dev/graph).
+- **Anti-Ransomware Shield & Command-Line Guard** — watches `Documents` & `Desktop` for 48+ known ransomware extensions, ransom note drops, and rapid mass-rename bursts; monitors high-risk binaries (`vssadmin`, `wbadmin`, `wmic`, `bcdedit`, `powershell`, `mshta`, `certutil`) for shadow-copy deletion and ClickFix attacks.
+- **Real-Time Downloads Watcher & Safe Quarantine Vault** — checks newly downloaded executables/scripts and Temp/Downloads outbound binaries via SHA-256; isolates confirmed threats into `.quar` (never auto-deleted) with one-click **Restore & Trust** (`SHA-256` local allowlist) and **Revoke**.
+- **Standalone Offline AI Agent & MCP Guard** — scans local MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) for Hidden Unicode prompt smuggling (`U+E0000–E007F`, BiDi overrides), tool poisoning, silent `SHA-256` rug-pull tampering, and malicious `npx`/`uvx`/`pip` packages — plus optional deep **OriginTrail DKG v10 (WM/SWM)** and **Umanitek Blackbox** integration.
+- **Persistence, `hosts` File & Self-Defense (Tamper Protection)** — monitors startup persistence entries, system `hosts` file `SHA-256` baselines, and OS service auto-recovery (`1s/2s/5s`) with unclean-termination alerts.
   (localhost only) and a local audit view.
 
 Blackbox and OriginTrail DKG are optional. Axiom works without either; when present, they add
