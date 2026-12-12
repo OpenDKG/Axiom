@@ -135,4 +135,34 @@ public sealed class RuntimeShieldsCatalogTests
         Assert.False(LocalThreatHeuristics.IsProtectedInfrastructureIndicator("ioc:ip:185.220.101.42"));
         Assert.False(LocalThreatHeuristics.IsProtectedInfrastructureIndicator("ioc:domain:evil-dropper.example"));
     }
+
+    [Fact]
+    public void LocalExtensionGuard_detects_malicious_browser_and_ide_extensions_and_ignores_benign()
+    {
+        var root = Path.Combine(Path.GetTempPath(), $"axiom-ext-test-{Guid.NewGuid():N}");
+        var chromeExt = Path.Combine(root, "chrome-ext");
+        var vscodeExt = Path.Combine(root, "vscode-ext");
+        Directory.CreateDirectory(Path.Combine(chromeExt, "pajkjnmecddgpapcgchdipdiabjhhnbb"));
+        Directory.CreateDirectory(Path.Combine(chromeExt, "cjpalhdlnbpafiamejdnhcphjbkeiagm"));
+        Directory.CreateDirectory(Path.Combine(vscodeExt, "evilpub.sola-compiler-1.0.2"));
+        Directory.CreateDirectory(Path.Combine(vscodeExt, "ms-dotnettools.csharp-2.50.0"));
+
+        try
+        {
+            var guard = new LocalExtensionGuard();
+            var findings = guard.ScanInstalledExtensions(
+                maliciousBrowserIds: ["pajkjnmecddgpapcgchdipdiabjhhnbb"],
+                maliciousIdeMarkers: ["sola-compiler"],
+                explicitBrowserDirs: [("Chrome", chromeExt)],
+                explicitIdeDirs: [("VS Code", vscodeExt)]);
+
+            Assert.Equal(2, findings.Count);
+            Assert.Contains(findings, f => f.Indicator == "ext:chrome:pajkjnmecddgpapcgchdipdiabjhhnbb" && f.Category == "security:browser_extension");
+            Assert.Contains(findings, f => f.Indicator == "ext:vscode:sola-compiler" && f.Category == "security:ai_supply_chain");
+        }
+        finally
+        {
+            if (Directory.Exists(root)) Directory.Delete(root, recursive: true);
+        }
+    }
 }

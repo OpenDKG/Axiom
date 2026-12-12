@@ -180,6 +180,34 @@ public sealed class RuntimeShieldsCatalog
         return list;
     }
 
+    public IReadOnlyList<string> GetMaliciousBrowserExtensionIds()
+    {
+        var list = new List<string>();
+        foreach (var r in _rules)
+        {
+            if (string.Equals(r.Target, "browser_extension", StringComparison.OrdinalIgnoreCase))
+            {
+                list.AddRange(r.MatchSubstrings);
+            }
+        }
+
+        return list;
+    }
+
+    public IReadOnlyList<string> GetMaliciousIdeExtensionMarkers()
+    {
+        var list = new List<string>();
+        foreach (var r in _rules)
+        {
+            if (string.Equals(r.Target, "ide_extension", StringComparison.OrdinalIgnoreCase))
+            {
+                list.AddRange(r.MatchSubstrings);
+            }
+        }
+
+        return list;
+    }
+
     public bool TryApplyVerifiedManifest(string rawJson, out int count)
     {
         return TryParseAndApply(rawJson, out count);

@@ -34,6 +34,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly DownloadsThreatWatcher? _downloadsWatcher;
     private readonly AntiRansomwareWatcher? _ransomwareWatcher;
     private readonly LocalMcpAgentGuard _mcpAgentGuard;
+    private readonly LocalExtensionGuard _extensionGuard = new();
     private readonly PersistenceAndHostsGuard _persistenceAndHostsGuard;
     private readonly RuntimeShieldsCatalog _runtimeShields = new();
     private static readonly ConcurrentDictionary<int, byte> OwnHelperPids = new();
@@ -520,7 +521,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
             if (_enableBackgroundGuards && Interlocked.Exchange(ref _mcpAuditRan, 1) == 0)
             {
-                _ = Task.Run(RunLocalMcpAudit);
+                _ = Task.Run(() =>
+                {
+                    RunLocalMcpAudit();
+                    RunLocalExtensionAudit();
+                });
             }
         }
         catch
@@ -668,10 +673,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     {
         try
         {
-            // Only submit canonical ThreatBridge prefixes (dep:, ioc:, skill:); local shield/heuristic IDs stay local.
+            // Only submit canonical ThreatBridge prefixes (dep:, ioc:, skill:, ext:); local shield/heuristic IDs stay local.
             if (!match.Indicator.StartsWith("dep:", StringComparison.OrdinalIgnoreCase) &&
                 !match.Indicator.StartsWith("ioc:", StringComparison.OrdinalIgnoreCase) &&
-                !match.Indicator.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
+                !match.Indicator.StartsWith("skill:", StringComparison.OrdinalIgnoreCase) &&
+                !match.Indicator.StartsWith("ext:", StringComparison.OrdinalIgnoreCase))
             {
                 return false;
             }
@@ -1338,6 +1344,46 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         catch
         {
             // Never disrupt ThreatShield sync on config scan issues.
+        }
+    }
+
+    private void RunLocalExtensionAudit()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        try
+        {
+            var bloom = _bloom;
+            var findings = _extensionGuard.ScanInstalledExtensions(
+                _runtimeShields.GetMaliciousBrowserExtensionIds(),
+                _runtimeShields.GetMaliciousIdeExtensionMarkers(),
+                isFlaggedByBloom: bloom is null ? null : extId => bloom.MightContain(extId));
+            foreach (var f in findings)
+            {
+                _auditStore.RecordHit(
+                    f.Indicator,
+                    f.Category,
+                    IsBlockMode ? "BLOCKED" : "FLAGGED",
+                    "Browser & IDE Extension Guard",
+                    f.Summary,
+                    f.ExtensionPath);
+
+                if (LocalThreatHeuristics.TryClaimPushSlot(f.Indicator))
+                {
+                    _ = PushLocalFlagAsync(new LocalHeuristicMatch(
+                        f.Indicator,
+                        f.Category,
+                        f.Summary,
+                        0.95));
+                }
+            }
+        }
+        catch
+        {
+            // Never disrupt ThreatShield sync on extension scan issues.
         }
     }
 
