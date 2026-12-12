@@ -105,7 +105,8 @@ public sealed class LocalMcpAgentGuard
     /// </summary>
     public IReadOnlyList<McpGuardFinding> ScanConfigs(
         IEnumerable<string>? explicitPaths = null,
-        Func<string, bool>? isPackageFlaggedByBloom = null)
+        Func<string, bool>? isPackageFlaggedByBloom = null,
+        Func<string, string, McpGuardFinding?>? extraContentEvaluator = null)
     {
         var paths = explicitPaths is not null
             ? explicitPaths.Where(File.Exists).ToArray()
@@ -177,6 +178,16 @@ public sealed class LocalMcpAgentGuard
                         $"MCP tool-poisoning / suspicious directive ('{pattern.Trim()}') in {Path.GetFileName(path)}",
                         path));
                     break;
+                }
+            }
+
+            // 3b. Signed ThreatBridge Runtime Shields (SSRF metadata, tool-poisoning, IoPC override, rogue HTTP runners)
+            if (extraContentEvaluator is not null)
+            {
+                var shieldFinding = extraContentEvaluator(content, path);
+                if (shieldFinding is not null)
+                {
+                    findings.Add(shieldFinding);
                 }
             }
 

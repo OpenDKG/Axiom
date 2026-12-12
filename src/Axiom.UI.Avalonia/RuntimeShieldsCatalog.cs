@@ -27,6 +27,7 @@ public sealed record RuntimeShieldRule(
 public sealed class RuntimeShieldsCatalog
 {
     public const string PinnedPublicKeyHex = "e6983f4ea9a36aa2bc625ea7cb574ca29f986f42c9376c881934f81f0118e0e5";
+    public const string PinnedP256SpkiBase64 = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE/CSVDGPRrkUd3NA4mXOJRwAOMtG7E0NP5L2D3Cgo3eTDu33WCf4QgEWhsseDjk+5VFKsUbhyEEALgYEIMaBEzA==";
 
     private readonly string _cachePath;
     private volatile List<RuntimeShieldRule> _rules = [];
@@ -75,7 +76,7 @@ public sealed class RuntimeShieldsCatalog
                 // Cache persistence is best-effort.
             }
 
-            _statusSummary = $"{count} signed shields active (pinned key verified)";
+            _statusSummary = $"{count} signed shields active (ECDSA P-256 verified)";
             return true;
         }
         catch
@@ -86,6 +87,12 @@ public sealed class RuntimeShieldsCatalog
 
     public LocalHeuristicMatch? EvaluateCommandLine(string commandLine, string processName)
     {
+        return EvaluateCommandLine(commandLine, processName, out _);
+    }
+
+    public LocalHeuristicMatch? EvaluateCommandLine(string commandLine, string processName, out bool shouldTerminate)
+    {
+        shouldTerminate = false;
         if (string.IsNullOrWhiteSpace(commandLine)) return null;
         var rules = _rules;
         if (rules.Count == 0) return null;
@@ -102,6 +109,7 @@ public sealed class RuntimeShieldsCatalog
             {
                 if (!string.IsNullOrWhiteSpace(needle) && lower.Contains(needle, StringComparison.Ordinal))
                 {
+                    shouldTerminate = string.Equals(rule.Action, "block", StringComparison.OrdinalIgnoreCase);
                     return new LocalHeuristicMatch(
                         Indicator: $"shield:{rule.Id}:{processName.ToLowerInvariant()}",
                         PolicyCategory: rule.Category,
@@ -158,6 +166,25 @@ public sealed class RuntimeShieldsCatalog
         return list;
     }
 
+    public IReadOnlyList<string> GetRansomwareNoteMarkers()
+    {
+        var list = new List<string>();
+        foreach (var r in _rules)
+        {
+            if (string.Equals(r.Target, "ransomware_note", StringComparison.OrdinalIgnoreCase))
+            {
+                list.AddRange(r.MatchSubstrings);
+            }
+        }
+
+        return list;
+    }
+
+    public bool TryApplyVerifiedManifest(string rawJson, out int count)
+    {
+        return TryParseAndApply(rawJson, out count);
+    }
+
     private void TryLoadFromDisk()
     {
         try
@@ -166,7 +193,7 @@ public sealed class RuntimeShieldsCatalog
             var raw = File.ReadAllText(_cachePath);
             if (TryParseAndApply(raw, out var count))
             {
-                _statusSummary = $"{count} signed shields cached";
+                _statusSummary = $"{count} signed shields cached (verified)";
             }
         }
         catch
@@ -186,14 +213,44 @@ public sealed class RuntimeShieldsCatalog
             var pubHex = root.TryGetProperty("public_key_hex", out var pkEl) ? pkEl.GetString() : null;
             var sigHex = root.TryGetProperty("signature_hex", out var sigEl) ? sigEl.GetString() : null;
             var expectedSha = root.TryGetProperty("payload_sha256", out var shaEl) ? shaEl.GetString() : null;
+            var payloadB64 = root.TryGetProperty("payload_b64", out var pbEl) ? pbEl.GetString() : null;
+            var p256SpkiB64 = root.TryGetProperty("p256_spki_b64", out var spkiEl) ? spkiEl.GetString() : null;
+            var p256SigDerB64 = root.TryGetProperty("p256_sig_der_b64", out var p256SigEl) ? p256SigEl.GetString() : null;
+
             if (!string.Equals(pubHex, PinnedPublicKeyHex, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(p256SpkiB64, PinnedP256SpkiBase64, StringComparison.Ordinal) ||
                 string.IsNullOrWhiteSpace(sigHex) || sigHex.Length != 128 ||
-                string.IsNullOrWhiteSpace(expectedSha) || expectedSha.Length != 64)
+                string.IsNullOrWhiteSpace(expectedSha) || expectedSha.Length != 64 ||
+                string.IsNullOrWhiteSpace(payloadB64) ||
+                string.IsNullOrWhiteSpace(p256SigDerB64))
             {
                 return false;
             }
 
-            if (!root.TryGetProperty("shields", out var shieldsEl) || shieldsEl.ValueKind != JsonValueKind.Array)
+            // 1. Decode exact signed canonical payload bytes and verify SHA-256 digest
+            var payloadBytes = Convert.FromBase64String(payloadB64);
+            var actualSha = Convert.ToHexStringLower(SHA256.HashData(payloadBytes));
+            if (!CryptographicOperations.FixedTimeEquals(
+                    Encoding.ASCII.GetBytes(actualSha),
+                    Encoding.ASCII.GetBytes(expectedSha.ToLowerInvariant())))
+            {
+                return false;
+            }
+
+            // 2. Cryptographically verify ECDSA P-256 SHA-256 signature against pinned SPKI public key
+            var spkiBytes = Convert.FromBase64String(PinnedP256SpkiBase64);
+            var sigDerBytes = Convert.FromBase64String(p256SigDerB64);
+            using var ecdsa = ECDsa.Create();
+            ecdsa.ImportSubjectPublicKeyInfo(spkiBytes, out _);
+            if (!ecdsa.VerifyData(payloadBytes, sigDerBytes, HashAlgorithmName.SHA256, DSASignatureFormat.Rfc3279DerSequence))
+            {
+                return false;
+            }
+
+            // 3. Parse shield rules strictly from the cryptographically verified payloadBytes (prevents split-view tampering)
+            using var payloadDoc = JsonDocument.Parse(payloadBytes);
+            var shieldsEl = payloadDoc.RootElement;
+            if (shieldsEl.ValueKind != JsonValueKind.Array)
             {
                 return false;
             }

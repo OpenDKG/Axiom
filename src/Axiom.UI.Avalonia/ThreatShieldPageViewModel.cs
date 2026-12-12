@@ -30,11 +30,13 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private readonly string _relayBaseUrl;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenEndpoints = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, string> _liveCommunityFlags = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _communityFlagCooldown = new(StringComparer.OrdinalIgnoreCase);
     private readonly DownloadsThreatWatcher? _downloadsWatcher;
     private readonly AntiRansomwareWatcher? _ransomwareWatcher;
     private readonly LocalMcpAgentGuard _mcpAgentGuard;
     private readonly PersistenceAndHostsGuard _persistenceAndHostsGuard;
     private readonly RuntimeShieldsCatalog _runtimeShields = new();
+    private volatile bool _wmicUnavailable;
     private readonly TamperSentinel _tamperSentinel;
     private readonly Func<string, string?, string, Task<bool>>? _onBlockThreatEndpoint;
     private readonly Func<(bool BlackboxActive, bool DkgActive)>? _getEcosystemStatus;
@@ -215,6 +217,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         {
             _downloadsWatcher = new DownloadsThreatWatcher(InspectDownloadedFileHashAsync, downloadsPath);
             _ransomwareWatcher = new AntiRansomwareWatcher(OnRansomwareAlert);
+            SyncRuntimeShieldsToWatchers();
         }
 
         _mcpAgentGuard = new LocalMcpAgentGuard();
@@ -460,6 +463,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             }
 
             await _runtimeShields.RefreshAsync(_http, _relayBaseUrl).ConfigureAwait(true);
+            SyncRuntimeShieldsToWatchers();
 
             IsVerifiedSync = ok && verified;
             VerificationBadge = IsVerifiedSync ? "VERIFIED SYNC" : (ok ? "CONNECTED" : "DEGRADED");
@@ -508,15 +512,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 if (flagsDoc.RootElement.TryGetProperty("flags", out var flagsEl) &&
                     flagsEl.ValueKind == JsonValueKind.Array)
                 {
-                    foreach (var item in flagsEl.EnumerateArray())
-                    {
-                        var fid = item.TryGetProperty("identifier", out var idEl) ? idEl.GetString() : null;
-                        var fcat = item.TryGetProperty("policy_category", out var catEl) ? (catEl.GetString() ?? "security:malware") : "security:malware";
-                        if (!string.IsNullOrWhiteSpace(fid))
-                        {
-                            _liveCommunityFlags[fid] = fcat;
-                        }
-                    }
+                    ReplaceLiveCommunityFlags(flagsEl);
                 }
             }
 
@@ -670,6 +666,14 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     {
         try
         {
+            // Only submit canonical ThreatBridge prefixes (dep:, ioc:, skill:); local shield/heuristic IDs stay local.
+            if (!match.Indicator.StartsWith("dep:", StringComparison.OrdinalIgnoreCase) &&
+                !match.Indicator.StartsWith("ioc:", StringComparison.OrdinalIgnoreCase) &&
+                !match.Indicator.StartsWith("skill:", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
             var payload = JsonSerializer.Serialize(new
             {
                 identifier = match.Indicator,
@@ -975,15 +979,20 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 ? $"ioc:ip:{host}"
                 : $"ioc:domain:{host}";
 
-            // 1. Fast ~0.01 ms in-memory Bloom filter + live community flags check
-            if (_liveCommunityFlags.TryGetValue(indicator, out var liveCat))
+            // 1. Fast ~0.01 ms in-memory Bloom filter + live community flags check (with CDN/messenger filter & 60m dedup)
+            if (!LocalThreatHeuristics.IsProtectedInfrastructureIndicator(indicator) &&
+                _liveCommunityFlags.TryGetValue(indicator, out var liveCat))
             {
-                _auditStore.RecordHit(
-                    indicator,
-                    liveCat,
-                    "FLAGGED",
-                    $"Community Live Flag ({appName})",
-                    "Matched fresh community FLAG shared across Axiom ThreatBridge nodes.");
+                if (!_communityFlagCooldown.TryGetValue(indicator, out var flagUntil) || flagUntil <= now)
+                {
+                    _communityFlagCooldown[indicator] = now.AddMinutes(60);
+                    _auditStore.RecordHit(
+                        indicator,
+                        liveCat,
+                        "FLAGGED",
+                        $"Community Live Flag ({appName})",
+                        "Matched fresh community FLAG shared across Axiom ThreatBridge nodes.");
+                }
                 continue;
             }
 
@@ -1291,7 +1300,19 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         {
             var bloom = _bloom;
             var findings = _mcpAgentGuard.ScanConfigs(
-                isPackageFlaggedByBloom: bloom is null ? null : depId => bloom.MightContain(depId));
+                isPackageFlaggedByBloom: bloom is null ? null : depId => bloom.MightContain(depId),
+                extraContentEvaluator: (content, configPath) =>
+                {
+                    var m = _runtimeShields.EvaluateMcpContent(content, Path.GetFileName(configPath));
+                    return m is null
+                        ? null
+                        : new McpGuardFinding(
+                            m.Indicator,
+                            m.PolicyCategory,
+                            m.Confidence >= 0.95 ? "critical" : "high",
+                            m.Reason,
+                            configPath);
+                });
             foreach (var f in findings)
             {
                 _auditStore.RecordHit(
@@ -1346,15 +1367,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                             if (flagsDoc.RootElement.TryGetProperty("flags", out var flagsEl) &&
                                 flagsEl.ValueKind == JsonValueKind.Array)
                             {
-                                foreach (var item in flagsEl.EnumerateArray())
-                                {
-                                    var fid = item.TryGetProperty("identifier", out var idEl) ? idEl.GetString() : null;
-                                    var fcat = item.TryGetProperty("policy_category", out var catEl) ? (catEl.GetString() ?? "security:malware") : "security:malware";
-                                    if (!string.IsNullOrWhiteSpace(fid))
-                                    {
-                                        _liveCommunityFlags[fid] = fcat;
-                                    }
-                                }
+                                ReplaceLiveCommunityFlags(flagsEl);
                             }
                         }
                     }
@@ -1447,15 +1460,20 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         continue;
                     }
 
-                    var match = _runtimeShields.EvaluateCommandLine(cmdLine, name)
-                                ?? LocalThreatHeuristics.EvaluateCommandLine(cmdLine, name);
+                    var match = _runtimeShields.EvaluateCommandLine(cmdLine, name, out var shieldRequestsKill);
+                    var shouldTerminate = shieldRequestsKill;
+                    if (match is null)
+                    {
+                        match = LocalThreatHeuristics.EvaluateCommandLine(cmdLine, name);
+                        shouldTerminate = match is not null && match.Confidence >= 0.90;
+                    }
                     if (match is null)
                     {
                         continue;
                     }
 
                     var killedNote = string.Empty;
-                    if (IsBlockMode)
+                    if (IsBlockMode && shouldTerminate && !IsProtectedSystemProcess(name))
                     {
                         try
                         {
@@ -1471,7 +1489,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     _auditStore.RecordHit(
                         match.Indicator,
                         match.PolicyCategory,
-                        IsBlockMode ? "BLOCKED" : "FLAGGED",
+                        IsBlockMode && shouldTerminate ? "BLOCKED" : "FLAGGED",
                         $"Command Guard ({name})",
                         match.Reason + killedNote);
 
@@ -1482,6 +1500,50 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 }
             }
         }
+    }
+
+    private void ReplaceLiveCommunityFlags(JsonElement flagsEl)
+    {
+        var fresh = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in flagsEl.EnumerateArray())
+        {
+            var fid = item.TryGetProperty("identifier", out var idEl) ? idEl.GetString() : null;
+            var fcat = item.TryGetProperty("policy_category", out var catEl) ? (catEl.GetString() ?? "security:malware") : "security:malware";
+            if (!string.IsNullOrWhiteSpace(fid) && !LocalThreatHeuristics.IsProtectedInfrastructureIndicator(fid))
+            {
+                fresh[fid] = fcat;
+            }
+        }
+
+        // Remove stale/purged flags so revoked false positives disappear immediately without restart
+        foreach (var existingKey in _liveCommunityFlags.Keys)
+        {
+            if (!fresh.ContainsKey(existingKey))
+            {
+                _liveCommunityFlags.TryRemove(existingKey, out _);
+            }
+        }
+
+        foreach (var kv in fresh)
+        {
+            _liveCommunityFlags[kv.Key] = kv.Value;
+        }
+    }
+
+    private void SyncRuntimeShieldsToWatchers()
+    {
+        if (_runtimeShields.ActiveCount <= 0) return;
+        AntiRansomwareWatcher.RegisterDynamicExtensions(_runtimeShields.GetRansomwareExtensions());
+        AntiRansomwareWatcher.RegisterDynamicNoteMarkers(_runtimeShields.GetRansomwareNoteMarkers());
+    }
+
+    private static bool IsProtectedSystemProcess(string processName)
+    {
+        var lower = processName.Trim().ToLowerInvariant();
+        return lower is "axiom" or "axiom.desktop" or "axiom.service"
+            or "system" or "idle" or "smss" or "csrss" or "wininit"
+            or "winlogon" or "services" or "lsass" or "svchost"
+            or "explorer" or "dwm" or "conhost";
     }
 
     private string? TryReadProcessCommandLine(int pid)
@@ -1499,13 +1561,66 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 return raw.Replace('\0', ' ').Trim();
             }
 
-            if (OperatingSystem.IsWindows())
+            if (OperatingSystem.IsMacOS())
             {
                 using var ps = new Process();
                 ps.StartInfo = new ProcessStartInfo
                 {
-                    FileName = "wmic",
-                    Arguments = $"process where ProcessId={pid} get CommandLine /value",
+                    FileName = "ps",
+                    Arguments = $"-p {pid} -o command=",
+                    RedirectStandardOutput = true,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                if (!ps.Start()) return null;
+                var output = ps.StandardOutput.ReadToEnd();
+                ps.WaitForExit(1500);
+                return string.IsNullOrWhiteSpace(output) ? null : output.Trim();
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                if (!_wmicUnavailable)
+                {
+                    try
+                    {
+                        using var wmic = new Process();
+                        wmic.StartInfo = new ProcessStartInfo
+                        {
+                            FileName = "wmic",
+                            Arguments = $"process where ProcessId={pid} get CommandLine /value",
+                            RedirectStandardOutput = true,
+                            UseShellExecute = false,
+                            CreateNoWindow = true,
+                        };
+                        if (wmic.Start())
+                        {
+                            long wStart = -1;
+                            try { wStart = wmic.StartTime.ToUniversalTime().Ticks; } catch { wStart = -1; }
+                            _inspectedPids[wmic.Id] = wStart;
+                            var output = wmic.StandardOutput.ReadToEnd();
+                            wmic.WaitForExit(1500);
+                            const string prefix = "CommandLine=";
+                            var idx = output.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
+                            if (idx >= 0)
+                            {
+                                return output[(idx + prefix.Length)..].Trim();
+                            }
+                        }
+                    }
+                    catch (System.ComponentModel.Win32Exception)
+                    {
+                        // Windows 11 24H2+ removes wmic.exe by default; switch to CIM fallback permanently.
+                        _wmicUnavailable = true;
+                    }
+                }
+
+                // Windows 11 24H2+ CIM fallback (strictly registers helper PID to avoid self-inspection)
+                using var ps = new Process();
+                ps.StartInfo = new ProcessStartInfo
+                {
+                    FileName = "powershell",
+                    Arguments = $"-NoProfile -NonInteractive -Command \"(Get-CimInstance Win32_Process -Filter 'ProcessId={pid}').CommandLine\"",
                     RedirectStandardOutput = true,
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -1514,11 +1629,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 long psStart = -1;
                 try { psStart = ps.StartTime.ToUniversalTime().Ticks; } catch { psStart = -1; }
                 _inspectedPids[ps.Id] = psStart;
-                var output = ps.StandardOutput.ReadToEnd();
-                ps.WaitForExit(1500);
-                const string prefix = "CommandLine=";
-                var idx = output.IndexOf(prefix, StringComparison.OrdinalIgnoreCase);
-                return idx >= 0 ? output[(idx + prefix.Length)..].Trim() : null;
+                var cimOut = ps.StandardOutput.ReadToEnd();
+                ps.WaitForExit(2000);
+                return string.IsNullOrWhiteSpace(cimOut) ? null : cimOut.Trim();
             }
         }
         catch

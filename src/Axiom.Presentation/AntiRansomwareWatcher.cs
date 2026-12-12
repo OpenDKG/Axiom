@@ -23,31 +23,73 @@ public sealed class AntiRansomwareWatcher : IDisposable
     private const int BurstRenameThreshold = 8;
     private static readonly TimeSpan BurstWindow = TimeSpan.FromSeconds(3);
 
-    private static readonly HashSet<string> RansomwareExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ".lockbit", ".akira", ".alphv", ".blackcat", ".blackbasta", ".basta",
-        ".royal", ".play", ".rhysida", ".clop", ".medusa", ".bianlian",
-        ".qilin", ".hunters", ".inc", ".dragonforce", ".fog", ".lynx",
-        ".ransom", ".locked", ".crypted", ".crypt", ".encrypted", ".enc",
-        ".wannacry", ".wncry", ".wnry", ".ryuk", ".conti", ".hive",
-        ".maze", ".revil", ".sodinokibi", ".cerber", ".locky", ".zepto",
-        ".dharma", ".phobos", ".stop", ".djvu", ".makop", ".mallox",
-        ".8base", ".cactus", ".trigona", ".vice", ".nokoyawa", ".karakurt",
-    };
+    private static readonly ConcurrentDictionary<string, byte> RansomwareExtensions = CreateDefaultExtensions();
 
-    private static readonly string[] RansomNoteMarkers =
-    [
-        "readme_for_decrypt",
-        "how_to_decrypt",
-        "decrypt_instructions",
-        "restore_files",
-        "restore-my-files",
-        "how_to_recover",
-        "recovery_instructions",
-        "lockbit_readme",
-        "akira_readme",
-        "your_files_are_encrypted",
-    ];
+    private static readonly ConcurrentDictionary<string, byte> RansomNoteMarkers = CreateDefaultNoteMarkers();
+
+    private static ConcurrentDictionary<string, byte> CreateDefaultExtensions()
+    {
+        var map = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+        string[] defaults =
+        [
+            ".lockbit", ".akira", ".alphv", ".blackcat", ".blackbasta", ".basta",
+            ".royal", ".play", ".rhysida", ".clop", ".medusa", ".bianlian",
+            ".qilin", ".hunters", ".inc", ".dragonforce", ".fog", ".lynx",
+            ".ransom", ".locked", ".crypted", ".crypt", ".encrypted", ".enc",
+            ".wannacry", ".wncry", ".wnry", ".ryuk", ".conti", ".hive",
+            ".maze", ".revil", ".sodinokibi", ".cerber", ".locky", ".zepto",
+            ".dharma", ".phobos", ".stop", ".djvu", ".makop", ".mallox",
+            ".8base", ".cactus", ".trigona", ".vice", ".nokoyawa", ".karakurt",
+        ];
+        foreach (var ext in defaults) map[ext] = 0;
+        return map;
+    }
+
+    private static ConcurrentDictionary<string, byte> CreateDefaultNoteMarkers()
+    {
+        var map = new ConcurrentDictionary<string, byte>(StringComparer.OrdinalIgnoreCase);
+        string[] defaults =
+        [
+            "readme_for_decrypt",
+            "how_to_decrypt",
+            "decrypt_instructions",
+            "restore_files",
+            "restore-my-files",
+            "how_to_recover",
+            "recovery_instructions",
+            "lockbit_readme",
+            "akira_readme",
+            "your_files_are_encrypted",
+        ];
+        foreach (var marker in defaults) map[marker] = 0;
+        return map;
+    }
+
+    public static void RegisterDynamicExtensions(IEnumerable<string> extensions)
+    {
+        if (extensions is null) return;
+        foreach (var raw in extensions)
+        {
+            var ext = raw?.Trim().ToLowerInvariant();
+            if (!string.IsNullOrWhiteSpace(ext) && ext.StartsWith('.') && ext.Length is >= 3 and <= 24)
+            {
+                RansomwareExtensions[ext] = 0;
+            }
+        }
+    }
+
+    public static void RegisterDynamicNoteMarkers(IEnumerable<string> markers)
+    {
+        if (markers is null) return;
+        foreach (var raw in markers)
+        {
+            var marker = raw?.Trim().ToLowerInvariant();
+            if (!string.IsNullOrWhiteSpace(marker) && marker.Length is >= 6 and <= 64)
+            {
+                RansomNoteMarkers[marker] = 0;
+            }
+        }
+    }
 
     private readonly Action<RansomwareAlert> _onAlert;
     private readonly List<FileSystemWatcher> _watchers = new();
@@ -97,7 +139,7 @@ public sealed class AntiRansomwareWatcher : IDisposable
         }
 
         var ext = Path.GetExtension(filePath);
-        return !string.IsNullOrEmpty(ext) && RansomwareExtensions.Contains(ext);
+        return !string.IsNullOrEmpty(ext) && RansomwareExtensions.ContainsKey(ext);
     }
 
     public static bool IsRansomNoteFileName(string? filePath)
@@ -107,15 +149,16 @@ public sealed class AntiRansomwareWatcher : IDisposable
             return false;
         }
 
+        var fullName = Path.GetFileName(filePath).ToLowerInvariant();
         var name = Path.GetFileNameWithoutExtension(filePath).ToLowerInvariant();
         if (string.IsNullOrEmpty(name))
         {
             return false;
         }
 
-        foreach (var marker in RansomNoteMarkers)
+        foreach (var marker in RansomNoteMarkers.Keys)
         {
-            if (name.Contains(marker, StringComparison.Ordinal))
+            if (name.Contains(marker, StringComparison.Ordinal) || fullName.Contains(marker, StringComparison.Ordinal))
             {
                 return true;
             }

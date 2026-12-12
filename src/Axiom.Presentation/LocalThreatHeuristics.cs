@@ -319,13 +319,100 @@ public static class LocalThreatHeuristics
         return null;
     }
 
+    private static readonly string[] ProtectedDomains =
+    [
+        "opendkg.org", "github.com", "githubusercontent.com", "microsoft.com", "windowsupdate.com",
+        "google.com", "googleapis.com", "telegram.org", "t.me", "cloudflare.com", "workers.dev",
+        "stripe.com", "apple.com", "icloud.com", "mozilla.org", "discord.com", "steampowered.com",
+        "viber.com", "whatsapp.net", "whatsapp.com", "zoom.us", "npmjs.org", "pypi.org",
+        "amazonaws.com", "cloudfront.net", "azure.com", "openai.com", "anthropic.com", "claude.ai",
+    ];
+
+    private static readonly string[] ProtectedIpv6Prefixes =
+    [
+        "::1", "fe80:", "fc", "fd", "::ffff:127.", "::ffff:10.", "::ffff:192.168.",
+        "2606:4700:", "2803:f800:", "2400:cb00:", "2405:b500:", "2405:8100:", "2a06:98c0:",
+        "2001:4860:", "2a00:1450:", "2607:f8b0:", "2404:6800:",
+        "2001:b28:", "2001:67c:4e8:", "2a0a:f280:",
+        "2a02:26f0:", "2600:1400:", "2a04:4e40:", "2a04:4e42:", "2603:10", "2620:1ec:",
+    ];
+
+    public static bool IsProtectedInfrastructureIndicator(string? rawIndicator)
+    {
+        var s = (rawIndicator ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(s)) return true;
+
+        var candidate = s.StartsWith("ioc:ip:", StringComparison.Ordinal)
+            ? s["ioc:ip:".Length..].Split('/')[0].Trim('[', ']')
+            : s;
+
+        if (IPAddress.TryParse(candidate, out var ip))
+        {
+            return IPAddress.IsLoopback(ip) || IsPrivateIp(ip) || IsKnownLegitimateServiceIp(ip);
+        }
+
+        if (s.StartsWith("ioc:domain:", StringComparison.Ordinal) || s.StartsWith("ioc:url:", StringComparison.Ordinal))
+        {
+            var host = ExtractDomain(s);
+            if (!string.IsNullOrWhiteSpace(host))
+            {
+                foreach (var dom in ProtectedDomains)
+                {
+                    if (string.Equals(host, dom, StringComparison.Ordinal) ||
+                        host.EndsWith("." + dom, StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     private static bool IsKnownLegitimateServiceIp(IPAddress ip)
     {
         var b = ip.GetAddressBytes();
+        if (b.Length == 16)
+        {
+            var ipStr = ip.ToString().ToLowerInvariant();
+            foreach (var pfx in ProtectedIpv6Prefixes)
+            {
+                if (ipStr == pfx || ipStr.StartsWith(pfx, StringComparison.Ordinal)) return true;
+            }
+            return ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal;
+        }
+
         if (b.Length != 4) return false;
-        // Official Telegram DC ranges (149.154.160.0/20, 91.108.4.0/22, 91.108.56.0/22)
+        // Telegram Messenger DCs (AS62041 / AS59930)
         if (b[0] == 149 && b[1] == 154 && b[2] >= 160 && b[2] <= 175) return true;
-        if (b[0] == 91 && b[1] == 108 && ((b[2] >= 4 && b[2] <= 7) || (b[2] >= 56 && b[2] <= 59))) return true;
+        if (b[0] == 91 && b[1] == 108 && ((b[2] >= 4 && b[2] <= 23) || (b[2] >= 56 && b[2] <= 59))) return true;
+        if (b[0] == 95 && b[1] == 161 && b[2] >= 64 && b[2] <= 79) return true;
+        // Cloudflare & public DNS
+        if ((b[0] == 1 && (b[1] == 1 || b[1] == 0) && b[2] == 1) || (b[0] == 9 && b[1] == 9 && b[2] == 9)) return true;
+        if (b[0] == 104 && b[1] >= 16 && b[1] <= 31) return true;
+        if (b[0] == 172 && b[1] >= 64 && b[1] <= 71) return true;
+        if (b[0] == 162 && (b[1] == 158 || b[1] == 159)) return true;
+        if (b[0] == 198 && b[1] == 41 && b[2] >= 128) return true;
+        // Akamai CDN
+        if (b[0] == 2 && b[1] >= 16 && b[1] <= 23) return true;
+        if (b[0] == 23 && ((b[1] <= 95) || (b[1] >= 192 && b[1] <= 223))) return true;
+        if (b[0] == 104 && b[1] >= 64 && b[1] <= 127) return true;
+        // Google / YouTube
+        if (b[0] == 8 && b[1] == 8 && (b[2] == 8 || b[2] == 4)) return true;
+        if (b[0] == 142 && (b[1] == 250 || b[1] == 251)) return true;
+        if (b[0] == 172 && b[1] == 217) return true;
+        if (b[0] == 216 && b[1] == 58 && b[2] >= 192 && b[2] <= 223) return true;
+        // Fastly, GitHub, Microsoft Azure, CloudFront
+        if (b[0] == 151 && b[1] == 101) return true;
+        if (b[0] == 140 && b[1] == 82 && b[2] >= 112 && b[2] <= 127) return true;
+        if (b[0] == 185 && b[1] == 199 && b[2] >= 108 && b[2] <= 111) return true;
+        if (b[0] == 13 && b[1] >= 64 && b[1] <= 95) return true;
+        if (b[0] == 20 && b[1] <= 127) return true;
+        if (b[0] == 40 && b[1] >= 64 && b[1] <= 127) return true;
+        if (b[0] == 52 && b[1] >= 96 && b[1] <= 111) return true;
+        if (b[0] == 13 && (b[1] == 32 || b[1] == 33)) return true;
+        if (b[0] == 99 && b[1] == 84) return true;
         return false;
     }
 
