@@ -165,7 +165,6 @@ public sealed class LocalMcpAgentGuard
                 continue;
             }
 
-            var fileFindingsStart = findings.Count;
             var normalizedSurface = BuildNormalizedCommandSurface(content, out var isValidJson, out var insecureRemoteUrls);
             var combinedContent = string.IsNullOrEmpty(normalizedSurface)
                 ? content
@@ -268,8 +267,8 @@ public sealed class LocalMcpAgentGuard
                 }
             }
 
-            // Only baseline-pin a brand-new config if it is CLEAN (0 findings) or explicitly approved
-            if (!hasExistingPin && (findings.Count == fileFindingsStart || approvePins))
+            // Record initial baseline pin for previously unseen files, but NEVER auto-overwrite an existing pin on drift
+            if (!hasExistingPin)
             {
                 pins[path] = hash;
                 pinsChanged = true;

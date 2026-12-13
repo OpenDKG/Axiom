@@ -156,7 +156,7 @@ public sealed class AgentEvidenceStore
             }
 
             var ring = new Queue<AgentEvidenceEvent>(Math.Min(maxEvents, 1024));
-            var seenCallKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var seenCallTimestamps = new Dictionary<string, DateTimeOffset>(StringComparer.OrdinalIgnoreCase);
             while (reader.ReadLine() is { } line)
             {
                 if (string.IsNullOrWhiteSpace(line) || TryParse(line) is not { } item)
@@ -166,11 +166,14 @@ public sealed class AgentEvidenceStore
 
                 if (!string.IsNullOrWhiteSpace(item.Call))
                 {
-                    var callKey = $"{item.Framework}|{item.Session}|{item.Call}|{item.EventType}";
-                    if (!seenCallKeys.Add(callKey))
+                    var callKey = $"{item.Framework}|{item.Session}|{item.Call}|{item.EventType}|{item.Decision}|{item.GuardStatus}";
+                    if (seenCallTimestamps.TryGetValue(callKey, out var prevTs) &&
+                        Math.Abs((item.Timestamp - prevTs).TotalSeconds) <= 2.0)
                     {
                         continue;
                     }
+
+                    seenCallTimestamps[callKey] = item.Timestamp;
                 }
 
                 if (ring.Count == maxEvents)
