@@ -205,6 +205,13 @@
         </StackPanel>
       </Border>
 
+      <controls:AxiomSelectableTextBlock
+          Text="Independent open-source project (GPL-3.0-or-later) — not affiliated with or endorsed by Umanitek or OriginTrail. Third-party integrations are optional; all trademarks and logos belong to their respective owners."
+          FontSize="10.5"
+          Foreground="{DynamicResource Axiom.TextMuted}"
+          TextWrapping="Wrap"
+          Margin="4,2,4,8" />
+
     </StackPanel>
   </ScrollViewer>
 </UserControl>

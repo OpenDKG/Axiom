@@ -164,6 +164,13 @@
         </Border>
       </Grid>
 
+      <controls:AxiomSelectableTextBlock
+          Text="Independent open-source project — not affiliated with or endorsed by Umanitek or OriginTrail. Third-party integrations are optional; all trademarks and logos belong to their respective owners."
+          FontSize="10"
+          Foreground="{DynamicResource Axiom.TextMuted}"
+          TextWrapping="Wrap"
+          Margin="2,-4,2,0" />
+
       <Border Classes="card" Padding="14">
         <StackPanel Spacing="8">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
