@@ -11,9 +11,10 @@ public sealed record ExtensionGuardFinding(
     string ExtensionPath);
 
 /// <summary>
-/// Lightweight, privacy-preserving local scanner for installed Browser (Chrome, Edge, Brave, Vivaldi)
+/// Lightweight, privacy-preserving local scanner for installed Browser
+/// (Chrome, Edge, Brave, Vivaldi, Opera, Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen)
 /// and IDE (VS Code, Cursor, Windsurf) extension directories.
-/// Reads ONLY extension folder names/IDs (never cookies, passwords, browsing history, or source code)
+/// Reads ONLY extension folder/XPI names/IDs (never cookies, passwords, browsing history, or source code)
 /// and matches them against cryptographically verified ThreatBridge Runtime Shields and bloom.bin.
 /// </summary>
 public sealed class LocalExtensionGuard
@@ -22,36 +23,107 @@ public sealed class LocalExtensionGuard
     {
         var dirs = new List<(string, string)>();
         var localApp = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var roamingApp = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
-        var userDataRoots = new List<(string Name, string Root)>();
+        // 1. Chromium-based browsers (Profile/Extensions/<32-char-id>/)
+        var chromiumRoots = new List<(string Name, string Root)>();
         if (!string.IsNullOrWhiteSpace(localApp))
         {
-            userDataRoots.Add(("Chrome", Path.Combine(localApp, "Google", "Chrome", "User Data")));
-            userDataRoots.Add(("Edge", Path.Combine(localApp, "Microsoft", "Edge", "User Data")));
-            userDataRoots.Add(("Brave", Path.Combine(localApp, "BraveSoftware", "Brave-Browser", "User Data")));
-            userDataRoots.Add(("Vivaldi", Path.Combine(localApp, "Vivaldi", "User Data")));
+            chromiumRoots.Add(("Chrome", Path.Combine(localApp, "Google", "Chrome", "User Data")));
+            chromiumRoots.Add(("Edge", Path.Combine(localApp, "Microsoft", "Edge", "User Data")));
+            chromiumRoots.Add(("Brave", Path.Combine(localApp, "BraveSoftware", "Brave-Browser", "User Data")));
+            chromiumRoots.Add(("Vivaldi", Path.Combine(localApp, "Vivaldi", "User Data")));
+            chromiumRoots.Add(("Chromium", Path.Combine(localApp, "Chromium", "User Data")));
+        }
+
+        if (!string.IsNullOrWhiteSpace(roamingApp))
+        {
+            chromiumRoots.Add(("Opera", Path.Combine(roamingApp, "Opera Software", "Opera Stable")));
+            chromiumRoots.Add(("Opera GX", Path.Combine(roamingApp, "Opera Software", "Opera GX Stable")));
         }
 
         if (!string.IsNullOrWhiteSpace(home))
         {
-            userDataRoots.Add(("Chrome", Path.Combine(home, "Library", "Application Support", "Google", "Chrome")));
-            userDataRoots.Add(("Edge", Path.Combine(home, "Library", "Application Support", "Microsoft Edge")));
-            userDataRoots.Add(("Brave", Path.Combine(home, "Library", "Application Support", "BraveSoftware", "Brave-Browser")));
-            userDataRoots.Add(("Vivaldi", Path.Combine(home, "Library", "Application Support", "Vivaldi")));
-            userDataRoots.Add(("Chrome", Path.Combine(home, ".config", "google-chrome")));
-            userDataRoots.Add(("Brave", Path.Combine(home, ".config", "BraveSoftware", "Brave-Browser")));
-            userDataRoots.Add(("Vivaldi", Path.Combine(home, ".config", "vivaldi")));
+            // macOS
+            chromiumRoots.Add(("Chrome", Path.Combine(home, "Library", "Application Support", "Google", "Chrome")));
+            chromiumRoots.Add(("Edge", Path.Combine(home, "Library", "Application Support", "Microsoft Edge")));
+            chromiumRoots.Add(("Brave", Path.Combine(home, "Library", "Application Support", "BraveSoftware", "Brave-Browser")));
+            chromiumRoots.Add(("Vivaldi", Path.Combine(home, "Library", "Application Support", "Vivaldi")));
+            chromiumRoots.Add(("Opera", Path.Combine(home, "Library", "Application Support", "com.operasoftware.Opera")));
+            chromiumRoots.Add(("Opera GX", Path.Combine(home, "Library", "Application Support", "com.operasoftware.OperaGX")));
+            chromiumRoots.Add(("Chromium", Path.Combine(home, "Library", "Application Support", "Chromium")));
+            chromiumRoots.Add(("Arc", Path.Combine(home, "Library", "Application Support", "Arc", "User Data")));
+
+            // Linux
+            chromiumRoots.Add(("Chrome", Path.Combine(home, ".config", "google-chrome")));
+            chromiumRoots.Add(("Edge", Path.Combine(home, ".config", "microsoft-edge")));
+            chromiumRoots.Add(("Brave", Path.Combine(home, ".config", "BraveSoftware", "Brave-Browser")));
+            chromiumRoots.Add(("Vivaldi", Path.Combine(home, ".config", "vivaldi")));
+            chromiumRoots.Add(("Opera", Path.Combine(home, ".config", "opera")));
+            chromiumRoots.Add(("Chromium", Path.Combine(home, ".config", "chromium")));
         }
 
-        foreach (var (name, root) in userDataRoots)
+        foreach (var (name, root) in chromiumRoots)
+        {
+            if (!Directory.Exists(root)) continue;
+            try
+            {
+                // Opera stores Extensions directly under its profile root; Chrome/Edge/Brave/Vivaldi nest under Default/Profile N
+                var directExt = Path.Combine(root, "Extensions");
+                if (Directory.Exists(directExt))
+                {
+                    dirs.Add((name, directExt));
+                }
+
+                foreach (var profileDir in Directory.EnumerateDirectories(root))
+                {
+                    var extDir = Path.Combine(profileDir, "Extensions");
+                    if (Directory.Exists(extDir))
+                    {
+                        dirs.Add((name, extDir));
+                    }
+                }
+            }
+            catch
+            {
+                // Ignore inaccessible profile directories.
+            }
+        }
+
+        // 2. Mozilla / Gecko browsers (Firefox, LibreWolf, Waterfox, Zen — <profile>/extensions/*.xpi or unpacked dirs)
+        var geckoProfileRoots = new List<(string Name, string Root)>();
+        if (!string.IsNullOrWhiteSpace(roamingApp))
+        {
+            geckoProfileRoots.Add(("Firefox", Path.Combine(roamingApp, "Mozilla", "Firefox", "Profiles")));
+            geckoProfileRoots.Add(("LibreWolf", Path.Combine(roamingApp, "librewolf", "Profiles")));
+            geckoProfileRoots.Add(("Waterfox", Path.Combine(roamingApp, "Waterfox", "Profiles")));
+            geckoProfileRoots.Add(("Zen", Path.Combine(roamingApp, "zen", "Profiles")));
+        }
+
+        if (!string.IsNullOrWhiteSpace(home))
+        {
+            // macOS
+            geckoProfileRoots.Add(("Firefox", Path.Combine(home, "Library", "Application Support", "Firefox", "Profiles")));
+            geckoProfileRoots.Add(("LibreWolf", Path.Combine(home, "Library", "Application Support", "LibreWolf", "Profiles")));
+            geckoProfileRoots.Add(("Waterfox", Path.Combine(home, "Library", "Application Support", "Waterfox", "Profiles")));
+            geckoProfileRoots.Add(("Zen", Path.Combine(home, "Library", "Application Support", "zen", "Profiles")));
+
+            // Linux
+            geckoProfileRoots.Add(("Firefox", Path.Combine(home, ".mozilla", "firefox")));
+            geckoProfileRoots.Add(("LibreWolf", Path.Combine(home, ".librewolf")));
+            geckoProfileRoots.Add(("Waterfox", Path.Combine(home, ".waterfox")));
+            geckoProfileRoots.Add(("Zen", Path.Combine(home, ".zen")));
+        }
+
+        foreach (var (name, root) in geckoProfileRoots)
         {
             if (!Directory.Exists(root)) continue;
             try
             {
                 foreach (var profileDir in Directory.EnumerateDirectories(root))
                 {
-                    var extDir = Path.Combine(profileDir, "Extensions");
+                    var extDir = Path.Combine(profileDir, "extensions");
                     if (Directory.Exists(extDir))
                     {
                         dirs.Add((name, extDir));
@@ -109,15 +181,26 @@ public sealed class LocalExtensionGuard
         foreach (var (browser, extRoot) in browserDirs)
         {
             if (!Directory.Exists(extRoot)) continue;
+            var isGecko = browser is "Firefox" or "LibreWolf" or "Waterfox" or "Zen";
             try
             {
+                // Chromium unpacked extension dirs (<32-char-id>/) and unpacked Gecko add-on dirs
                 foreach (var extDir in Directory.EnumerateDirectories(extRoot))
                 {
                     var extId = Path.GetFileName(extDir).Trim().ToLowerInvariant();
-                    if (extId.Length < 16 || extId.Length > 64) continue;
+                    if (isGecko)
+                    {
+                        if (extId.Length < 4 || extId.Length > 128) continue;
+                    }
+                    else if (extId.Length < 16 || extId.Length > 64)
+                    {
+                        continue;
+                    }
 
-                    var canonicalId = $"ext:chrome:{extId}";
-                    if (browserSet.Contains(extId) || (isFlaggedByBloom is not null && isFlaggedByBloom(canonicalId)))
+                    var canonicalId = isGecko ? $"ext:firefox:{extId}" : $"ext:chrome:{extId}";
+                    var altCanonical = $"ext:chrome:{extId}";
+                    if (browserSet.Contains(extId) ||
+                        (isFlaggedByBloom is not null && (isFlaggedByBloom(canonicalId) || (isGecko && isFlaggedByBloom(altCanonical)))))
                     {
                         findings.Add(new ExtensionGuardFinding(
                             canonicalId,
@@ -125,6 +208,28 @@ public sealed class LocalExtensionGuard
                             "critical",
                             $"Malicious {browser} browser extension detected ({extId}). Remove immediately in {browser} Extensions.",
                             extDir));
+                    }
+                }
+
+                // Mozilla / Gecko packaged add-on files (<addon-id>.xpi)
+                if (isGecko)
+                {
+                    foreach (var xpiFile in Directory.EnumerateFiles(extRoot, "*.xpi"))
+                    {
+                        var extId = Path.GetFileNameWithoutExtension(xpiFile).Trim().ToLowerInvariant();
+                        if (extId.Length < 4 || extId.Length > 128) continue;
+
+                        var canonicalId = $"ext:firefox:{extId}";
+                        if (browserSet.Contains(extId) ||
+                            (isFlaggedByBloom is not null && isFlaggedByBloom(canonicalId)))
+                        {
+                            findings.Add(new ExtensionGuardFinding(
+                                canonicalId,
+                                "security:browser_extension",
+                                "critical",
+                                $"Malicious {browser} add-on detected ({extId}). Remove immediately in {browser} Add-ons.",
+                                xpiFile));
+                        }
                     }
                 }
             }

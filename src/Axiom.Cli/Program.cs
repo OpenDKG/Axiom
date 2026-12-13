@@ -59,7 +59,7 @@ internal static class Program
               breach-check [--secret <val>]     Anonymous HIBP k-anonymity check (sends ONLY 5-char SHA-1 prefix; reads stdin if omitted)
               check <indicator> [--relay <url>] Check a domain, IP, SHA-256 hash, or package against ThreatBridge + heuristics
               scan-mcp [--json]                 Audit local AI/MCP configs (Claude, Cursor, Windsurf, VS Code, Antigravity)
-              scan-extensions [--json]          Audit installed Chrome/Edge/Brave/Vivaldi & VS Code/Cursor/Windsurf extensions
+              scan-extensions [--json]          Audit installed browser (Chrome/Edge/Brave/Vivaldi/Opera/Firefox/LibreWolf/Zen) & IDE extensions
               gateway --upstream <url> [opts]   Run Axiom AI Security Gateway (HTTP reverse proxy for Azure AI / OpenAI / Anthropic)
               version                           Print CLI version
 

@@ -443,6 +443,8 @@ public sealed class SystemdAndPathsTests
         var runner = new FakeRunner()
             .On("resolvectl dns", "Global:\nLink 2 (eno2): 192.168.70.1\n")
             .On("nmcli -t -g RUNNING general", "running\n")
+            .On("nmcli -t -f NAME,UUID,DEVICE,TYPE connection show --active", "Wired:1111-2222:eno2:802-3-ethernet\n")
+            .On("nmcli -t -g ipv4.dns,ipv4.ignore-auto-dns,ipv6.dns,ipv6.ignore-auto-dns connection show 1111-2222", "192.168.70.1\nno\n\nno\n")
             .On("nft --version", "nftables v1.0.9\n")
             .On("stat -c", string.Empty, exitCode: 1);
         var doctor = new LinuxDoctor(runner, targets, isRoot: false);
