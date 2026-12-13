@@ -165,6 +165,25 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     [ObservableProperty]
     private bool _hasCopyStatus;
 
+    [ObservableProperty]
+    private string _selectedHitVerifyText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasSelectedHitVerify;
+
+    [ObservableProperty]
+    private int _trustedIndicatorCount;
+
+    public bool HasTrustedIndicators => TrustedIndicatorCount > 0;
+
+    public string ResetTrustedLabel => $"Reset Trusted ({TrustedIndicatorCount})";
+
+    partial void OnTrustedIndicatorCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(HasTrustedIndicators));
+        OnPropertyChanged(nameof(ResetTrustedLabel));
+    }
+
     public IReadOnlyList<string> ActionFilterOptions { get; } = ["All", "Blocked", "Flagged", "Audited"];
 
     public IReadOnlyList<string> CategoryFilterOptions { get; } = ["All", "Malware", "Ransomware", "Phishing", "Spyware", "AI Supply Chain"];
@@ -197,6 +216,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     partial void OnSelectedHitChanged(ThreatShieldHitRecord? value)
     {
+        SelectedHitVerifyText = string.Empty;
+        HasSelectedHitVerify = false;
+        HasCopyStatus = false;
         OnPropertyChanged(nameof(HasSelectedHit));
         OnPropertyChanged(nameof(HasNoSelectedHit));
         OnPropertyChanged(nameof(SelectedHitHasFilePath));
@@ -256,15 +278,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         _persistenceAndHostsGuard = new PersistenceAndHostsGuard();
 
         _tamperSentinel = new TamperSentinel();
-        if (_tamperSentinel.MarkStartedAndCheckUncleanPrevious(out var tamperDetail) && !string.IsNullOrWhiteSpace(tamperDetail))
-        {
-            _auditStore.RecordHit(
-                "ioc:behavior:axiom-unclean-termination",
-                "security:spyware",
-                "FLAGGED",
-                "Tamper Sentinel",
-                tamperDetail);
-        }
+        _ = _tamperSentinel.MarkStartedAndCheckUncleanPrevious(out _);
 
         _auditStore.Updated += OnAuditStoreUpdated;
         _quarantineStore.Updated += OnQuarantineStoreUpdated;
@@ -954,6 +968,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     private void RefreshAuditSnapshot()
     {
+        TrustedIndicatorCount = _auditStore.TrustedCount;
         var snap = _auditStore.GetSnapshot();
         TotalCheckedCount = snap.TotalChecked;
         BlockedHitCount = snap.BlockedCount;
@@ -1113,12 +1128,69 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     }
 
     [RelayCommand]
+    private void TrustSelectedHit(ThreatShieldHitRecord? hit = null)
+    {
+        var target = hit ?? SelectedHit;
+        if (target is null) return;
+        if (_auditStore.TrustIndicator(target.Indicator))
+        {
+            CopyStatusText = $"Trusted '{target.Indicator}' — Axiom will permanently ignore it.";
+            HasCopyStatus = true;
+            SelectedHitVerifyText = string.Empty;
+            HasSelectedHitVerify = false;
+        }
+    }
+
+    [RelayCommand]
+    private void ClearTrustedIndicators()
+    {
+        _auditStore.ClearTrustedIndicators();
+        CopyStatusText = "Cleared all locally trusted indicators.";
+        HasCopyStatus = true;
+    }
+
+    [RelayCommand]
     private async Task InspectSelectedHitInRelayAsync(ThreatShieldHitRecord? hit = null)
     {
         var target = hit ?? SelectedHit;
         if (target is null) return;
         LookupInput = target.Indicator;
-        await CheckIndicatorAsync().ConfigureAwait(true);
+        SelectedHitVerifyText = "Verifying against ThreatBridge Cloud Relay…";
+        HasSelectedHitVerify = true;
+        try
+        {
+            var url = $"{_relayBaseUrl}/v1/check?indicator={Uri.EscapeDataString(target.Indicator)}";
+            using var resp = await _http.GetAsync(url).ConfigureAwait(true);
+            if (!resp.IsSuccessStatusCode)
+            {
+                SelectedHitVerifyText = $"Cloud Relay unreachable (HTTP {(int)resp.StatusCode}).";
+                return;
+            }
+
+            var text = await resp.Content.ReadAsStringAsync().ConfigureAwait(true);
+            using var doc = JsonDocument.Parse(text);
+            var root = doc.RootElement;
+            var verdict = root.TryGetProperty("verdict", out var v) ? (v.GetString() ?? "unknown") : "unknown";
+            var category = root.TryGetProperty("policy_category", out var cat) ? (cat.GetString() ?? "security:malware") : "security:malware";
+            var label = ThreatShieldAuditStore.NormalizeCategoryLabel(category);
+
+            if (string.Equals(verdict, "block", StringComparison.OrdinalIgnoreCase))
+            {
+                SelectedHitVerifyText = $"Relay verdict: CONFIRMED BLOCK ({label}) — verified threat in ThreatBridge database.";
+            }
+            else if (string.Equals(verdict, "flag", StringComparison.OrdinalIgnoreCase))
+            {
+                SelectedHitVerifyText = $"Relay verdict: COMMUNITY FLAG ({label}) — unconfirmed community signal. Click 'Trust (False Positive)' if expected.";
+            }
+            else
+            {
+                SelectedHitVerifyText = "Relay verdict: CLEAN / NOT IN DATABASE — local heuristic only. Safe to click 'Trust (False Positive)' if this is a normal app or action.";
+            }
+        }
+        catch
+        {
+            SelectedHitVerifyText = "Cloud Relay unreachable — could not verify online.";
+        }
     }
 
     private async Task CopyToClipboardAsync(string text, string successMessage)
@@ -1200,8 +1272,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 ? $"ioc:ip:{host}"
                 : $"ioc:domain:{host}";
 
-            // 1. Fast ~0.01 ms in-memory Bloom filter + live community flags check (with CDN/messenger filter & 60m dedup)
+            // 1. Fast ~0.01 ms in-memory Bloom filter + live community flags check (with CDN/messenger/common-app filter & 60m dedup)
             if (!LocalThreatHeuristics.IsProtectedInfrastructureIndicator(indicator) &&
+                !IsTrustedCommonProcess(appName) &&
                 _liveCommunityFlags.TryGetValue(indicator, out var liveCat))
             {
                 if (!_communityFlagCooldown.TryGetValue(indicator, out var flagUntil) || flagUntil <= now)
@@ -1832,6 +1905,36 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             or "system" or "idle" or "smss" or "csrss" or "wininit"
             or "winlogon" or "services" or "lsass" or "svchost"
             or "explorer" or "dwm" or "conhost";
+    }
+
+    private static readonly string[] TrustedCommonProcessTokens =
+    [
+        "system", "svchost", "telegram", "discord", "chrome", "brave", "msedge", "edge",
+        "firefox", "vivaldi", "opera", "code", "cursor", "windsurf", "steam", "spotify",
+        "onedrive", "teams", "slack", "zoom", "git", "dotnet", "node", "python", "pwsh",
+        "powershell", "axiom", "antigravity",
+    ];
+
+    private static bool IsTrustedCommonProcess(string appDisplayName)
+    {
+        if (string.IsNullOrWhiteSpace(appDisplayName))
+        {
+            return false;
+        }
+
+        var lower = appDisplayName.Trim().ToLowerInvariant();
+        foreach (var token in TrustedCommonProcessTokens)
+        {
+            if (lower == token ||
+                lower == token + ".exe" ||
+                lower.StartsWith(token + " ", StringComparison.Ordinal) ||
+                lower.StartsWith(token + ".", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private string? TryReadProcessCommandLine(int pid)

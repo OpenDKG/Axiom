@@ -40,6 +40,7 @@ public sealed class ThreatShieldAuditStore
 
     private readonly object _gate = new();
     private readonly List<ThreatShieldHitRecord> _hits = new();
+    private readonly HashSet<string> _trustedIndicators = new(StringComparer.OrdinalIgnoreCase);
     private int _totalChecked;
     private int _blockedCount;
     private int _auditedCount;
@@ -57,10 +58,88 @@ public sealed class ThreatShieldAuditStore
         }
 
         AuditPath = Path.Combine(baseDir, "Axiom", "threatshield-audit.jsonl");
+        TrustedPath = Path.Combine(baseDir, "Axiom", "trusted-indicators.json");
+        LoadTrusted();
         LoadExisting();
     }
 
     public string AuditPath { get; }
+
+    public string TrustedPath { get; }
+
+    public int TrustedCount
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _trustedIndicators.Count;
+            }
+        }
+    }
+
+    public bool IsTrusted(string? indicator)
+    {
+        var key = (indicator ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(key))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            return _trustedIndicators.Contains(key);
+        }
+    }
+
+    public bool TrustIndicator(string? indicator)
+    {
+        var key = (indicator ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(key))
+        {
+            return false;
+        }
+
+        lock (_gate)
+        {
+            var added = _trustedIndicators.Add(key);
+            var removed = _hits.RemoveAll(h => string.Equals(h.Indicator, key, StringComparison.OrdinalIgnoreCase));
+            if (removed > 0)
+            {
+                RecalculateCountsLocked();
+                RewriteAuditToDiskLocked();
+            }
+
+            if (added)
+            {
+                SaveTrustedLocked();
+            }
+
+            if (!added && removed == 0)
+            {
+                return false;
+            }
+        }
+
+        Updated?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
+    public void ClearTrustedIndicators()
+    {
+        lock (_gate)
+        {
+            if (_trustedIndicators.Count == 0)
+            {
+                return;
+            }
+
+            _trustedIndicators.Clear();
+            SaveTrustedLocked();
+        }
+
+        Updated?.Invoke(this, EventArgs.Empty);
+    }
 
     public event EventHandler? Updated;
 
@@ -82,11 +161,17 @@ public sealed class ThreatShieldAuditStore
         string detail,
         string? filePath = null)
     {
+        var normalizedIndicator = (indicator ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(normalizedIndicator))
+        {
+            return;
+        }
+
         var normalizedCategory = NormalizeCategoryLabel(category);
         var normalizedDecision = (decision ?? "AUDITED").Trim().ToUpperInvariant();
         var record = new ThreatShieldHitRecord(
             DateTimeOffset.UtcNow,
-            (indicator ?? string.Empty).Trim(),
+            normalizedIndicator,
             normalizedCategory,
             normalizedDecision,
             string.IsNullOrWhiteSpace(processOrSource) ? "Axiom Threat Shield" : processOrSource.Trim(),
@@ -95,6 +180,12 @@ public sealed class ThreatShieldAuditStore
 
         lock (_gate)
         {
+            if (_trustedIndicators.Contains(normalizedIndicator))
+            {
+                _totalChecked++;
+                return;
+            }
+
             _totalChecked++;
             if (normalizedDecision == "BLOCKED")
             {
@@ -220,10 +311,13 @@ public sealed class ThreatShieldAuditStore
                         continue;
                     }
 
-                    // Auto-prune legacy false-positive Community Live Flags for protected CDN/Telegram infrastructure
-                    if (rec.IsFlagged &&
-                        rec.ProcessOrSource.StartsWith("Community Live Flag", StringComparison.OrdinalIgnoreCase) &&
-                        LocalThreatHeuristics.IsProtectedInfrastructureIndicator(rec.Indicator))
+                    // Auto-prune legacy false-positive Community Live Flags for protected CDN/Telegram infrastructure,
+                    // user-trusted indicators, and legacy unclean-termination noise logged as Spyware.
+                    if (_trustedIndicators.Contains(rec.Indicator) ||
+                        string.Equals(rec.Indicator, "ioc:behavior:axiom-unclean-termination", StringComparison.OrdinalIgnoreCase) ||
+                        (rec.IsFlagged &&
+                         rec.ProcessOrSource.StartsWith("Community Live Flag", StringComparison.OrdinalIgnoreCase) &&
+                         LocalThreatHeuristics.IsProtectedInfrastructureIndicator(rec.Indicator)))
                     {
                         continue;
                     }
@@ -271,6 +365,104 @@ public sealed class ThreatShieldAuditStore
         catch
         {
             // Never crash UI on disk persistence errors.
+        }
+    }
+
+    private void RecalculateCountsLocked()
+    {
+        _blockedCount = 0;
+        _flaggedCount = 0;
+        _auditedCount = 0;
+        foreach (var h in _hits)
+        {
+            if (h.IsBlocked)
+            {
+                _blockedCount++;
+            }
+            else if (h.IsFlagged)
+            {
+                _flaggedCount++;
+            }
+            else
+            {
+                _auditedCount++;
+            }
+        }
+    }
+
+    private void RewriteAuditToDiskLocked()
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(AuditPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            // Persist oldest-first to match LoadExisting() insertion order.
+            var sb = new StringBuilder();
+            for (var i = _hits.Count - 1; i >= 0; i--)
+            {
+                sb.AppendLine(JsonSerializer.Serialize(_hits[i], JsonOptions));
+            }
+
+            File.WriteAllText(AuditPath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+        catch
+        {
+            // Best-effort rewrite.
+        }
+    }
+
+    private void LoadTrusted()
+    {
+        try
+        {
+            if (!File.Exists(TrustedPath))
+            {
+                return;
+            }
+
+            var json = File.ReadAllText(TrustedPath);
+            var list = JsonSerializer.Deserialize<string[]>(json, JsonOptions);
+            if (list is null)
+            {
+                return;
+            }
+
+            foreach (var item in list)
+            {
+                var trimmed = (item ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(trimmed))
+                {
+                    _trustedIndicators.Add(trimmed);
+                }
+            }
+        }
+        catch
+        {
+            // Ignore corrupted trusted file.
+        }
+    }
+
+    private void SaveTrustedLocked()
+    {
+        try
+        {
+            var dir = Path.GetDirectoryName(TrustedPath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            var sorted = _trustedIndicators.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+            var json = JsonSerializer.Serialize(sorted, JsonOptions);
+            File.WriteAllText(TrustedPath, json, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        }
+        catch
+        {
+            // Best-effort persistence.
         }
     }
 }
