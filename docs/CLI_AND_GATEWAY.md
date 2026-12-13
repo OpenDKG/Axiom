@@ -1,0 +1,154 @@
+# Axiom CLI & AI Security Gateway (`v2.0`)
+
+**Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
+
+Axiom CLI ships the same core detection engine as Axiom Desktop — **Local Data Protection (DLP & Secret Guard)**, **14 cryptographically signed ThreatBridge Runtime Shields** (`ECDSA P-256` pinned), and the **267,000+ indicator local ThreatBridge Bloom filter** (`~0.01 ms` local lookup) — in a single self-contained native binary with zero GUI dependencies.
+
+---
+
+## One-Shot Install
+
+### Linux (x64) & macOS (Apple Silicon + Intel)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-cli.sh | bash
+```
+
+### Windows (x64 · PowerShell)
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-cli.ps1')))
+```
+
+Both installers download the matching release archive from [OpenDKG/Axiom Releases](https://github.com/OpenDKG/Axiom/releases/latest), verify its SHA-256 hash against `SHA256SUMS.txt`, and install `axiom` into your `PATH`.
+
+Verify installation:
+
+```bash
+axiom version
+```
+
+---
+
+## AI Security Gateway (`axiom gateway`) — Reverse Proxy for Cloud AI
+
+When your backend application server talks directly to cloud AI endpoints (**Microsoft Azure OpenAI**, **Azure AI Foundry**, **OpenAI**, **Anthropic**, or any OpenAI-compatible LLM API), desktop endpoint agents on developer laptops cannot see that server-to-cloud traffic.
+
+**`axiom gateway`** solves this by sitting directly as a lightweight HTTP reverse proxy layer between your backend server and your cloud AI endpoint (inside your own server, Docker container, or Azure VNet):
+
+```text
+[Your Application Server / Backend]
+        │  http://127.0.0.1:8787  (or private VNet IP)
+        ▼
+[Axiom AI Security Gateway (`axiom gateway`)]
+   ├─ Outbound Request: DLP & Secret Guard (blocks or auto-redacts leaked API keys, PEM keys, tokens)
+   ├─ Outbound Request: 14 Signed Runtime Shields (prompt injection, hidden Unicode, tool poisoning)
+   ├─ Inbound Response: 267k+ ThreatBridge Bloom + phishing heuristics on returned URLs/payloads
+   └─ Zero Data Exposure: prompts NEVER leave your network/VNet
+        │  HTTPS (preserves api-key, Authorization, Azure paths, query params & SSE streaming)
+        ▼
+[Microsoft Azure OpenAI / Foundry / OpenAI / Anthropic]
+```
+
+### 1. Start the Gateway
+
+**Block + Auto-Redact mode (recommended for production):**
+Automatically redacts leaked API keys/secrets into `[AXIOM-REDACTED:...]` before requests leave your server, while blocking prompt injections and malicious AI responses with `HTTP 403` / `502`:
+
+```bash
+axiom gateway \
+  --upstream https://<your-resource>.openai.azure.com \
+  --listen http://127.0.0.1:8787/ \
+  --mode block \
+  --redact
+```
+
+**Strict Block mode (rejects any request containing a leaked secret with `HTTP 403`):**
+
+```bash
+axiom gateway \
+  --upstream https://<your-resource>.openai.azure.com \
+  --listen http://127.0.0.1:8787/ \
+  --mode block
+```
+
+**Audit-only mode (ideal for initial rollout — logs findings without blocking traffic):**
+
+```bash
+axiom gateway \
+  --upstream https://<your-resource>.openai.azure.com \
+  --listen http://127.0.0.1:8787/ \
+  --mode audit
+```
+
+### 2. Point Your Application to Axiom (1 Config Change)
+
+No business logic or auth changes required — Axiom transparently preserves `api-key`, `Authorization: Bearer ...`, Azure deployment paths (`/openai/deployments/...`), query strings (`?api-version=...`), and Server-Sent Events (`text/event-stream`) streaming.
+
+```env
+# Before
+AZURE_OPENAI_ENDPOINT=https://<your-resource>.openai.azure.com
+
+# After
+AZURE_OPENAI_ENDPOINT=http://127.0.0.1:8787
+```
+
+- **Python (`openai` / `AzureOpenAI`):** `AzureOpenAI(azure_endpoint="http://127.0.0.1:8787", api_key=..., api_version="2024-06-01")`
+- **Node.js / TypeScript:** `new AzureOpenAI({ endpoint: "http://127.0.0.1:8787", apiKey: ..., apiVersion: "2024-06-01" })`
+- **C# / .NET:** `new AzureOpenAIClient(new Uri("http://127.0.0.1:8787"), new AzureKeyCredential(...))`
+
+### 3. Health Check & Verification
+
+```bash
+# Live health & counters (Kubernetes / Azure Container Apps health probe)
+curl http://127.0.0.1:8787/_axiom/health
+
+# Test DLP blocking without touching Azure AI
+curl -i -X POST http://127.0.0.1:8787/v1/chat/completions \
+  -H "Content-Type: application/json" \
+  -d '{"messages":[{"role":"user","content":"My token is ghp_1234567890abcdefghijklmnopqrstuvwxyzABCD"}]}'
+```
+
+### 4. Production Linux `systemd` Service
+
+```ini
+# /etc/systemd/system/axiom-gateway.service
+[Unit]
+Description=Axiom AI Security Gateway
+After=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/axiom gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now axiom-gateway
+```
+
+---
+
+## CLI Command Reference
+
+All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`1`** = Usage or network error, **`2`** = Security finding / threat detected.
+
+| Command | Purpose |
+| --- | --- |
+| `axiom scan-secrets <dir> [--json]` | Scans a local repository or folder for exposed API keys (OpenAI/Anthropic, Stripe, GitHub, AWS, Slack, Google, Telegram, OpenDKG) and PEM private keys. Outputs strictly masked previews only. |
+| `axiom breach-check [--secret <val>]` | Anonymous Have I Been Pwned `k-anonymity` check (`Add-Padding: true`). Computes SHA-1 locally and sends **only the first 5 hex characters** — your password/token never leaves the machine. |
+| `axiom check <indicator> [--relay <url>]` | Checks a domain, IP, SHA-256 hash, or package (`dep:...`) against local heuristics + ThreatBridge Thin Relay. |
+| `axiom scan-mcp [--json]` | Audits local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) using 14 signed Runtime Shields + Local DLP. |
+| `axiom scan-extensions [--json]` | Audits installed browser extensions (**Chrome, Edge, Brave, Vivaldi, Opera, Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen**) and IDE extensions (**VS Code, Cursor, Windsurf**) against signed Runtime Shields + 267k+ Bloom index. |
+| `axiom gateway --upstream <url> [opts]` | Runs the headless AI Security Gateway reverse proxy (`--listen`, `--mode block\|audit`, `--redact`, `--relay`). |
+| `axiom version` | Prints the installed Axiom CLI version. |
+
+### Gateway Safety & Resource Bounds
+- **4 MiB body inspection cap** (`HTTP 413` on oversized text payloads) to keep gateway memory bounded and predictable.
+- **250 ms Regex timeout** on all DLP and redaction patterns (zero ReDoS risk).
+- **Automatic gzip / deflate / brotli decompression** so upstream AI JSON responses are always inspected in plaintext.
+- **Zero telemetry:** Prompts, responses, and raw secrets are never logged to disk or sent to ThreatBridge.

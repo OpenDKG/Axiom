@@ -36,7 +36,7 @@ For servers, CI/CD pipelines, developer terminals, or running **`axiom gateway`*
 curl -fsSL https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-cli.sh | bash
 ```
 
-**Quick CLI & AI Gateway examples:**
+**Quick CLI & AI Gateway examples** (see full [CLI & AI Security Gateway Guide](docs/CLI_AND_GATEWAY.md) for Azure OpenAI / Foundry reverse-proxy setup, `systemd`, and CI/CD exit codes):
 
 ```bash
 # Audit any local folder/repo for leaked API keys, private keys, or .env tokens (CI/CD exit code 2 on findings)
@@ -172,6 +172,7 @@ signing or network extension activation details.
 
 ### Quick links
 
+- [CLI & AI Security Gateway Guide](docs/CLI_AND_GATEWAY.md) — cross-platform headless CLI and server-to-cloud reverse proxy for Azure AI / OpenAI / Anthropic.
 - [Install and first-run modes](docs/INSTALL.md) — core vs Complete setup and required privileges.
 - [Architecture](docs/ARCHITECTURE.md) — Avalonia UI, local service, Windows Firewall and optional components.
 - [Security model](docs/SECURITY_MODEL.md) — what stays on-device, what can leave and where protection can fail open.
