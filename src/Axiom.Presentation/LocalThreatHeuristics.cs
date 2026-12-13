@@ -54,6 +54,7 @@ public static class LocalThreatHeuristics
         "telegram.exe", "telegram", "discord.exe", "discord", "code.exe", "spotify.exe",
         "slack.exe", "zoom.exe", "steam.exe", "chrome.exe", "msedge.exe", "firefox.exe",
         "brave.exe", "teams.exe", "whatsapp.exe", "signal.exe", "viber.exe", "skype.exe",
+        "opera.exe", "opera_autoupdate.exe", "installer.exe", "setup.exe", "update.exe",
     };
 
     private static readonly ConcurrentDictionary<string, DateTimeOffset> Cooldown = new(StringComparer.OrdinalIgnoreCase);
@@ -307,7 +308,12 @@ public static class LocalThreatHeuristics
             ? rawIndicator["ioc:ip:".Length..]
             : rawIndicator;
 
-        if (IPAddress.TryParse(candidate, out var ip) && !IPAddress.IsLoopback(ip) && !IsPrivateIp(ip) && !IsKnownLegitimateServiceIp(ip))
+        // Only flag IPv4 raw-IP connections from Temp/Downloads; modern installers/CDNs routinely use IPv6.
+        if (IPAddress.TryParse(candidate, out var ip) &&
+            ip.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+            !IPAddress.IsLoopback(ip) &&
+            !IsPrivateIp(ip) &&
+            !IsKnownLegitimateServiceIp(ip))
         {
             return new LocalHeuristicMatch(
                 $"ioc:ip:{ip}",
@@ -334,7 +340,7 @@ public static class LocalThreatHeuristics
         "2606:4700:", "2803:f800:", "2400:cb00:", "2405:b500:", "2405:8100:", "2a06:98c0:",
         "2001:4860:", "2a00:1450:", "2607:f8b0:", "2404:6800:",
         "2001:b28:", "2001:67c:4e8:", "2a0a:f280:",
-        "2a02:26f0:", "2600:1400:", "2a04:4e40:", "2a04:4e42:", "2603:10", "2620:1ec:",
+        "2a02:26f0:", "2600:1400:", "2a04:4e40:", "2a04:4e42:", "2603:10", "2620:1ec:", "2001:4c28:",
     ];
 
     public static bool IsProtectedInfrastructureIndicator(string? rawIndicator)

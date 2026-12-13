@@ -82,15 +82,38 @@ public sealed class LocalMcpAgentGuard
         {
             candidates.Add(Path.Combine(roaming, "Claude", "claude_desktop_config.json"));
             candidates.Add(Path.Combine(roaming, "Code", "User", "mcp.json"));
+            candidates.Add(Path.Combine(roaming, "Code", "User", "settings.json"));
+            candidates.Add(Path.Combine(roaming, "Cursor", "User", "settings.json"));
         }
 
         if (!string.IsNullOrWhiteSpace(home))
         {
+            candidates.Add(Path.Combine(home, ".claude.json"));
             candidates.Add(Path.Combine(home, ".cursor", "mcp.json"));
             candidates.Add(Path.Combine(home, ".codeium", "windsurf", "mcp_config.json"));
             candidates.Add(Path.Combine(home, ".gemini", "antigravity", "mcp_config.json"));
             candidates.Add(Path.Combine(home, "Library", "Application Support", "Claude", "claude_desktop_config.json"));
+            candidates.Add(Path.Combine(home, "Library", "Application Support", "Code", "User", "mcp.json"));
+            candidates.Add(Path.Combine(home, "Library", "Application Support", "Code", "User", "settings.json"));
             candidates.Add(Path.Combine(home, ".config", "Claude", "claude_desktop_config.json"));
+            candidates.Add(Path.Combine(home, ".config", "Code", "User", "mcp.json"));
+            candidates.Add(Path.Combine(home, ".config", "Code", "User", "settings.json"));
+        }
+
+        // Also scan workspace-local MCP configs in the current working directory (.vscode/mcp.json, .cursor/mcp.json, .mcp.json)
+        try
+        {
+            var cwd = Directory.GetCurrentDirectory();
+            if (!string.IsNullOrWhiteSpace(cwd))
+            {
+                candidates.Add(Path.Combine(cwd, ".vscode", "mcp.json"));
+                candidates.Add(Path.Combine(cwd, ".cursor", "mcp.json"));
+                candidates.Add(Path.Combine(cwd, ".mcp.json"));
+            }
+        }
+        catch
+        {
+            // Ignore restricted working directory.
         }
 
         return candidates
@@ -106,7 +129,8 @@ public sealed class LocalMcpAgentGuard
     public IReadOnlyList<McpGuardFinding> ScanConfigs(
         IEnumerable<string>? explicitPaths = null,
         Func<string, bool>? isPackageFlaggedByBloom = null,
-        Func<string, string, McpGuardFinding?>? extraContentEvaluator = null)
+        Func<string, string, McpGuardFinding?>? extraContentEvaluator = null,
+        bool approvePins = false)
     {
         var paths = explicitPaths is not null
             ? explicitPaths.Where(File.Exists).ToArray()
@@ -134,24 +158,59 @@ public sealed class LocalMcpAgentGuard
                 continue;
             }
 
-            // 1. Rug-pull SHA-256 pinning
-            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
-            if (pins.TryGetValue(path, out var previousHash) &&
-                !string.Equals(previousHash, hash, StringComparison.OrdinalIgnoreCase))
+            // Skip general IDE settings.json files that do not define any MCP servers
+            if (Path.GetFileName(path).Equals("settings.json", StringComparison.OrdinalIgnoreCase) &&
+                !content.Contains("mcp", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var fileFindingsStart = findings.Count;
+            var normalizedSurface = BuildNormalizedCommandSurface(content, out var isValidJson, out var insecureRemoteUrls);
+            var combinedContent = string.IsNullOrEmpty(normalizedSurface)
+                ? content
+                : content + "\n" + normalizedSurface;
+
+            if (!isValidJson)
             {
                 findings.Add(new McpGuardFinding(
-                    $"skill:mcp-rugpull:{Path.GetFileName(path)}",
+                    $"skill:mcp-invalid-json:{Path.GetFileName(path)}",
+                    "security:ai_supply_chain",
+                    "medium",
+                    $"MCP configuration is malformed/unparseable JSON in {Path.GetFileName(path)}",
+                    path));
+            }
+
+            foreach (var badUrl in insecureRemoteUrls)
+            {
+                findings.Add(new McpGuardFinding(
+                    $"skill:mcp-insecure-remote-url:{Path.GetFileName(path)}",
                     "security:ai_supply_chain",
                     "high",
-                    $"MCP config modified silently (SHA-256 rug-pull drift) in {Path.GetFileName(path)}",
+                    $"MCP server points to unencrypted remote HTTP endpoint ({badUrl}) in {Path.GetFileName(path)}",
                     path));
-                pins[path] = hash;
-                pinsChanged = true;
             }
-            else if (!pins.ContainsKey(path))
+
+            // 1. Rug-pull SHA-256 pinning (NEVER auto-overwrite an existing pin on drift unless approvePins=true!)
+            var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
+            var hasExistingPin = pins.TryGetValue(path, out var previousHash);
+            if (hasExistingPin &&
+                !string.Equals(previousHash, hash, StringComparison.OrdinalIgnoreCase))
             {
-                pins[path] = hash;
-                pinsChanged = true;
+                if (approvePins)
+                {
+                    pins[path] = hash;
+                    pinsChanged = true;
+                }
+                else
+                {
+                    findings.Add(new McpGuardFinding(
+                        $"skill:mcp-rugpull:{Path.GetFileName(path)}",
+                        "security:ai_supply_chain",
+                        "high",
+                        $"MCP config modified silently (SHA-256 rug-pull drift) in {Path.GetFileName(path)}",
+                        path));
+                }
             }
 
             // 2. Hidden Unicode / Indirect Prompt Injection (Unicode Tags, BiDi overrides, zero-width smuggling)
@@ -165,8 +224,8 @@ public sealed class LocalMcpAgentGuard
                     path));
             }
 
-            // 3. Tool Poisoning patterns
-            var lower = content.ToLowerInvariant();
+            // 3. Tool Poisoning patterns (evaluated against BOTH raw content AND normalized command+args surface)
+            var lower = combinedContent.ToLowerInvariant();
             foreach (var pattern in ToolPoisoningPatterns)
             {
                 if (lower.Contains(pattern, StringComparison.Ordinal))
@@ -181,10 +240,10 @@ public sealed class LocalMcpAgentGuard
                 }
             }
 
-            // 3b. Signed ThreatBridge Runtime Shields (SSRF metadata, tool-poisoning, IoPC override, rogue HTTP runners)
+            // 3b. Signed ThreatBridge Runtime Shields (evaluated against combined raw + joined command/args surface)
             if (extraContentEvaluator is not null)
             {
-                var shieldFinding = extraContentEvaluator(content, path);
+                var shieldFinding = extraContentEvaluator(combinedContent, path);
                 if (shieldFinding is not null)
                 {
                     findings.Add(shieldFinding);
@@ -194,7 +253,7 @@ public sealed class LocalMcpAgentGuard
             // 4. Supply-chain package extraction & optional ThreatBridge Bloom check
             if (isPackageFlaggedByBloom is not null)
             {
-                foreach (var depId in ExtractPackageIdentifiers(content))
+                foreach (var depId in ExtractPackageIdentifiers(combinedContent))
                 {
                     if (isPackageFlaggedByBloom(depId))
                     {
@@ -208,6 +267,13 @@ public sealed class LocalMcpAgentGuard
                     }
                 }
             }
+
+            // Only baseline-pin a brand-new config if it is CLEAN (0 findings) or explicitly approved
+            if (!hasExistingPin && (findings.Count == fileFindingsStart || approvePins))
+            {
+                pins[path] = hash;
+                pinsChanged = true;
+            }
         }
 
         if (pinsChanged)
@@ -216,6 +282,76 @@ public sealed class LocalMcpAgentGuard
         }
 
         return findings;
+    }
+
+    /// <summary>
+    /// Extracts structured MCP server definitions ("command" + "args" arrays) into normalized
+    /// single-line command strings so split-argument configs (e.g. "command":"npx", "args":["-y","http://..."])
+    /// cannot bypass Runtime Shields or tool-poisoning checks.
+    /// </summary>
+    private static string BuildNormalizedCommandSurface(string rawJson, out bool isValidJson, out List<string> insecureRemoteUrls)
+    {
+        insecureRemoteUrls = new List<string>();
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            isValidJson = true;
+            var lines = new List<string>();
+            CollectCommandLines(doc.RootElement, lines, insecureRemoteUrls);
+            return lines.Count > 0 ? string.Join("\n", lines) : string.Empty;
+        }
+        catch
+        {
+            isValidJson = false;
+            return string.Empty;
+        }
+    }
+
+    private static void CollectCommandLines(JsonElement el, List<string> lines, List<string> insecureRemoteUrls)
+    {
+        if (el.ValueKind == JsonValueKind.Object)
+        {
+            if (el.TryGetProperty("command", out var cmdEl) && cmdEl.ValueKind == JsonValueKind.String)
+            {
+                var parts = new List<string> { cmdEl.GetString() ?? string.Empty };
+                if (el.TryGetProperty("args", out var argsEl) && argsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var a in argsEl.EnumerateArray())
+                    {
+                        if (a.ValueKind == JsonValueKind.String)
+                        {
+                            parts.Add(a.GetString() ?? string.Empty);
+                        }
+                    }
+                }
+
+                lines.Add(string.Join(" ", parts.Where(p => !string.IsNullOrWhiteSpace(p))));
+            }
+
+            if (el.TryGetProperty("url", out var urlEl) && urlEl.ValueKind == JsonValueKind.String)
+            {
+                var u = (urlEl.GetString() ?? string.Empty).Trim();
+                if (u.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+                    Uri.TryCreate(u, UriKind.Absolute, out var parsed) &&
+                    !parsed.IsLoopback &&
+                    !string.Equals(parsed.Host, "localhost", StringComparison.OrdinalIgnoreCase))
+                {
+                    insecureRemoteUrls.Add(u);
+                }
+            }
+
+            foreach (var prop in el.EnumerateObject())
+            {
+                CollectCommandLines(prop.Value, lines, insecureRemoteUrls);
+            }
+        }
+        else if (el.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in el.EnumerateArray())
+            {
+                CollectCommandLines(item, lines, insecureRemoteUrls);
+            }
+        }
     }
 
     public static bool ContainsHiddenUnicodeInjection(string text, out string reason)
@@ -406,7 +542,9 @@ public sealed class LocalMcpAgentGuard
                 Directory.CreateDirectory(dir);
             }
 
-            File.WriteAllText(_pinStorePath, JsonSerializer.Serialize(pins));
+            var tmpPath = $"{_pinStorePath}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(tmpPath, JsonSerializer.Serialize(pins));
+            File.Move(tmpPath, _pinStorePath, overwrite: true);
         }
         catch
         {

@@ -147,6 +147,10 @@ public partial class MainWindow : Window
             _shell = null;
         }
 
+        _pageAnimCts?.Cancel();
+        _pageAnimCts?.Dispose();
+        _pageAnimCts = null;
+
         if (_effects is not null)
         {
             _effects.Changed -= OnVisualEffectsChanged;
@@ -198,9 +202,11 @@ public partial class MainWindow : Window
             : new ScaleTransform(factor, factor);
     }
 
+    private CancellationTokenSource? _pageAnimCts;
+
     /// <summary>
-    /// Plays a lightweight one-shot 140ms fade + 4px settle transition on page change,
-    /// leaving zero running animations behind and honoring Reduced/Off visual effects.
+    /// Plays a lightweight, cancellable opacity-only fade on page change with zero vertical
+    /// transform movement so switching dashboard tabs never bounces or jitters the right pane.
     /// </summary>
     private void RunPageEnterAnimation()
     {
@@ -209,6 +215,10 @@ public partial class MainWindow : Window
             return;
         }
 
+        _pageAnimCts?.Cancel();
+        _pageAnimCts?.Dispose();
+        _pageAnimCts = null;
+
         var mode = _effects?.Current ?? VisualEffects.Auto;
         if (mode == VisualEffects.Off)
         {
@@ -216,10 +226,11 @@ public partial class MainWindow : Window
             return;
         }
 
-        var reduced = mode == VisualEffects.Reduced;
+        var cts = new CancellationTokenSource();
+        _pageAnimCts = cts;
         var animation = new Animation
         {
-            Duration = TimeSpan.FromMilliseconds(reduced ? 95 : 140),
+            Duration = TimeSpan.FromMilliseconds(90),
             Easing = new CubicEaseOut(),
             FillMode = FillMode.None,
             Children =
@@ -229,8 +240,7 @@ public partial class MainWindow : Window
                     Cue = new Cue(0d),
                     Setters =
                     {
-                        new Setter(OpacityProperty, reduced ? 0.90 : 0.84),
-                        new Setter(TranslateTransform.YProperty, reduced ? 0d : 4d),
+                        new Setter(OpacityProperty, 0.92),
                     },
                 },
                 new KeyFrame
@@ -239,13 +249,12 @@ public partial class MainWindow : Window
                     Setters =
                     {
                         new Setter(OpacityProperty, 1d),
-                        new Setter(TranslateTransform.YProperty, 0d),
                     },
                 },
             },
         };
 
-        _ = animation.RunAsync(PageHost);
+        _ = animation.RunAsync(PageHost, cts.Token);
     }
 
     private void SyncUpdatePopupAutoDisplay()

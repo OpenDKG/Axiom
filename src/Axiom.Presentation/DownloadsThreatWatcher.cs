@@ -17,9 +17,12 @@ public sealed class DownloadsThreatWatcher : IDisposable
 
     private static readonly HashSet<string> WatchedExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".exe", ".msi", ".dll", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jse", ".scr", ".hta",
+        ".exe", ".msi", ".dll", ".com", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jse", ".scr", ".hta",
         ".dmg", ".pkg", ".appimage", ".deb", ".rpm", ".sh", ".zip", ".7z", ".rar",
     };
+
+    /// <summary>Standard EICAR anti-malware test file SHA-256 (68-byte standard test string).</summary>
+    public const string EicarTestSha256 = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f";
 
     private readonly Func<string, string, Task> _onFileHashed;
     private readonly ConcurrentDictionary<string, DateTimeOffset> _recentFiles = new(StringComparer.OrdinalIgnoreCase);
@@ -66,7 +69,31 @@ public sealed class DownloadsThreatWatcher : IDisposable
         }
 
         var ext = Path.GetExtension(path);
-        return !string.IsNullOrEmpty(ext) && WatchedExtensions.Contains(ext);
+        if (string.IsNullOrEmpty(ext))
+        {
+            return false;
+        }
+
+        if (WatchedExtensions.Contains(ext))
+        {
+            return true;
+        }
+
+        // Also inspect tiny .txt files (<= 1 KB) so standard 68-byte EICAR test files are caught immediately.
+        if (string.Equals(ext, ".txt", StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                var info = new FileInfo(path);
+                return info.Exists && info.Length > 0 && info.Length <= 1024;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        return false;
     }
 
     public static async Task<string?> ComputeSha256Async(string filePath, CancellationToken cancellationToken = default)

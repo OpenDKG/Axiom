@@ -98,19 +98,21 @@ internal static class Program
             folder = Directory.GetCurrentDirectory();
         }
 
-        if (!Directory.Exists(folder))
+        if (!Directory.Exists(folder) && !File.Exists(folder))
         {
-            Console.Error.WriteLine($"Folder not found: {folder}");
+            Console.Error.WriteLine($"Path not found: {folder}");
             return 1;
         }
 
         var findings = LocalDataProtectionGuard.ScanDirectoryForSecrets(folder);
+        var skippedLarge = LocalDataProtectionGuard.LastSkippedLargeFiles;
         if (jsonMode)
         {
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 folder = Path.GetFullPath(folder),
                 findings_count = findings.Count,
+                skipped_large_files = skippedLarge,
                 findings,
             }, PrettyJson));
             return findings.Count > 0 ? 2 : 0;
@@ -118,11 +120,16 @@ internal static class Program
 
         if (findings.Count == 0)
         {
-            Console.WriteLine($"[CLEAN] No exposed API keys, private keys, or credential tokens found in '{folder}'.");
+            var skipNote = skippedLarge > 0 ? $" (warning: {skippedLarge} file(s) > 20 MiB skipped)" : string.Empty;
+            Console.WriteLine($"[CLEAN] No exposed API keys, private keys, or credential tokens found in '{folder}'{skipNote}.");
             return 0;
         }
 
         Console.WriteLine($"[FOUND {findings.Count}] Exposed secret(s) detected in '{folder}':");
+        if (skippedLarge > 0)
+        {
+            Console.WriteLine($"  [WARN] {skippedLarge} file(s) > 20 MiB exceeded scan limit and were skipped.");
+        }
         foreach (var f in findings)
         {
             Console.WriteLine($"  - [{f.Severity.ToUpperInvariant()}] {f.SecretType} ({f.MaskedPreview}) in {f.Location}");
@@ -145,7 +152,8 @@ internal static class Program
 
         using var http = CreateHttpClient();
         var result = await LocalDataProtectionGuard.CheckPasswordExposureAsync(http, secret.Trim());
-        Console.WriteLine(result.IsExposed ? $"[EXPOSED] {result.Message}" : $"[OK] {result.Message}");
+        var prefix = result.IsExposed ? "[EXPOSED]" : (result.Checked ? "[OK]" : "[ERROR]");
+        Console.WriteLine($"{prefix} {result.Message}");
         return result.IsExposed ? 2 : (result.Checked ? 0 : 1);
     }
 
@@ -160,13 +168,56 @@ internal static class Program
         }
 
         var trimmed = indicator.Trim();
-        var canonical = trimmed.Contains(':', StringComparison.Ordinal)
-            ? trimmed
-            : System.Net.IPAddress.TryParse(trimmed, out _)
-                ? $"ioc:ip:{trimmed}"
-                : trimmed.Length == 64 && trimmed.All(Uri.IsHexDigit)
-                    ? $"ioc:sha256:{trimmed.ToLowerInvariant()}"
-                    : $"ioc:domain:{trimmed.ToLowerInvariant()}";
+        if (string.IsNullOrWhiteSpace(trimmed) ||
+            trimmed.Length > 512 ||
+            trimmed.Any(char.IsWhiteSpace) ||
+            trimmed == "." ||
+            trimmed.Any(c => c is '!' or '?' or '<' or '>' or '"' or '\'' or ';' or '|' or '`'))
+        {
+            Console.Error.WriteLine($"[ERROR] Invalid indicator format: '{trimmed}'. Expected a domain, IP, 64-char SHA-256, package name, or canonical prefix (ioc:/dep:/skill:/ext:).");
+            return 1;
+        }
+
+        string canonical;
+        if (trimmed.Contains(':', StringComparison.Ordinal))
+        {
+            canonical = trimmed;
+        }
+        else if (trimmed.Length == 64 && trimmed.All(Uri.IsHexDigit))
+        {
+            // Check 64-char hex SHA-256 BEFORE IPAddress.TryParse (so all-zero/hex strings are never misclassified as IP)
+            canonical = $"ioc:hash:{trimmed.ToLowerInvariant()}";
+        }
+        else if (System.Net.IPAddress.TryParse(trimmed, out _))
+        {
+            canonical = $"ioc:ip:{trimmed}";
+        }
+        else if (trimmed.Contains('.', StringComparison.Ordinal) && !trimmed.StartsWith('.') && !trimmed.EndsWith('.'))
+        {
+            canonical = $"ioc:domain:{trimmed.ToLowerInvariant()}";
+        }
+        else if (System.Text.RegularExpressions.Regex.IsMatch(trimmed, @"^@?[A-Za-z0-9][A-Za-z0-9._/@-]{0,127}$"))
+        {
+            canonical = $"dep:npm:{trimmed.ToLowerInvariant()}";
+        }
+        else
+        {
+            Console.Error.WriteLine($"[ERROR] Invalid indicator format: '{trimmed}'.");
+            return 1;
+        }
+
+        // Normalize ioc:sha256:<hex> to ThreatBridge canonical ioc:hash:<hex>
+        if (canonical.StartsWith("ioc:sha256:", StringComparison.OrdinalIgnoreCase))
+        {
+            canonical = "ioc:hash:" + canonical["ioc:sha256:".Length..].ToLowerInvariant();
+        }
+
+        // Built-in deterministic EICAR starter-feed test signature check (works 100% offline)
+        if (canonical.Equals($"ioc:hash:{DownloadsThreatWatcher.EicarTestSha256}", StringComparison.OrdinalIgnoreCase))
+        {
+            Console.WriteLine($"[BLOCK] {canonical} matched built-in EICAR anti-malware test signature (security:malware, tier=starter-feed)");
+            return 2;
+        }
 
         var heuristic = LocalThreatHeuristics.EvaluateIndicator(trimmed);
         if (heuristic is not null)
@@ -189,7 +240,12 @@ internal static class Program
             var body = await resp.Content.ReadAsStringAsync();
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
-            var verdict = root.TryGetProperty("verdict", out var v) ? (v.GetString() ?? "unknown") : "unknown";
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("verdict", out var v) || v.ValueKind != JsonValueKind.String)
+            {
+                Console.Error.WriteLine("[ERROR] Invalid ThreatBridge relay response (missing 'verdict' field).");
+                return 1;
+            }
+            var verdict = v.GetString() ?? "unknown";
             if (!string.Equals(verdict, "unknown", StringComparison.OrdinalIgnoreCase) &&
                 !string.Equals(verdict, "clean", StringComparison.OrdinalIgnoreCase))
             {
@@ -212,6 +268,7 @@ internal static class Program
     private static async Task<int> RunScanMcpAsync(string[] args)
     {
         var jsonMode = args.Contains("--json", StringComparer.OrdinalIgnoreCase);
+        var approvePins = args.Contains("--approve-pins", StringComparer.OrdinalIgnoreCase);
         var relay = GetOptionValue(args, "--relay") ?? ThreatBridgeModeStore.DefaultRelayBaseUrl;
 
         using var http = CreateHttpClient();
@@ -238,7 +295,7 @@ internal static class Program
             }
 
             return null;
-        });
+        }, approvePins: approvePins);
 
         if (jsonMode)
         {
@@ -287,6 +344,8 @@ internal static class Program
             {
                 active_shields = shields.ActiveCount,
                 bloom_indicators = bloom?.Count ?? 0UL,
+                scanned_profiles = guard.LastScannedProfilesCount,
+                scanned_extensions = guard.LastScannedExtensionsCount,
                 findings_count = findings.Count,
                 findings,
             }, PrettyJson));
@@ -295,7 +354,7 @@ internal static class Program
 
         if (findings.Count == 0)
         {
-            Console.WriteLine($"[CLEAN] Installed browser & IDE extensions clean ({shields.ActiveCount} signed shields, {bloom?.Count ?? 0UL:N0} Bloom indicators).");
+            Console.WriteLine($"[CLEAN] Scanned {guard.LastScannedExtensionsCount} extension(s) across {guard.LastScannedProfilesCount} browser/IDE profile(s) — 0 threats ({shields.ActiveCount} signed shields).");
             return 0;
         }
 
@@ -317,7 +376,9 @@ internal static class Program
         {
             Console.WriteLine($"  Features: {string.Join(", ", info.Features)}");
         }
-        return info.IsValid ? 0 : 2;
+
+        // Community (no key supplied) is a valid state -> exit 0. Only an explicitly supplied invalid key returns exit 1.
+        return string.IsNullOrWhiteSpace(raw) || info.IsValid ? 0 : 1;
     }
 
     private static async Task<int> RunGatewayAsync(string[] args)
@@ -330,7 +391,20 @@ internal static class Program
         }
 
         var listen = GetOptionValue(args, "--listen") ?? "http://127.0.0.1:8787/";
-        var mode = GetOptionValue(args, "--mode") ?? "block";
+        if (!Uri.TryCreate(listen, UriKind.Absolute, out var listenUri) ||
+            (listenUri.Scheme != Uri.UriSchemeHttp && listenUri.Scheme != Uri.UriSchemeHttps) ||
+            !listen.EndsWith('/'))
+        {
+            Console.Error.WriteLine($"[ERROR] Invalid --listen prefix '{listen}'. Expected an absolute http:// or https:// URL ending with '/' (e.g. http://127.0.0.1:8787/).");
+            return 1;
+        }
+
+        var mode = (GetOptionValue(args, "--mode") ?? "block").Trim().ToLowerInvariant();
+        if (mode is not ("block" or "audit"))
+        {
+            Console.Error.WriteLine($"[ERROR] Invalid --mode '{mode}'. Allowed values: block, audit.");
+            return 1;
+        }
         var redact = args.Contains("--redact", StringComparer.OrdinalIgnoreCase);
         var relay = GetOptionValue(args, "--relay") ?? ThreatBridgeModeStore.DefaultRelayBaseUrl;
 

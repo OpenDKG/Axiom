@@ -458,11 +458,11 @@
     </Border>
 
     <Grid Grid.Row="1" Grid.Column="1" RowDefinitions="Auto,*,Auto">
-      <Border Classes="glass-chrome" Grid.Row="0" IsVisible="{Binding !IsMiniMode}" MinHeight="66" Background="{DynamicResource Axiom.Header}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,0,0,1">
+      <Border Classes="glass-chrome" Grid.Row="0" IsVisible="{Binding !IsMiniMode}" Height="66" Background="{DynamicResource Axiom.Header}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,0,0,1">
         <Grid Margin="24,8,20,8" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
           <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
             <controls:AxiomSelectableTextBlock x:Name="HeaderPageTitle" Text="{Binding SelectedPage.Title}" Classes="page-title" TextTrimming="CharacterEllipsis" />
-            <controls:AxiomSelectableTextBlock x:Name="HeaderPageSubtitle" Text="{Binding SelectedPage.Subtitle}" Classes="page-subtitle" TextWrapping="Wrap" />
+            <controls:AxiomSelectableTextBlock x:Name="HeaderPageSubtitle" Text="{Binding SelectedPage.Subtitle}" Classes="page-subtitle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SelectedPage.Subtitle}" />
           </StackPanel>
           <Border Grid.Column="1" IsVisible="{Binding IsAdvancedMode}"
                   Background="{DynamicResource Axiom.SurfaceAlt}" BorderBrush="{DynamicResource Axiom.Border}"
@@ -487,11 +487,7 @@
         <Button Grid.Row="0" Content="{Binding ContextualReturnText}" Command="{Binding GoBackCommand}"
                 IsVisible="{Binding HasContextualReturn}" HorizontalAlignment="Left" Margin="24,8,0,0"
                 Padding="12,5" FontSize="11" />
-        <ContentControl x:Name="PageHost" Grid.Row="1" Content="{Binding SelectedPage}">
-          <ContentControl.RenderTransform>
-            <TranslateTransform />
-          </ContentControl.RenderTransform>
-        </ContentControl>
+        <ContentControl x:Name="PageHost" Grid.Row="1" Content="{Binding SelectedPage}" />
       </Grid>
 
       <Border Classes="glass-chrome" Grid.Row="2" IsVisible="{Binding !IsMiniMode}" MinHeight="32" Background="{DynamicResource Axiom.StatusBar}" BorderBrush="{DynamicResource Axiom.Border}" BorderThickness="0,1,0,0">

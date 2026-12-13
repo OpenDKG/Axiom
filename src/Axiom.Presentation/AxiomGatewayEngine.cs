@@ -44,15 +44,23 @@ public sealed class AxiomGatewayEngine : IDisposable
 
     private static readonly (string Name, Regex Pattern)[] RedactablePatterns =
     [
-        ("PEM-PRIVATE-KEY", new Regex(@"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----[\s\S]{0,8192}?-----END (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout)),
+        ("PEM-PRIVATE-KEY", new Regex(@"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----[\s\S]{0,8192}?-----END (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout)),
+        ("PGP-PRIVATE-KEY", new Regex(@"-----BEGIN PGP PRIVATE KEY BLOCK-----[\s\S]{0,16384}?-----END PGP PRIVATE KEY BLOCK-----", RegexOptions.Compiled, RegexTimeout)),
+        ("PUTTY-PRIVATE-KEY", new Regex(@"PuTTY-User-Key-File-\d+:[^\r\n]*", RegexOptions.Compiled, RegexTimeout)),
         ("AI-API-KEY", new Regex(@"\bsk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{24,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("STRIPE-SECRET", new Regex(@"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("GITHUB-TOKEN", new Regex(@"\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b", RegexOptions.Compiled, RegexTimeout)),
+        ("GITLAB-TOKEN", new Regex(@"\bglpat-[A-Za-z0-9_-]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("AWS-ACCESS-KEY", new Regex(@"\bAKIA[0-9A-Z]{16}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("AWS-SECRET-KEY", new Regex(@"(?i)\baws_secret_access_key\s*[:=]\s*['""]?[A-Za-z0-9/+=]{40}['""]?", RegexOptions.Compiled, RegexTimeout)),
         ("SLACK-TOKEN", new Regex(@"\bxox[baprs]-[0-9A-Za-z-]{12,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("GOOGLE-API-KEY", new Regex(@"\bAIza[0-9A-Za-z_-]{35}\b", RegexOptions.Compiled, RegexTimeout)),
         ("OPENDKG-TOKEN", new Regex(@"\bopd_[A-Za-z0-9_-]{16,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("TELEGRAM-BOT-TOKEN", new Regex(@"\b\d{8,11}:AA[A-Za-z0-9_-]{33}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("JWT-TOKEN", new Regex(@"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("DB-CONNECTION-STRING", new Regex(@"(?i)\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|amqp|mssql)://[^:\s/'""]+:[^@\s'""]{4,}@[^\s'""]+", RegexOptions.Compiled, RegexTimeout)),
+        ("BEARER-TOKEN", new Regex(@"(?i)\bAuthorization\s*:\s*Bearer\s+[A-Za-z0-9._-]{20,}", RegexOptions.Compiled, RegexTimeout)),
+        ("HARDCODED-SECRET", new Regex(@"(?i)\b(?:DB_PASSWORD|DATABASE_PASSWORD|API_SECRET|CLIENT_SECRET|JWT_SECRET|APP_SECRET)\s*[:=]\s*['""]?[^\s'""#]{8,}['""]?", RegexOptions.Compiled, RegexTimeout)),
     ];
 
     private static readonly HashSet<string> HopByHopHeaders = new(StringComparer.OrdinalIgnoreCase)
@@ -105,6 +113,7 @@ public sealed class AxiomGatewayEngine : IDisposable
         _ownsHttp = upstreamHttp is null;
         _upstreamHttp = upstreamHttp ?? new HttpClient(new SocketsHttpHandler
         {
+            AllowAutoRedirect = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(2),
             AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
         })
@@ -153,6 +162,25 @@ public sealed class AxiomGatewayEngine : IDisposable
         _runtimeShields.ActiveCount,
         _bloom?.Count ?? 0UL);
 
+    private static readonly Regex JsonUnicodeEscapeRegex = new(
+        @"\\u([0-9a-fA-F]{4})",
+        RegexOptions.Compiled,
+        RegexTimeout);
+
+    private static string DecodeJsonUnicodeEscapes(string input)
+    {
+        if (string.IsNullOrEmpty(input) || !input.Contains(@"\u", StringComparison.Ordinal))
+        {
+            return input;
+        }
+
+        return JsonUnicodeEscapeRegex.Replace(input, m =>
+        {
+            var code = Convert.ToInt32(m.Groups[1].Value, 16);
+            return ((char)code).ToString();
+        });
+    }
+
     public GatewayInspectionResult InspectOutboundPayload(string body, string pathLabel = "/ai")
     {
         var findings = new List<string>();
@@ -164,8 +192,9 @@ public sealed class AxiomGatewayEngine : IDisposable
             return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
         }
 
-        // 1. Local DLP & Secret Guard
-        var dlpHits = LocalDataProtectionGuard.ScanText(processed, $"gateway:{pathLabel}");
+        // 1. Local DLP & Secret Guard (inspect both raw text and JSON \uXXXX-decoded form to defeat escape bypasses)
+        var decodedForScan = DecodeJsonUnicodeEscapes(processed);
+        var dlpHits = LocalDataProtectionGuard.ScanText(decodedForScan, $"gateway:{pathLabel}");
         if (dlpHits.Count > 0)
         {
             foreach (var hit in dlpHits)
@@ -175,14 +204,17 @@ public sealed class AxiomGatewayEngine : IDisposable
 
             if (_redactSecrets)
             {
+                var target = ReferenceEquals(decodedForScan, processed) ? processed : decodedForScan;
                 foreach (var (name, regex) in RedactablePatterns)
                 {
-                    processed = regex.Replace(processed, _ =>
+                    target = regex.Replace(target, _ =>
                     {
                         redactedCount++;
                         return $"[AXIOM-REDACTED:{name}]";
                     });
                 }
+
+                processed = target;
             }
         }
 
@@ -227,13 +259,37 @@ public sealed class AxiomGatewayEngine : IDisposable
     public GatewayInspectionResult InspectInboundResponse(string body, string pathLabel = "/ai")
     {
         var findings = new List<string>();
-        if (string.IsNullOrWhiteSpace(body))
+        var processed = body ?? string.Empty;
+        var redactedCount = 0;
+        if (string.IsNullOrWhiteSpace(processed))
         {
-            return new GatewayInspectionResult(false, "allowed", body ?? string.Empty, 0, findings);
+            return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
+        }
+
+        // 0. Local DLP & Secret Guard on AI response (prevent secret leaks returning from upstream)
+        var dlpHits = LocalDataProtectionGuard.ScanText(DecodeJsonUnicodeEscapes(processed), $"response:{pathLabel}");
+        if (dlpHits.Count > 0)
+        {
+            foreach (var hit in dlpHits)
+            {
+                findings.Add($"Response DLP: {hit.SecretType} ({hit.MaskedPreview})");
+            }
+
+            if (_redactSecrets)
+            {
+                foreach (var (name, regex) in RedactablePatterns)
+                {
+                    processed = regex.Replace(processed, _ =>
+                    {
+                        redactedCount++;
+                        return $"[AXIOM-REDACTED:{name}]";
+                    });
+                }
+            }
         }
 
         // 1. Runtime Shields on AI response / tool calls
-        var shieldHit = _runtimeShields.EvaluateMcpContent(body, $"response:{pathLabel}");
+        var shieldHit = _runtimeShields.EvaluateMcpContent(processed, $"response:{pathLabel}");
         if (shieldHit is not null)
         {
             findings.Add($"Response Shield: {shieldHit.Reason}");
@@ -241,7 +297,7 @@ public sealed class AxiomGatewayEngine : IDisposable
 
         // 2. Check URLs returned by the AI model against ThreatBridge Bloom + local phishing heuristics
         var checkedHosts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (Match match in UrlHostRegex.Matches(body))
+        foreach (Match match in UrlHostRegex.Matches(processed))
         {
             if (checkedHosts.Count >= 25) break;
             var host = match.Groups[1].Value.Trim().ToLowerInvariant();
@@ -265,11 +321,16 @@ public sealed class AxiomGatewayEngine : IDisposable
 
         if (findings.Count == 0)
         {
-            return new GatewayInspectionResult(false, "allowed", body, 0, findings);
+            return new GatewayInspectionResult(false, "allowed", processed, 0, findings);
+        }
+
+        if (redactedCount > 0 && shieldHit is null && findings.Count == dlpHits.Count)
+        {
+            return new GatewayInspectionResult(false, "redacted", processed, redactedCount, findings);
         }
 
         var blocked = string.Equals(_mode, "block", StringComparison.OrdinalIgnoreCase);
-        return new GatewayInspectionResult(blocked, blocked ? "blocked" : "audited", body, 0, findings);
+        return new GatewayInspectionResult(blocked, blocked ? "blocked" : "audited", processed, redactedCount, findings);
     }
 
     public async Task RunHttpListenerAsync(string listenPrefix, TextWriter logOutput, CancellationToken ct)
@@ -347,8 +408,35 @@ public sealed class AxiomGatewayEngine : IDisposable
 
             Interlocked.Increment(ref _requestsInspected);
 
+            // 0. Inspect URL path & query string for leaked secrets (e.g. ?api_key=sk_live_...)
+            var unescapedUrl = Uri.UnescapeDataString(rawPath);
+            var urlCheck = InspectOutboundPayload(unescapedUrl, "url");
+            if (urlCheck.SecretsRedacted > 0)
+            {
+                Interlocked.Add(ref _secretsRedacted, urlCheck.SecretsRedacted);
+                rawPath = urlCheck.ProcessedBody;
+            }
+            if (urlCheck.Blocked)
+            {
+                Interlocked.Increment(ref _requestsBlocked);
+                await logOutput.WriteLineAsync($"[BLOCKED OUTBOUND URL] {req.HttpMethod} :: {string.Join(" | ", urlCheck.Findings)}").ConfigureAwait(false);
+                var errJson = JsonSerializer.Serialize(new
+                {
+                    error = new
+                    {
+                        code = "axiom_gateway_blocked",
+                        message = "Request URL/query blocked by Axiom AI Security Gateway (DLP policy).",
+                        findings = urlCheck.Findings,
+                    },
+                });
+                await WriteJsonResponseAsync(resp, 403, errJson, "blocked", urlCheck.Findings.Count, ct).ConfigureAwait(false);
+                return;
+            }
+
             string? reqBody = null;
             var contentType = req.ContentType ?? string.Empty;
+            var reqContentEncoding = (req.Headers["Content-Encoding"] ?? string.Empty).Trim().ToLowerInvariant();
+            var isGzipRequest = reqContentEncoding == "gzip";
             var isTextLike = IsTextLikeContentType(contentType) || req.ContentLength64 == 0;
             if (req.HasEntityBody && isTextLike)
             {
@@ -366,7 +454,28 @@ public sealed class AxiomGatewayEngine : IDisposable
                     return;
                 }
 
-                var (readOk, boundedBody) = await TryReadBoundedTextAsync(req.InputStream, req.ContentEncoding ?? Encoding.UTF8, MaxInspectedBodyBytes, ct).ConfigureAwait(false);
+                Stream bodyStream = req.InputStream;
+                System.IO.Compression.GZipStream? gzipStream = null;
+                if (isGzipRequest)
+                {
+                    gzipStream = new System.IO.Compression.GZipStream(req.InputStream, System.IO.Compression.CompressionMode.Decompress, leaveOpen: true);
+                    bodyStream = gzipStream;
+                }
+
+                (bool readOk, string boundedBody) readResult;
+                try
+                {
+                    readResult = await TryReadBoundedTextAsync(bodyStream, req.ContentEncoding ?? Encoding.UTF8, MaxInspectedBodyBytes, ct).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (gzipStream is not null)
+                    {
+                        await gzipStream.DisposeAsync().ConfigureAwait(false);
+                    }
+                }
+
+                var (readOk, boundedBody) = readResult;
                 if (!readOk)
                 {
                     var errJson = JsonSerializer.Serialize(new
@@ -428,7 +537,9 @@ public sealed class AxiomGatewayEngine : IDisposable
 
             foreach (string? headerName in req.Headers.AllKeys)
             {
-                if (string.IsNullOrWhiteSpace(headerName) || HopByHopHeaders.Contains(headerName))
+                if (string.IsNullOrWhiteSpace(headerName) ||
+                    HopByHopHeaders.Contains(headerName) ||
+                    (isGzipRequest && string.Equals(headerName, "Content-Encoding", StringComparison.OrdinalIgnoreCase)))
                 {
                     continue;
                 }
@@ -492,7 +603,7 @@ public sealed class AxiomGatewayEngine : IDisposable
                 resp.Headers["X-Axiom-Action"] = inbound.Action;
                 resp.Headers["X-Axiom-Findings"] = inbound.Findings.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-                var bytes = Encoding.UTF8.GetBytes(respText);
+                var bytes = Encoding.UTF8.GetBytes(inbound.ProcessedBody);
                 resp.ContentLength64 = bytes.Length;
                 await resp.OutputStream.WriteAsync(bytes, ct).ConfigureAwait(false);
                 resp.Close();

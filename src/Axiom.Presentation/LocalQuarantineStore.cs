@@ -220,6 +220,18 @@ public sealed class LocalQuarantineStore
 
         try
         {
+            if ((File.GetAttributes(fullPath) & FileAttributes.ReparsePoint) != 0)
+            {
+                return new QuarantineResult(false, "Refused: cannot quarantine symbolic links or reparse points.");
+            }
+        }
+        catch
+        {
+            // Continue to normal IO error handling below.
+        }
+
+        try
+        {
             if (killRunningProcess)
             {
                 TryStopMatchingProcesses(fullPath);

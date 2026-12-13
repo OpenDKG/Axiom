@@ -273,6 +273,8 @@ public sealed class PersistenceAndHostsGuard
         {
             var startup = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
             if (!string.IsNullOrWhiteSpace(startup)) dirs.Add(startup);
+            var commonStartup = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup);
+            if (!string.IsNullOrWhiteSpace(commonStartup)) dirs.Add(commonStartup);
         }
         else if (OperatingSystem.IsMacOS())
         {

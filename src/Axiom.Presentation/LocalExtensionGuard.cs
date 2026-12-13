@@ -163,6 +163,10 @@ public sealed class LocalExtensionGuard
         return dirs;
     }
 
+    public int LastScannedProfilesCount { get; private set; }
+
+    public int LastScannedExtensionsCount { get; private set; }
+
     public IReadOnlyList<ExtensionGuardFinding> ScanInstalledExtensions(
         IReadOnlyCollection<string> maliciousBrowserIds,
         IReadOnlyCollection<string> maliciousIdeMarkers,
@@ -171,6 +175,8 @@ public sealed class LocalExtensionGuard
         IEnumerable<(string Ide, string ExtensionsDir)>? explicitIdeDirs = null)
     {
         var findings = new List<ExtensionGuardFinding>();
+        var scannedProfiles = 0;
+        var scannedExtensions = 0;
         var browserSet = new HashSet<string>(maliciousBrowserIds ?? [], StringComparer.OrdinalIgnoreCase);
         var ideMarkers = (maliciousIdeMarkers ?? [])
             .Where(m => !string.IsNullOrWhiteSpace(m))
@@ -181,6 +187,7 @@ public sealed class LocalExtensionGuard
         foreach (var (browser, extRoot) in browserDirs)
         {
             if (!Directory.Exists(extRoot)) continue;
+            scannedProfiles++;
             var isGecko = browser is "Firefox" or "LibreWolf" or "Waterfox" or "Zen";
             try
             {
@@ -196,6 +203,8 @@ public sealed class LocalExtensionGuard
                     {
                         continue;
                     }
+
+                    scannedExtensions++;
 
                     var canonicalId = isGecko ? $"ext:firefox:{extId}" : $"ext:chrome:{extId}";
                     var altCanonical = $"ext:chrome:{extId}";
@@ -218,6 +227,7 @@ public sealed class LocalExtensionGuard
                     {
                         var extId = Path.GetFileNameWithoutExtension(xpiFile).Trim().ToLowerInvariant();
                         if (extId.Length < 4 || extId.Length > 128) continue;
+                        scannedExtensions++;
 
                         var canonicalId = $"ext:firefox:{extId}";
                         if (browserSet.Contains(extId) ||
@@ -243,12 +253,14 @@ public sealed class LocalExtensionGuard
         foreach (var (ide, extRoot) in ideDirs)
         {
             if (!Directory.Exists(extRoot)) continue;
+            scannedProfiles++;
             try
             {
                 foreach (var extDir in Directory.EnumerateDirectories(extRoot))
                 {
                     var folderName = Path.GetFileName(extDir).Trim().ToLowerInvariant();
                     if (string.IsNullOrWhiteSpace(folderName)) continue;
+                    scannedExtensions++;
 
                     var matchedMarker = ideMarkers.FirstOrDefault(m => folderName.Contains(m, StringComparison.Ordinal));
                     var canonicalId = $"ext:vscode:{folderName}";
@@ -269,6 +281,8 @@ public sealed class LocalExtensionGuard
             }
         }
 
+        LastScannedProfilesCount = scannedProfiles;
+        LastScannedExtensionsCount = scannedExtensions;
         return findings;
     }
 }

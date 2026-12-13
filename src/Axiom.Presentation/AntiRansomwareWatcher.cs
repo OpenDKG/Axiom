@@ -169,32 +169,40 @@ public sealed class AntiRansomwareWatcher : IDisposable
 
     public RansomwareAlert? EvaluateFileEvent(string fullPath, bool isRename, DateTimeOffset? nowUtc = null)
     {
+        var all = EvaluateFileEvents(fullPath, isRename, nowUtc);
+        return all.Count > 0 ? all[0] : null;
+    }
+
+    public IReadOnlyList<RansomwareAlert> EvaluateFileEvents(string fullPath, bool isRename, DateTimeOffset? nowUtc = null)
+    {
         if (string.IsNullOrWhiteSpace(fullPath))
         {
-            return null;
+            return Array.Empty<RansomwareAlert>();
         }
 
+        var alerts = new List<RansomwareAlert>(2);
         var now = nowUtc ?? DateTimeOffset.UtcNow;
 
         if (IsKnownRansomwareExtension(fullPath))
         {
             var ext = Path.GetExtension(fullPath).ToLowerInvariant();
-            return new RansomwareAlert(
+            alerts.Add(new RansomwareAlert(
                 $"ioc:behavior:ransomware-ext:{ext.TrimStart('.')}",
                 $"Known ransomware extension '{ext}' detected on {Path.GetFileName(fullPath)}",
                 fullPath,
-                "Ransomware Extension Guard");
+                "Ransomware Extension Guard"));
         }
-
-        if (IsRansomNoteFileName(fullPath))
+        else if (IsRansomNoteFileName(fullPath))
         {
-            return new RansomwareAlert(
+            alerts.Add(new RansomwareAlert(
                 $"ioc:behavior:ransomware-note:{Path.GetFileName(fullPath).ToLowerInvariant()}",
                 $"Suspected ransomware ransom note dropped: {Path.GetFileName(fullPath)}",
                 fullPath,
-                "Ransomware Note Guard");
+                "Ransomware Note Guard"));
         }
 
+        // Always track rename velocity independently of extension/note matches so mass-renaming
+        // files to .locked/.wncry also triggers the mass-rename burst detector.
         if (isRename)
         {
             _renameTimestamps.Enqueue(now);
@@ -205,27 +213,33 @@ public sealed class AntiRansomwareWatcher : IDisposable
 
             if (_renameTimestamps.Count >= BurstRenameThreshold)
             {
-                return new RansomwareAlert(
+                alerts.Add(new RansomwareAlert(
                     "ioc:behavior:ransomware-mass-rename-burst",
                     $"Rapid mass-rename burst ({_renameTimestamps.Count} files in <= 3s) near {Path.GetFileName(fullPath)}",
                     fullPath,
-                    "Ransomware Burst Guard");
+                    "Ransomware Burst Guard"));
             }
         }
 
-        return null;
+        return alerts;
     }
 
     private void OnCreated(object sender, FileSystemEventArgs e)
     {
         if (_disposed) return;
-        DispatchIfAlert(EvaluateFileEvent(e.FullPath, isRename: false));
+        foreach (var alert in EvaluateFileEvents(e.FullPath, isRename: false))
+        {
+            DispatchIfAlert(alert);
+        }
     }
 
     private void OnRenamed(object sender, RenamedEventArgs e)
     {
         if (_disposed) return;
-        DispatchIfAlert(EvaluateFileEvent(e.FullPath, isRename: true));
+        foreach (var alert in EvaluateFileEvents(e.FullPath, isRename: true))
+        {
+            DispatchIfAlert(alert);
+        }
     }
 
     private void DispatchIfAlert(RansomwareAlert? alert)

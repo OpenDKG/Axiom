@@ -33,15 +33,23 @@ public static class LocalDataProtectionGuard
 
     private static readonly (string Name, string Severity, Regex Pattern)[] SecretPatterns =
     [
-        ("PEM Private Key", "critical", new Regex(@"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout)),
+        ("PEM Private Key", "critical", new Regex(@"-----BEGIN (?:RSA |EC |OPENSSH |DSA |ENCRYPTED )?PRIVATE KEY-----", RegexOptions.Compiled, RegexTimeout)),
+        ("PGP Private Key Block", "critical", new Regex(@"-----BEGIN PGP PRIVATE KEY BLOCK-----", RegexOptions.Compiled, RegexTimeout)),
+        ("PuTTY Private Key", "critical", new Regex(@"PuTTY-User-Key-File-\d+:", RegexOptions.Compiled, RegexTimeout)),
         ("OpenAI / Anthropic API Key", "critical", new Regex(@"\bsk-(?:proj-|ant-api\d{2}-)?[A-Za-z0-9_-]{24,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("Stripe Live Secret Key", "critical", new Regex(@"\b(?:sk|rk)_live_[A-Za-z0-9]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("GitHub Personal Access Token", "critical", new Regex(@"\b(?:ghp_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})\b", RegexOptions.Compiled, RegexTimeout)),
+        ("GitLab Personal Access Token", "critical", new Regex(@"\bglpat-[A-Za-z0-9_-]{20,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("AWS Access Key ID", "high", new Regex(@"\bAKIA[0-9A-Z]{16}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("AWS Secret Access Key", "critical", new Regex(@"(?i)\baws_secret_access_key\s*[:=]\s*['""]?[A-Za-z0-9/+=]{40}['""]?", RegexOptions.Compiled, RegexTimeout)),
         ("Slack Token", "high", new Regex(@"\bxox[baprs]-[0-9A-Za-z-]{12,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("Google API Key", "high", new Regex(@"\bAIza[0-9A-Za-z_-]{35}\b", RegexOptions.Compiled, RegexTimeout)),
         ("OpenDKG Access Token", "high", new Regex(@"\bopd_[A-Za-z0-9_-]{16,}\b", RegexOptions.Compiled, RegexTimeout)),
         ("Telegram Bot Token", "high", new Regex(@"\b\d{8,11}:AA[A-Za-z0-9_-]{33}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("JWT Token", "high", new Regex(@"\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b", RegexOptions.Compiled, RegexTimeout)),
+        ("Database Connection String", "critical", new Regex(@"(?i)\b(?:postgres|postgresql|mysql|mongodb(?:\+srv)?|redis|amqp|mssql)://[^:\s/'""]+:[^@\s'""]{4,}@[^\s'""]+", RegexOptions.Compiled, RegexTimeout)),
+        ("Authorization Bearer Token", "high", new Regex(@"(?i)\bAuthorization\s*:\s*Bearer\s+[A-Za-z0-9._-]{20,}", RegexOptions.Compiled, RegexTimeout)),
+        ("Hardcoded Password / Secret", "high", new Regex(@"(?i)\b(?:DB_PASSWORD|DATABASE_PASSWORD|API_SECRET|CLIENT_SECRET|JWT_SECRET|APP_SECRET)\s*[:=]\s*['""]?[^\s'""#]{8,}['""]?", RegexOptions.Compiled, RegexTimeout)),
     ];
 
     private static readonly string[] ExfilCommandNeedles =
@@ -67,11 +75,29 @@ public static class LocalDataProtectionGuard
         ".git", "node_modules", "bin", "obj", "target", "dist", "build", ".venv", "venv", ".vs", ".idea", "packages",
     };
 
-    private static readonly HashSet<string> ScannableExtensions = new(StringComparer.OrdinalIgnoreCase)
+    private static readonly HashSet<string> SkippedBinaryExtensions = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".env", ".json", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf", ".txt", ".md",
-        ".js", ".ts", ".tsx", ".jsx", ".py", ".cs", ".go", ".rs", ".java", ".sh", ".ps1", ".bat", ".xml", ".properties",
+        ".exe", ".dll", ".pdb", ".so", ".dylib", ".a", ".lib", ".o", ".obj", ".wasm", ".bin", ".dat",
+        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".bmp", ".svg", ".tiff",
+        ".pdf", ".zip", ".gz", ".tar", ".tgz", ".7z", ".rar", ".xz", ".bz2", ".nupkg", ".snupkg", ".jar", ".class", ".pyc",
+        ".woff", ".woff2", ".ttf", ".otf", ".eot",
+        ".mp3", ".mp4", ".wav", ".avi", ".mov", ".mkv", ".webm", ".flac",
+        ".db", ".sqlite", ".sqlite3", ".db-wal", ".db-shm", ".quar",
     };
+
+    private static bool IsLikelyBinary(byte[] bytes)
+    {
+        var probe = Math.Min(bytes.Length, 512);
+        for (var i = 0; i < probe; i++)
+        {
+            if (bytes[i] == 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     public static string MaskSecret(string raw)
     {
@@ -141,10 +167,90 @@ public static class LocalDataProtectionGuard
             Confidence: 0.85);
     }
 
+    private const long MaxFullReadBytes = 2L * 1024 * 1024;   // Read full text up to 2 MiB
+    private const long MaxWindowedFileBytes = 20L * 1024 * 1024; // Scan head+tail windows up to 20 MiB
+    private const int WindowChunkBytes = 512 * 1024;
+
+    public static int LastSkippedLargeFiles { get; private set; }
+
+    private static string? TryReadScannableText(string filePath, long fileLength)
+    {
+        if (fileLength <= MaxFullReadBytes)
+        {
+            var raw = File.ReadAllBytes(filePath);
+            if (IsLikelyBinary(raw)) return null;
+            return DecodeUtfText(raw);
+        }
+
+        // For large text/log files (2 MiB .. 20 MiB), scan both head 512 KiB and tail 512 KiB
+        // so secrets at either end of a large log/dump are never silently missed.
+        using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+        var head = new byte[Math.Min(WindowChunkBytes, (int)fileLength)];
+        var headRead = fs.Read(head, 0, head.Length);
+        if (headRead <= 0) return null;
+        if (headRead < head.Length) Array.Resize(ref head, headRead);
+        if (IsLikelyBinary(head)) return null;
+
+        var tail = new byte[WindowChunkBytes];
+        fs.Seek(-WindowChunkBytes, SeekOrigin.End);
+        var tailRead = fs.Read(tail, 0, tail.Length);
+        if (tailRead < tail.Length) Array.Resize(ref tail, Math.Max(0, tailRead));
+        return DecodeUtfText(head) + "\n" + (tailRead > 0 ? DecodeUtfText(tail) : string.Empty);
+    }
+
+    private static string DecodeUtfText(byte[] raw)
+    {
+        if (raw.Length >= 2 && raw[0] == 0xFF && raw[1] == 0xFE)
+        {
+            return Encoding.Unicode.GetString(raw, 2, raw.Length - 2);
+        }
+        if (raw.Length >= 2 && raw[0] == 0xFE && raw[1] == 0xFF)
+        {
+            return Encoding.BigEndianUnicode.GetString(raw, 2, raw.Length - 2);
+        }
+        if (raw.Length >= 3 && raw[0] == 0xEF && raw[1] == 0xBB && raw[2] == 0xBF)
+        {
+            return Encoding.UTF8.GetString(raw, 3, raw.Length - 3);
+        }
+        return Encoding.UTF8.GetString(raw);
+    }
+
     public static IReadOnlyList<DataProtectionFinding> ScanDirectoryForSecrets(string rootPath, int maxFiles = 1500)
     {
+        LastSkippedLargeFiles = 0;
         var findings = new List<DataProtectionFinding>();
-        if (string.IsNullOrWhiteSpace(rootPath) || !Directory.Exists(rootPath))
+        if (string.IsNullOrWhiteSpace(rootPath))
+        {
+            return findings;
+        }
+
+        // Support scanning a single file directly (e.g. `axiom scan-secrets .env`)
+        if (File.Exists(rootPath))
+        {
+            try
+            {
+                var info = new FileInfo(rootPath);
+                if (info.Length > MaxWindowedFileBytes)
+                {
+                    LastSkippedLargeFiles = 1;
+                    return findings;
+                }
+
+                var text = TryReadScannableText(rootPath, info.Length);
+                if (!string.IsNullOrEmpty(text))
+                {
+                    findings.AddRange(ScanText(text, Path.GetFileName(rootPath)));
+                }
+            }
+            catch
+            {
+                // Ignore unreadable single file.
+            }
+
+            return findings;
+        }
+
+        if (!Directory.Exists(rootPath))
         {
             return findings;
         }
@@ -191,12 +297,15 @@ public static class LocalDataProtectionGuard
 
                 var fileName = Path.GetFileName(file);
                 var ext = Path.GetExtension(file);
-                var isDotEnv = fileName.StartsWith(".env", StringComparison.OrdinalIgnoreCase) &&
-                               !fileName.EndsWith(".example", StringComparison.OrdinalIgnoreCase) &&
-                               !fileName.EndsWith(".sample", StringComparison.OrdinalIgnoreCase) &&
-                               !fileName.EndsWith(".template", StringComparison.OrdinalIgnoreCase);
+                if (fileName.StartsWith(".env", StringComparison.OrdinalIgnoreCase) &&
+                    (fileName.EndsWith(".example", StringComparison.OrdinalIgnoreCase) ||
+                     fileName.EndsWith(".sample", StringComparison.OrdinalIgnoreCase) ||
+                     fileName.EndsWith(".template", StringComparison.OrdinalIgnoreCase)))
+                {
+                    continue;
+                }
 
-                if (!isDotEnv && !ScannableExtensions.Contains(ext))
+                if (!string.IsNullOrEmpty(ext) && SkippedBinaryExtensions.Contains(ext))
                 {
                     continue;
                 }
@@ -204,13 +313,24 @@ public static class LocalDataProtectionGuard
                 try
                 {
                     var info = new FileInfo(file);
-                    if (!info.Exists || info.Length == 0 || info.Length > 256 * 1024)
+                    if (!info.Exists || info.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    if (info.Length > MaxWindowedFileBytes)
+                    {
+                        LastSkippedLargeFiles++;
+                        continue;
+                    }
+
+                    var text = TryReadScannableText(file, info.Length);
+                    if (string.IsNullOrEmpty(text))
                     {
                         continue;
                     }
 
                     scanned++;
-                    var text = File.ReadAllText(file, Encoding.UTF8);
                     var rel = Path.GetRelativePath(rootPath, file);
                     var hits = ScanText(text, rel);
                     findings.AddRange(hits);

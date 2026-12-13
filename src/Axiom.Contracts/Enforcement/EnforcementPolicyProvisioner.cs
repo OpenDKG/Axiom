@@ -101,22 +101,66 @@ public static class EnforcementPolicyProvisioner
         }
 
         var path = policyPath ?? ResolvePath();
-        var root = usersRoot ?? Path.GetDirectoryName(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+        var root = usersRoot ?? ResolveWindowsUsersRoot();
         var profiles = DiscoverProfiles(root);
         if (profiles.Count == 0)
         {
-            profiles.Add(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            var fallback = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (!IsSystemProfilePath(fallback))
+            {
+                profiles.Add(fallback);
+            }
         }
 
-        return EnsureDefaultAt(path, profiles);
+        return EnsureDefaultAt(path, profiles, repairSystemProfile: true);
     }
 
-    private static string? EnsureDefaultAt(string path, IReadOnlyList<string> profiles)
+    private static string? ResolveWindowsUsersRoot()
     {
-        if (string.IsNullOrWhiteSpace(path) || File.Exists(path))
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrWhiteSpace(profile) && !IsSystemProfilePath(profile))
+        {
+            return Path.GetDirectoryName(profile);
+        }
+
+        var sysRoot = Path.GetPathRoot(Environment.SystemDirectory);
+        var usersDir = Path.Combine(string.IsNullOrWhiteSpace(sysRoot) ? @"C:\" : sysRoot, "Users");
+        return Directory.Exists(usersDir) ? usersDir : Path.GetDirectoryName(profile);
+    }
+
+    private static bool IsSystemProfilePath(string? path) =>
+        !string.IsNullOrWhiteSpace(path) &&
+        path.Contains("systemprofile", StringComparison.OrdinalIgnoreCase);
+
+    private static string? EnsureDefaultAt(string path, IReadOnlyList<string> profiles, bool repairSystemProfile = false)
+    {
+        if (string.IsNullOrWhiteSpace(path))
         {
             return null;
+        }
+
+        var overwrite = false;
+        if (File.Exists(path))
+        {
+            if (!repairSystemProfile)
+            {
+                return null;
+            }
+
+            try
+            {
+                var existing = File.ReadAllText(path);
+                if (!existing.Contains("systemprofile", StringComparison.OrdinalIgnoreCase))
+                {
+                    return null;
+                }
+
+                overwrite = true;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return null;
+            }
         }
 
         var candidates = profiles
@@ -135,7 +179,7 @@ public static class EnforcementPolicyProvisioner
             Directory.CreateDirectory(directory);
             var temporary = path + ".tmp";
             File.WriteAllText(temporary, BuildDefaultPolicy(candidates), new UTF8Encoding(false));
-            File.Move(temporary, path, overwrite: false);
+            File.Move(temporary, path, overwrite: overwrite);
             return path;
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -244,7 +288,9 @@ public static class EnforcementPolicyProvisioner
                 }
 
                 if (Directory.Exists(Path.Combine(directory, ".ssh")) ||
-                    Directory.Exists(Path.Combine(directory, "AppData", "Local", "Programs", "Axiom")))
+                    Directory.Exists(Path.Combine(directory, "AppData", "Local", "Axiom")) ||
+                    Directory.Exists(Path.Combine(directory, "AppData", "Local", "Programs", "Axiom")) ||
+                    File.Exists(Path.Combine(directory, "NTUSER.DAT")))
                 {
                     profiles.Add(directory);
                 }

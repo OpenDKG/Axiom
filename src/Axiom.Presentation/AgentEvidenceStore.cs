@@ -156,11 +156,21 @@ public sealed class AgentEvidenceStore
             }
 
             var ring = new Queue<AgentEvidenceEvent>(Math.Min(maxEvents, 1024));
+            var seenCallKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             while (reader.ReadLine() is { } line)
             {
                 if (string.IsNullOrWhiteSpace(line) || TryParse(line) is not { } item)
                 {
                     continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(item.Call))
+                {
+                    var callKey = $"{item.Framework}|{item.Session}|{item.Call}|{item.EventType}";
+                    if (!seenCallKeys.Add(callKey))
+                    {
+                        continue;
+                    }
                 }
 
                 if (ring.Count == maxEvents)

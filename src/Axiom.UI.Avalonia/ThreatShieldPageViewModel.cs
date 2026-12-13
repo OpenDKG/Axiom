@@ -814,8 +814,12 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                             await using var fs = File.OpenRead(file);
                             var hashBytes = await SHA256.HashDataAsync(fs, _backgroundCts.Token).ConfigureAwait(false);
                             var sha256 = Convert.ToHexStringLower(hashBytes);
-                            var indicator = $"ioc:sha256:{sha256}";
-                            if (bloom.MightContain(indicator))
+                            var indicator = $"ioc:hash:{sha256}";
+                            if (string.Equals(sha256, DownloadsThreatWatcher.EicarTestSha256, StringComparison.OrdinalIgnoreCase))
+                            {
+                                await InspectDownloadedFileHashAsync(file, sha256).ConfigureAwait(false);
+                            }
+                            else if (bloom.MightContain(indicator))
                             {
                                 await VerifyBloomHitAsync(indicator, $"Full Scan ({Path.GetFileName(file)})", filePath: file).ConfigureAwait(false);
                             }
@@ -1362,7 +1366,39 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
 
         var fileName = Path.GetFileName(filePath);
-        var indicator = $"ioc:hash:{sha256Hex.Trim().ToLowerInvariant()}";
+        var normalizedSha = sha256Hex.Trim().ToLowerInvariant();
+        var indicator = $"ioc:hash:{normalizedSha}";
+
+        // Built-in deterministic EICAR anti-malware test file check (works 100% offline & verifies Quarantine Vault)
+        if (string.Equals(normalizedSha, DownloadsThreatWatcher.EicarTestSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            var decision = "AUDITED";
+            var detail = $"EICAR anti-malware test signature matched in {ModeBadge} mode.";
+            if (IsBlockMode && File.Exists(filePath))
+            {
+                var qRes = _quarantineStore.QuarantineFile(filePath, $"Auto-quarantined EICAR test file ({indicator})");
+                if (qRes.Success)
+                {
+                    decision = "BLOCKED";
+                    detail = "EICAR anti-malware test signature matched · Auto-quarantined to Safe Quarantine Vault.";
+                }
+                else
+                {
+                    decision = "DETECTED";
+                    detail = $"EICAR anti-malware test signature matched · Quarantine skipped ({qRes.Message}).";
+                }
+            }
+
+            _auditStore.RecordHit(
+                indicator,
+                "security:malware",
+                decision,
+                $"Downloads Watcher ({fileName})",
+                detail,
+                filePath);
+            return;
+        }
+
         if (_liveCommunityFlags.TryGetValue(indicator, out var liveCat))
         {
             _auditStore.RecordHit(
@@ -1564,7 +1600,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             return;
         }
 
-        var action = IsBlockMode ? "BLOCKED" : "FLAGGED";
+        // FileSystemWatcher observes rename/drop events post-hoc; report honest DETECTED semantics
+        // (never claim BLOCKED unless a process was terminated or file quarantined).
+        var action = "DETECTED";
         _auditStore.RecordHit(
             alert.Indicator,
             "security:ransomware",
@@ -2073,7 +2111,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             // Initial baseline capture right after startup
             _persistenceAndHostsGuard.CheckForChanges();
 
-            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(60));
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(10));
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
                 if (_disposed) break;
