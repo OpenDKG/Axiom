@@ -46,7 +46,14 @@ public static class LocalDataProtectionGuard
 
     private static readonly string[] ExfilCommandNeedles =
     [
-        "curl ", "wget ", "invoke-webrequest", "invoke-restmethod", "scp ", "nc ", "ncat ",
+        "curl ", "wget ", "invoke-webrequest", "invoke-restmethod", "nc ", "ncat ",
+    ];
+
+    private static readonly string[] ExfilUploadIndicators =
+    [
+        " -d ", " --data", " -f ", " --form", " -t ", " --upload-file",
+        "-body", "-infile", " -method post", " -x post", " -x put",
+        "post-file", "upload", "| nc ", "| ncat ", "| curl ",
     ];
 
     private static readonly string[] SensitiveTargetNeedles =
@@ -110,8 +117,19 @@ public static class LocalDataProtectionGuard
         if (string.IsNullOrWhiteSpace(commandLine)) return null;
         var lower = commandLine.ToLowerInvariant();
 
+        // Ignore legitimate SSH/SCP key authentication (-i ~/.ssh/id_ed25519)
+        if ((lower.Contains("scp ", StringComparison.Ordinal) || lower.Contains("ssh ", StringComparison.Ordinal)) &&
+            lower.Contains(" -i ", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         var hasExfilTool = ExfilCommandNeedles.Any(n => lower.Contains(n, StringComparison.Ordinal));
         if (!hasExfilTool) return null;
+
+        // Require an explicit upload/POST/pipe indicator so harmless scripts mentioning key names never false-positive
+        var hasUploadIntent = ExfilUploadIndicators.Any(u => lower.Contains(u, StringComparison.Ordinal));
+        if (!hasUploadIntent) return null;
 
         var matchedTarget = SensitiveTargetNeedles.FirstOrDefault(t => lower.Contains(t, StringComparison.Ordinal));
         if (matchedTarget is null) return null;
@@ -119,8 +137,8 @@ public static class LocalDataProtectionGuard
         return new LocalHeuristicMatch(
             Indicator: $"dlp:exfil:{processName.ToLowerInvariant()}",
             PolicyCategory: "security:spyware",
-            Reason: $"Data Protection (DLP) caught {processName} attempting to send sensitive file/store ('{matchedTarget}') over network.",
-            Confidence: 0.94);
+            Reason: $"Data Protection (DLP) flagged {processName} attempting to upload sensitive file/store ('{matchedTarget}') over network.",
+            Confidence: 0.85);
     }
 
     public static IReadOnlyList<DataProtectionFinding> ScanDirectoryForSecrets(string rootPath, int maxFiles = 1500)

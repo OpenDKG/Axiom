@@ -53,9 +53,21 @@
                         Command="{Binding SetAuditModeCommand}" Padding="12,4" />
               </StackPanel>
             </Border>
+            <Button Content="Run Full Scan" Classes="primary" Command="{Binding RunFullLocalScanCommand}"
+                    IsEnabled="{Binding !IsFullScanRunning}" Padding="11,5" FontSize="11"
+                    ToolTip.Tip="Scan browser &amp; IDE extensions, AI/MCP configs, Downloads executables (SHA-256), hosts file, startup persistence, and running processes against ThreatBridge" />
             <Button Content="Test Shield" Command="{Binding TestShieldCommand}" Padding="11,5" FontSize="11" />
             <Button Content="Refresh" Command="{Binding RefreshStatusCommand}" Padding="10,5" FontSize="11" />
           </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- On-Demand Full Local Scan Status Banner -->
+      <Border Classes="card" Padding="14,10" IsVisible="{Binding HasFullScanStatus}">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+          <PathIcon Grid.Column="0" Width="15" Height="15" Foreground="{DynamicResource Axiom.Accent}" Data="{DynamicResource Axiom.Icon.ShieldCheck}" VerticalAlignment="Center" />
+          <controls:AxiomSelectableTextBlock Grid.Column="1" Text="{Binding FullScanStatusText}" FontSize="11.5"
+                                             Foreground="{DynamicResource Axiom.TextPrimary}" TextWrapping="Wrap" VerticalAlignment="Center" />
         </Grid>
       </Border>
 

@@ -42,6 +42,13 @@ public sealed class LocalDataProtectionGuardTests
             "curl");
         Assert.NotNull(hit);
         Assert.Equal("security:spyware", hit.PolicyCategory);
+        Assert.True(hit.Confidence < 0.90);
+
+        // Legitimate SSH/SCP authentication using -i id_ed25519 must never trigger a kill/false positive
+        var legitScp = LocalDataProtectionGuard.EvaluateCommandLineForDataLeak(
+            "scp -i C:\\Users\\dev\\.ssh\\id_ed25519 build.zip user@server:/tmp/",
+            "powershell");
+        Assert.Null(legitScp);
 
         var benign = LocalDataProtectionGuard.EvaluateCommandLineForDataLeak(
             "curl -s https://opendkg.org/support/",

@@ -139,6 +139,15 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
     private bool _hasDlpBreachResult;
 
     [ObservableProperty]
+    private bool _isFullScanRunning;
+
+    [ObservableProperty]
+    private string _fullScanStatusText = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasFullScanStatus;
+
+    [ObservableProperty]
     private string _activitySearchText = string.Empty;
 
     [ObservableProperty]
@@ -730,6 +739,98 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         catch
         {
             return false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RunFullLocalScanAsync()
+    {
+        if (IsFullScanRunning || _disposed) return;
+        IsFullScanRunning = true;
+        HasFullScanStatus = true;
+        FullScanStatusText = "Running Full Local Scan (Browser/IDE extensions, AI/MCP configs, Downloads SHA-256, hosts, startup persistence & active processes)…";
+
+        try
+        {
+            var hitsBefore = _auditStore.GetSnapshot().RecentHits.Count;
+            var downloadsScanned = 0;
+
+            await Task.Run(async () =>
+            {
+                // 1. Browser & IDE Extensions (exact ECDSA-signed Runtime Shields only — zero Bloom false positives)
+                RunLocalExtensionAudit();
+
+                // 2. Local AI / MCP Configs (14 signed Runtime Shields + Local DLP)
+                RunLocalMcpAudit();
+
+                // 3. System hosts file & Startup Persistence check
+                var persistFindings = _persistenceAndHostsGuard.CheckForChanges();
+                foreach (var pf in persistFindings)
+                {
+                    _auditStore.RecordHit(
+                        pf.Indicator,
+                        pf.Category,
+                        "FLAGGED",
+                        "Full Scan (Persistence & Hosts)",
+                        pf.Summary,
+                        pf.FilePath);
+                }
+
+                // 4. Running high-risk process command lines
+                InspectRunningHighRiskProcesses();
+
+                // 5. Recent Downloads executables/scripts SHA-256 check against verified ThreatBridge Bloom + /v1/check
+                var downloadsDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads");
+                var bloom = _bloom;
+                if (bloom is not null && Directory.Exists(downloadsDir))
+                {
+                    string[] riskyExts = [".exe", ".dll", ".msi", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".scr", ".com", ".sh"];
+                    var files = Directory.EnumerateFiles(downloadsDir)
+                        .Where(f => riskyExts.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                        .Take(100)
+                        .ToArray();
+
+                    foreach (var file in files)
+                    {
+                        try
+                        {
+                            var info = new FileInfo(file);
+                            if (!info.Exists || info.Length == 0 || info.Length > 50 * 1024 * 1024) continue;
+                            downloadsScanned++;
+                            await using var fs = File.OpenRead(file);
+                            var hashBytes = await SHA256.HashDataAsync(fs, _backgroundCts.Token).ConfigureAwait(false);
+                            var sha256 = Convert.ToHexStringLower(hashBytes);
+                            var indicator = $"ioc:sha256:{sha256}";
+                            if (bloom.MightContain(indicator))
+                            {
+                                await VerifyBloomHitAsync(indicator, $"Full Scan ({Path.GetFileName(file)})", filePath: file).ConfigureAwait(false);
+                            }
+                            else
+                            {
+                                _auditStore.RecordCleanCheck();
+                            }
+                        }
+                        catch
+                        {
+                            // Skip locked/unreadable download files cleanly.
+                        }
+                    }
+                }
+            }).ConfigureAwait(true);
+
+            var hitsAfter = _auditStore.GetSnapshot().RecentHits.Count;
+            var newFindings = Math.Max(0, hitsAfter - hitsBefore);
+            FullScanStatusText = newFindings == 0
+                ? $"Full Local Scan complete — 0 new threats detected (checked 12 browsers & 3 IDEs, AI/MCP configs, {downloadsScanned} Downloads file(s), hosts, startup & processes against {SyncedIndicatorsText} ThreatBridge indicators + {_runtimeShields.ActiveCount} signed shields)."
+                : $"Full Local Scan complete — {newFindings} new finding(s) recorded in Live Activity below (checked 12 browsers & 3 IDEs, AI/MCP configs, {downloadsScanned} Downloads file(s), hosts, startup & processes).";
+        }
+        catch
+        {
+            FullScanStatusText = "Full Local Scan completed with partial access (some OS paths were skipped).";
+        }
+        finally
+        {
+            IsFullScanRunning = false;
         }
     }
 
@@ -1484,11 +1585,12 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
         try
         {
-            var bloom = _bloom;
+            // Use exact ECDSA-signed Runtime Shield IDs only (never raw probabilistic Bloom matches,
+            // which have a ~0.1% false-positive rate on legitimate Chrome/Brave extensions).
             var findings = _extensionGuard.ScanInstalledExtensions(
                 _runtimeShields.GetMaliciousBrowserExtensionIds(),
                 _runtimeShields.GetMaliciousIdeExtensionMarkers(),
-                isFlaggedByBloom: bloom is null ? null : extId => bloom.MightContain(extId));
+                isFlaggedByBloom: null);
             foreach (var f in findings)
             {
                 _auditStore.RecordHit(

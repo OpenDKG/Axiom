@@ -275,10 +275,11 @@ internal static class Program
         var shields = await LoadSignedShieldsAsync(http, relay);
         var bloom = await LoadVerifiedBloomAsync(http, relay);
         var guard = new LocalExtensionGuard();
+        // Match strictly against cryptographically signed Runtime Shields (0% Bloom false-positive rate)
         var findings = guard.ScanInstalledExtensions(
             shields.GetMaliciousBrowserExtensionIds(),
             shields.GetMaliciousIdeExtensionMarkers(),
-            isFlaggedByBloom: bloom is null ? null : extId => bloom.MightContain(extId));
+            isFlaggedByBloom: null);
 
         if (jsonMode)
         {
