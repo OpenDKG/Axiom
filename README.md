@@ -1,94 +1,79 @@
-# Axiom
+# Axiom Agent Shield
 
-**Cross-platform OS firewall, DNS privacy shield, cloud threat shield, anti-ransomware guard, and AI-agent security console.**
+**Local-first AI coding-agent shield, zero-privilege CLI scanner, OS firewall, DNS privacy shield, and anti-ransomware guard — by [OpenDKG](https://github.com/OpenDKG).**
 
-## Install and launch
+> *Note: **Axiom Agent Shield** (`OpenDKG/Axiom`) is an independent endpoint & AI-agent security project — not affiliated with `pry0cc/axiom` or `axiom.co`.*
 
-### Desktop App (GUI + OS Firewall + Endpoint Shield)
+[Download Latest Release + SHA256SUMS](https://github.com/OpenDKG/Axiom/releases/latest)
+· [CLI & AI Gateway Guide](docs/CLI_AND_GATEWAY.md)
+· [Pentest Results](docs/PENTESTING.md)
+· [Optional Integrations (DKG / Blackbox)](docs/INTEGRATIONS.md)
+· [Project Website](https://opendkg.org/axiom/)
+· [Privacy Policy](PRIVACY.md)
+· [GPL-3.0-or-later](LICENSE)
 
-**Windows x64** · Run in PowerShell to install and start the latest Windows release for your user.
+---
 
+## Quick Start (Zero-Privilege CLI Scanner & Desktop App)
+
+### 1. Zero-Privilege CLI Scanner & AI Security Gateway (`Windows`, `Linux`, `macOS`)
+
+Download the single-file `axiom` binary for your platform from [GitHub Releases](https://github.com/OpenDKG/Axiom/releases/latest) and verify its checksum against `SHA256SUMS.txt`. No admin/root privileges, no background daemon, and no account required:
+
+```bash
+# Audit local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity)
+# for hidden Unicode prompt smuggling, tool poisoning, and malicious packages
+axiom scan-mcp
+
+# Audit installed Browser (12 browsers) & IDE (VS Code, Cursor, Windsurf) extensions
+axiom scan-extensions
+
+# Audit any local repo/folder for leaked API keys, private keys, or .env tokens (CI exit code 2)
+axiom scan-secrets .
+
+# Anonymous HIBP k-anonymity password/token breach check (sends ONLY 5-char SHA-1 prefix)
+axiom breach-check
+
+# Run Axiom as a local AI Security Gateway reverse proxy in front of Azure OpenAI / OpenAI / Anthropic
+axiom gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
+```
+
+### 2. Windows-First Desktop App (also macOS & Linux)
+
+Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/Axiom/releases/latest)** and verify with `SHA256SUMS.txt`:
+
+- **Windows x64 (Primary):** `Axiom-Setup.exe` (installer) or portable `.zip` — native Windows Filtering Platform (WFP) firewall, local DNS/DoH, AI/MCP guard, DLP, and Anti-Ransomware.
+- **Ubuntu 24.04 amd64:** `axiom-firewall_<version>_amd64.deb` (`nftables`/eBPF firewall + desktop UI).
+- **macOS (Apple Silicon & Intel):** `Axiom-macOS-*.zip` (ad hoc-signed app archive; Network Extension has separate activation requirements).
+
+<details>
+<summary>Optional SHA-256 verified install scripts (PowerShell / Bash)</summary>
+
+If you prefer an automated script installer (inspect the script source before running; both verify `SHA256SUMS.txt`):
+
+**Desktop App — Windows x64 (PowerShell):**
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-from-github.ps1'))) -PublicRelease
 ```
 
-**Ubuntu 24.04 amd64 and macOS (Apple Silicon & Intel)** · Run in a desktop terminal with `curl` and Bash. The same command selects the published package for your platform.
-
+**Desktop App — Ubuntu 24.04 & macOS (Bash):**
 ```bash
 installer="$(curl -fsSL https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-from-github.sh)" && bash -c "$installer"
 ```
 
----
-
-### Axiom CLI & AI Security Gateway (Headless — Windows, Linux & macOS)
-
-For servers, CI/CD pipelines, developer terminals, or running **`axiom gateway`** as a lightweight AI Security Gateway reverse proxy between your backend server and Microsoft Azure AI / OpenAI / Anthropic:
-
-**Windows x64 (PowerShell)**
-
+**Headless CLI — Windows x64 (PowerShell):**
 ```powershell
 & ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-cli.ps1')))
 ```
 
-**Linux x64 & macOS (Apple Silicon + Intel)**
-
+**Headless CLI — Linux x64 & macOS (Bash):**
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-cli.sh | bash
 ```
 
-**Quick CLI & AI Gateway examples** (see full [CLI & AI Security Gateway Guide](docs/CLI_AND_GATEWAY.md) for Azure OpenAI / Foundry reverse-proxy setup, `systemd`, and CI/CD exit codes):
+</details>
 
-```bash
-# Audit any local folder/repo for leaked API keys, private keys, or .env tokens (CI/CD exit code 2 on findings)
-axiom scan-secrets .
-
-# Anonymous HIBP k-anonymity breach check (sends ONLY 5-char SHA-1 prefix)
-axiom breach-check
-
-# Check a domain, IP, SHA-256 hash, or package against ThreatBridge + local heuristics
-axiom check suspicious-domain.example
-
-# Audit local AI/MCP configs and installed Browser / IDE extensions
-axiom scan-mcp
-axiom scan-extensions
-
-# Run Axiom AI Security Gateway in front of Azure OpenAI / Foundry / OpenAI / Anthropic
-axiom gateway --upstream https://<your-resource>.openai.azure.com --listen http://127.0.0.1:8787/ --mode block --redact
-```
-
----
-
-The scripts verify downloaded packages against their SHA-256 hashes. On Windows this installs
-the core app. Use the graphical setup for the optional Complete installation. On Ubuntu, APT
-installs the package and required dependencies and may prompt for `sudo`. On macOS, the installer
-installs Axiom to `/Applications` and preserves any app already there. The ad hoc-signed macOS package
-may need macOS approval, and its Network Extension has separate activation requirements.
-
-For a package that includes Unix Complete setup, add `--complete` to also install Umanitek
-Blackbox, its bundled DKG node (Oxigraph, without Docker), and refresh Axiom's hooks for detected agents:
-
-```bash
-installer="$(curl -fsSL https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-from-github.sh)" && bash -c "$installer" -- --complete
-```
-
-Run Complete as your desktop user with Git available. It downloads third-party dependencies,
-starts local services, and runs the initial Blackbox sync. Installing hooks alone does not
-verify blocking. Review the status of each agent in Axiom and approve Codex hooks in Codex if required.
-
-[Download Axiom](https://github.com/OpenDKG/Axiom/releases/latest)
-· [All releases](https://github.com/OpenDKG/Axiom/releases)
-· [Live ThreatBridge Observatory](https://threatbridge-thin-relay.opendkg.workers.dev/graph)
-· [Open Blackbox/DKG Security Feed](https://threatbridge-thin-relay.opendkg.workers.dev/v1/blackbox/ruleset.json)
-· [Pentest results](docs/PENTESTING.md)
-· [Project website](https://opendkg.org/axiom/)
-· [Support & Donate](https://opendkg.org/support/)
-· [Privacy policy](PRIVACY.md)
-· [GPL-3.0-or-later](LICENSE)
-
-Axiom monitors which apps use the network and gives you local control over connections and DNS.
-With optional agent hooks, it can inspect supported coding agents' tool calls and block
-policy-defined actions before a tool runs. The core Windows app works without an account,
-Blackbox, or a DKG node.
+Axiom works **100% standalone** without an account, cloud backend, or third-party integrations. Optional OriginTrail DKG, Umanitek Agent Blackbox, and ThreatBridge Observatory integrations are documented separately in **[docs/INTEGRATIONS.md](docs/INTEGRATIONS.md)**.
 
 > **Development build - use at your own risk.** Axiom is under active development and may contain
 > defects, incomplete features or regressions. Firewall changes can interrupt connectivity, DNS
