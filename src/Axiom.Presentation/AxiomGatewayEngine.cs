@@ -67,6 +67,10 @@ public sealed class AxiomGatewayEngine : IDisposable
     private readonly bool _redactSecrets;
     private readonly RuntimeShieldsCatalog _runtimeShields;
     private readonly ThreatBridgeBloomFilter? _bloom;
+    private readonly AxiomLicenseInfo _license;
+    private readonly bool _enablePiiDlp;
+    private readonly IReadOnlyList<CustomDlpRule> _customDlpRules;
+    private readonly Uri? _siemWebhookUri;
     private readonly HttpClient _upstreamHttp;
     private readonly bool _ownsHttp;
     private long _requestsInspected;
@@ -81,13 +85,23 @@ public sealed class AxiomGatewayEngine : IDisposable
         bool redactSecrets = false,
         RuntimeShieldsCatalog? runtimeShields = null,
         ThreatBridgeBloomFilter? bloom = null,
-        HttpClient? upstreamHttp = null)
+        HttpClient? upstreamHttp = null,
+        AxiomLicenseInfo? license = null,
+        bool enablePiiDlp = false,
+        IReadOnlyList<CustomDlpRule>? customDlpRules = null,
+        Uri? siemWebhookUri = null)
     {
         _upstreamBaseUri = upstreamBaseUri ?? throw new ArgumentNullException(nameof(upstreamBaseUri));
         _mode = string.Equals(mode, "audit", StringComparison.OrdinalIgnoreCase) ? "audit" : "block";
         _redactSecrets = redactSecrets;
         _runtimeShields = runtimeShields ?? new RuntimeShieldsCatalog();
         _bloom = bloom;
+        _license = license ?? AxiomLicenseInfo.Community();
+        _enablePiiDlp = enablePiiDlp && _license.HasFeature("pii-dlp");
+        _customDlpRules = _license.HasFeature("custom-rules") && customDlpRules is not null
+            ? customDlpRules
+            : Array.Empty<CustomDlpRule>();
+        _siemWebhookUri = _license.HasFeature("siem-export") ? siemWebhookUri : null;
         _ownsHttp = upstreamHttp is null;
         _upstreamHttp = upstreamHttp ?? new HttpClient(new SocketsHttpHandler
         {
@@ -104,6 +118,14 @@ public sealed class AxiomGatewayEngine : IDisposable
     public bool RedactSecrets => _redactSecrets;
 
     public Uri UpstreamBaseUri => _upstreamBaseUri;
+
+    public AxiomLicenseInfo License => _license;
+
+    public bool IsPiiDlpActive => _enablePiiDlp;
+
+    public int ActiveCustomRuleCount => _customDlpRules.Count;
+
+    public bool IsSiemExportActive => _siemWebhookUri is not null;
 
     public static Uri BuildUpstreamUri(Uri upstreamBaseUri, string rawPathAndQuery)
     {
@@ -161,6 +183,18 @@ public sealed class AxiomGatewayEngine : IDisposable
                         return $"[AXIOM-REDACTED:{name}]";
                     });
                 }
+            }
+        }
+
+        // 1b. Enterprise PII / GDPR / HIPAA DLP & Custom Organization Rules (requires valid signed license)
+        if (_enablePiiDlp || _customDlpRules.Count > 0)
+        {
+            var ent = EnterpriseDlpEngine.Inspect(processed, _enablePiiDlp, _customDlpRules, _redactSecrets);
+            if (ent.Findings.Count > 0)
+            {
+                findings.AddRange(ent.Findings);
+                processed = ent.ProcessedText;
+                redactedCount += ent.RedactedCount;
             }
         }
 
@@ -250,7 +284,7 @@ public sealed class AxiomGatewayEngine : IDisposable
         listener.Start();
 
         await logOutput.WriteLineAsync(
-            $"[Axiom Gateway] Listening on {listenPrefix} -> {_upstreamBaseUri} (mode={_mode}, redact={_redactSecrets}, shields={_runtimeShields.ActiveCount}, bloom={_bloom?.Count ?? 0UL})")
+            $"[Axiom Gateway] Listening on {listenPrefix} -> {_upstreamBaseUri} (mode={_mode}, redact={_redactSecrets}, tier={_license.Tier}, pii_dlp={_enablePiiDlp}, custom_rules={_customDlpRules.Count}, siem={_siemWebhookUri is not null}, shields={_runtimeShields.ActiveCount}, bloom={_bloom?.Count ?? 0UL})")
             .ConfigureAwait(false);
 
         using var reg = ct.Register(() =>
@@ -292,10 +326,19 @@ public sealed class AxiomGatewayEngine : IDisposable
                 {
                     status = "ok",
                     service = "axiom-ai-gateway",
-                    version = typeof(AxiomGatewayEngine).Assembly.GetName().Version?.ToString(3) ?? "2.0.0",
+                    version = typeof(AxiomGatewayEngine).Assembly.GetName().Version?.ToString(3) ?? "2.1.0",
                     mode = _mode,
                     redact = _redactSecrets,
                     upstream = _upstreamBaseUri.ToString(),
+                    license = new
+                    {
+                        valid = _license.IsValid,
+                        org = _license.Organization,
+                        tier = _license.Tier,
+                        pii_dlp = _enablePiiDlp,
+                        custom_rules = _customDlpRules.Count,
+                        siem_export = _siemWebhookUri is not null,
+                    },
                     stats,
                 });
                 await WriteJsonResponseAsync(resp, 200, healthJson, "allowed", 0, ct).ConfigureAwait(false);
@@ -350,6 +393,10 @@ public sealed class AxiomGatewayEngine : IDisposable
                 {
                     Interlocked.Increment(ref _requestsBlocked);
                     await logOutput.WriteLineAsync($"[BLOCKED OUTBOUND] {req.HttpMethod} {rawPath} :: {string.Join(" | ", outbound.Findings)}").ConfigureAwait(false);
+                    if (_siemWebhookUri is not null)
+                    {
+                        _ = EnterpriseDlpEngine.TryEmitSiemEventAsync(_upstreamHttp, _siemWebhookUri, _license, "outbound", "blocked", rawPath, outbound.SecretsRedacted, outbound.Findings);
+                    }
                     var errJson = JsonSerializer.Serialize(new
                     {
                         error = new
@@ -367,6 +414,10 @@ public sealed class AxiomGatewayEngine : IDisposable
                 {
                     Interlocked.Increment(ref _requestsAudited);
                     await logOutput.WriteLineAsync($"[{outbound.Action.ToUpperInvariant()} OUTBOUND] {req.HttpMethod} {rawPath} :: {string.Join(" | ", outbound.Findings)}").ConfigureAwait(false);
+                    if (_siemWebhookUri is not null)
+                    {
+                        _ = EnterpriseDlpEngine.TryEmitSiemEventAsync(_upstreamHttp, _siemWebhookUri, _license, "outbound", outbound.Action, rawPath, outbound.SecretsRedacted, outbound.Findings);
+                    }
                 }
 
                 reqBody = outbound.ProcessedBody;

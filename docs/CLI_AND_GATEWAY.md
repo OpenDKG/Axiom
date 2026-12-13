@@ -152,3 +152,31 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 - **250 ms Regex timeout** on all DLP and redaction patterns (zero ReDoS risk).
 - **Automatic gzip / deflate / brotli decompression** so upstream AI JSON responses are always inspected in plaintext.
 - **Zero telemetry:** Prompts, responses, and raw secrets are never logged to disk or sent to ThreatBridge.
+
+---
+
+## Enterprise Add-Ons (`v2.1+` · Offline ECDSA License Key)
+
+For organizations deploying `axiom gateway` in production (Azure VNet, Kubernetes, Docker), an offline cryptographically signed `AXIOM_LICENSE_KEY` unlocks:
+
+- **PII / GDPR / HIPAA DLP (`--pii-dlp`):** Luhn-validated payment card numbers, IBANs, US SSNs, and email redaction.
+- **Custom Organization DLP Rules (`--dlp-rules <rules.json>`):** Block or auto-redact internal project codes and custom regex patterns.
+- **SIEM Webhook Export (`--siem-webhook <url>`):** Stream secret-free structured JSON security events to Microsoft Sentinel, Splunk, Datadog, or Teams/Slack.
+- **Hardened Container Image (`Dockerfile.gateway`):** Ready for Azure Container Apps and Kubernetes.
+
+```bash
+# Verify your offline Enterprise license key
+axiom license-info --license "$AXIOM_LICENSE_KEY"
+
+# Run Enterprise AI Security Gateway
+axiom gateway \
+  --upstream https://<your-resource>.openai.azure.com \
+  --listen http://127.0.0.1:8787/ \
+  --mode block \
+  --redact \
+  --pii-dlp \
+  --dlp-rules ./org-dlp-rules.json \
+  --siem-webhook https://<your-sentinel-or-splunk-webhook>
+```
+
+Learn more or request an Enterprise Pilot at [opendkg.org/axiom/enterprise.html](https://opendkg.org/axiom/enterprise.html).

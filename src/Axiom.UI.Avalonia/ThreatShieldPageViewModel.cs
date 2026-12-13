@@ -227,7 +227,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         };
         _http.DefaultRequestHeaders.UserAgent.ParseAdd("Axiom-ThreatBridge/0.1");
         _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-App", "axiom");
-        var anonNodeId = LoadOrCreateAnonymousNodeId();
+        var isCi = string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase)
+            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
+        var anonNodeId = isCi ? null : LoadOrCreateAnonymousNodeId();
         if (!string.IsNullOrWhiteSpace(anonNodeId))
         {
             _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Axiom-Node", anonNodeId);

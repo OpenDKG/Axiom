@@ -33,6 +33,7 @@ internal static class Program
             "scan-mcp" => await RunScanMcpAsync(rest),
             "scan-extensions" => await RunScanExtensionsAsync(rest),
             "gateway" => await RunGatewayAsync(rest),
+            "license-info" => RunLicenseInfo(rest),
             _ => UnknownCommand(args[0]),
         };
     }
@@ -61,6 +62,7 @@ internal static class Program
               scan-mcp [--json]                 Audit local AI/MCP configs (Claude, Cursor, Windsurf, VS Code, Antigravity)
               scan-extensions [--json]          Audit installed browser (Chrome/Edge/Brave/Vivaldi/Opera/Firefox/LibreWolf/Zen) & IDE extensions
               gateway --upstream <url> [opts]   Run Axiom AI Security Gateway (HTTP reverse proxy for Azure AI / OpenAI / Anthropic)
+              license-info [--license <key>]    Verify an offline ECDSA-signed Axiom Enterprise license key (or AXIOM_LICENSE_KEY env)
               version                           Print CLI version
 
             Gateway options:
@@ -69,6 +71,10 @@ internal static class Program
               --mode <block|audit>              Enforcement mode (default: block)
               --redact                          Automatically mask/redact leaked secrets in outbound prompts instead of blocking
               --relay <url>                     ThreatBridge relay URL (default: https://threatbridge-thin-relay.opendkg.workers.dev)
+              --license <key>                   Enterprise offline ECDSA license key (or set AXIOM_LICENSE_KEY env var)
+              --pii-dlp                         [Enterprise] Enable PII/GDPR/HIPAA DLP (Luhn payment cards, IBAN, SSN, emails)
+              --dlp-rules <path.json>           [Enterprise] Load custom organization DLP regex rules from JSON policy file
+              --siem-webhook <url>              [Enterprise] Stream secret-free JSON security events to Microsoft Sentinel / Splunk / Datadog
 
             Exit codes:
               0 = Clean / OK
@@ -301,6 +307,18 @@ internal static class Program
         return 2;
     }
 
+    private static int RunLicenseInfo(string[] args)
+    {
+        var raw = GetOptionValue(args, "--license") ?? Environment.GetEnvironmentVariable("AXIOM_LICENSE_KEY");
+        var info = AxiomLicenseVerifier.Verify(raw);
+        Console.WriteLine(info.IsValid ? $"[VALID] {info.StatusMessage}" : $"[COMMUNITY] {info.StatusMessage}");
+        if (info.IsValid)
+        {
+            Console.WriteLine($"  Features: {string.Join(", ", info.Features)}");
+        }
+        return info.IsValid ? 0 : 2;
+    }
+
     private static async Task<int> RunGatewayAsync(string[] args)
     {
         var upstreamRaw = GetOptionValue(args, "--upstream");
@@ -315,6 +333,46 @@ internal static class Program
         var redact = args.Contains("--redact", StringComparer.OrdinalIgnoreCase);
         var relay = GetOptionValue(args, "--relay") ?? ThreatBridgeModeStore.DefaultRelayBaseUrl;
 
+        var rawLicense = GetOptionValue(args, "--license") ?? Environment.GetEnvironmentVariable("AXIOM_LICENSE_KEY");
+        var license = AxiomLicenseVerifier.Verify(rawLicense);
+        Console.Error.WriteLine($"[Axiom License] {license.StatusMessage}");
+
+        var wantPiiDlp = args.Contains("--pii-dlp", StringComparer.OrdinalIgnoreCase);
+        if (wantPiiDlp && !license.HasFeature("pii-dlp"))
+        {
+            Console.Error.WriteLine("[Axiom Enterprise] --pii-dlp requires a valid Enterprise/Pro license key (https://opendkg.org/axiom/enterprise.html). Running in Community mode.");
+        }
+
+        var customRulesPath = GetOptionValue(args, "--dlp-rules");
+        IReadOnlyList<CustomDlpRule> customRules = Array.Empty<CustomDlpRule>();
+        if (!string.IsNullOrWhiteSpace(customRulesPath))
+        {
+            if (license.HasFeature("custom-rules"))
+            {
+                customRules = EnterpriseDlpEngine.LoadCustomRulesFromFile(customRulesPath);
+                Console.Error.WriteLine($"[Axiom Enterprise] Loaded {customRules.Count} custom DLP rule(s) from '{customRulesPath}'.");
+            }
+            else
+            {
+                Console.Error.WriteLine("[Axiom Enterprise] --dlp-rules requires a valid Enterprise/Pro license key (https://opendkg.org/axiom/enterprise.html). Ignoring custom rules.");
+            }
+        }
+
+        Uri? siemUri = null;
+        var siemRaw = GetOptionValue(args, "--siem-webhook");
+        if (!string.IsNullOrWhiteSpace(siemRaw))
+        {
+            if (license.HasFeature("siem-export") && Uri.TryCreate(siemRaw, UriKind.Absolute, out var parsedSiem))
+            {
+                siemUri = parsedSiem;
+                Console.Error.WriteLine($"[Axiom Enterprise] SIEM webhook export active -> {siemUri.Host}");
+            }
+            else if (!license.HasFeature("siem-export"))
+            {
+                Console.Error.WriteLine("[Axiom Enterprise] --siem-webhook requires a valid Enterprise/Pro license key (https://opendkg.org/axiom/enterprise.html). SIEM export disabled.");
+            }
+        }
+
         using var syncHttp = CreateHttpClient();
         Console.Error.WriteLine("[Axiom Gateway] Syncing signed Runtime Shields & ThreatBridge Bloom filter…");
         var shields = await LoadSignedShieldsAsync(syncHttp, relay);
@@ -327,7 +385,16 @@ internal static class Program
             cts.Cancel();
         };
 
-        using var gateway = new AxiomGatewayEngine(upstreamUri, mode, redact, shields, bloom);
+        using var gateway = new AxiomGatewayEngine(
+            upstreamUri,
+            mode,
+            redact,
+            shields,
+            bloom,
+            license: license,
+            enablePiiDlp: wantPiiDlp,
+            customDlpRules: customRules,
+            siemWebhookUri: siemUri);
         await gateway.RunHttpListenerAsync(listen, Console.Error, cts.Token);
         return 0;
     }
