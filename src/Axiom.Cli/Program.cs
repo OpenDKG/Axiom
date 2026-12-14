@@ -452,6 +452,11 @@ internal static class Program
         Console.Error.WriteLine("[Axiom Gateway] Syncing signed Runtime Shields & ThreatBridge Bloom filter…");
         var shields = await LoadSignedShieldsAsync(syncHttp, relay);
         var bloom = await LoadVerifiedBloomAsync(syncHttp, relay);
+        if (bloom is null || shields.ActiveCount == 0)
+        {
+            Console.Error.WriteLine(
+                $"[Axiom Gateway] [WARN] Offline/degraded sync: bloom={(bloom is null ? "offline" : "loaded")}, shields={shields.ActiveCount} ({shields.StatusSummary}). Local DLP remains active.");
+        }
 
         using var cts = new CancellationTokenSource();
         Console.CancelKeyPress += (_, e) =>

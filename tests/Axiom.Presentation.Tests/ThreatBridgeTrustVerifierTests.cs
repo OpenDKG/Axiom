@@ -124,4 +124,13 @@ public sealed class ThreatBridgeTrustVerifierTests
         Assert.True(ThreatBridgeTrustVerifier.VerifyTargetSha256(data, expected));
         Assert.False(ThreatBridgeTrustVerifier.VerifyTargetSha256(data, "0000"));
     }
+
+    [Fact]
+    public void RuntimeShieldsCatalog_LoadsEmbeddedSignedBaseline_WhenOffline()
+    {
+        var missingCache = Path.Combine(Path.GetTempPath(), "axiom-offline-shields-" + Guid.NewGuid().ToString("N"), "shields.json");
+        var catalog = new RuntimeShieldsCatalog(missingCache);
+        Assert.True(catalog.ActiveCount >= 14, $"Expected >=14 embedded signed shields, got {catalog.ActiveCount} ({catalog.StatusSummary})");
+        Assert.Contains("embedded signed shields", catalog.StatusSummary, StringComparison.OrdinalIgnoreCase);
+    }
 }

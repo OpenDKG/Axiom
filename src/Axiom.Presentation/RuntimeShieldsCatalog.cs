@@ -212,20 +212,47 @@ public sealed class RuntimeShieldsCatalog
         return TryParseAndApply(rawJson, out count);
     }
 
+    private const string EmbeddedManifestResourceName = "Axiom.Presentation.Resources.shields-manifest.json";
+
     private void TryLoadFromDisk()
     {
         try
         {
-            if (!File.Exists(_cachePath)) return;
-            var raw = File.ReadAllText(_cachePath);
-            if (TryParseAndApply(raw, out var count))
+            if (File.Exists(_cachePath))
             {
-                _statusSummary = $"{count} signed shields cached (verified)";
+                var raw = File.ReadAllText(_cachePath);
+                if (TryParseAndApply(raw, out var count))
+                {
+                    _statusSummary = $"{count} signed shields cached (verified)";
+                    return;
+                }
             }
         }
         catch
         {
-            // Ignore unreadable local cache.
+            // Ignore unreadable local cache and fall back to embedded signed baseline.
+        }
+
+        TryLoadEmbeddedBaseline();
+    }
+
+    private void TryLoadEmbeddedBaseline()
+    {
+        try
+        {
+            using var stream = typeof(RuntimeShieldsCatalog).Assembly
+                .GetManifestResourceStream(EmbeddedManifestResourceName);
+            if (stream is null) return;
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var raw = reader.ReadToEnd();
+            if (TryParseAndApply(raw, out var count))
+            {
+                _statusSummary = $"{count} embedded signed shields active (offline baseline)";
+            }
+        }
+        catch
+        {
+            // Embedded fallback is best-effort.
         }
     }
 

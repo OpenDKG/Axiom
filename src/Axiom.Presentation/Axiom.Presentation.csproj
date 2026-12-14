@@ -35,6 +35,8 @@
                       LogicalName="Axiom.Presentation.Resources.dkg.package-lock.json" />
     <EmbeddedResource Include="Resources\blackbox\requirements.lock.txt"
                       LogicalName="Axiom.Presentation.Resources.blackbox.requirements.lock.txt" />
+    <EmbeddedResource Include="Resources\shields-manifest.json"
+                      LogicalName="Axiom.Presentation.Resources.shields-manifest.json" />
   </ItemGroup>
 
 </Project>

@@ -303,6 +303,40 @@ public static class LiteModuleRuntime
     private const int MaxMembridgeAutoStartAttempts = 3;
     private static readonly TimeSpan MembridgeAutoStartCooldown = TimeSpan.FromSeconds(60);
 
+    public static string? LastMembridgeUnavailableReason { get; private set; }
+
+    /// <summary>
+    /// On Windows, <c>membridged.exe</c> links dynamically against <c>vcruntime140.dll</c>.
+    /// Checking availability before launch avoids an OS missing-DLL error dialog on fresh systems
+    /// where Microsoft Visual C++ Redistributable has not been installed yet.
+    /// </summary>
+    public static bool IsWindowsVcRuntimeAvailable(string? binaryPath = null)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return true;
+        }
+
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(binaryPath))
+            {
+                var dir = Path.GetDirectoryName(binaryPath);
+                if (!string.IsNullOrWhiteSpace(dir) && File.Exists(Path.Combine(dir, "vcruntime140.dll")))
+                {
+                    return true;
+                }
+            }
+
+            var sysDir = Environment.SystemDirectory;
+            return !string.IsNullOrWhiteSpace(sysDir) && File.Exists(Path.Combine(sysDir, "vcruntime140.dll"));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Starts the bundled <c>membridged</c> daemon in the background if it is installed and not
     /// already listening on <paramref name="port"/>. Returns true when running or started.
@@ -316,6 +350,7 @@ public static class LiteModuleRuntime
     {
         if (LocalModuleRuntime.IsPortListening(port, timeoutMilliseconds: 250))
         {
+            LastMembridgeUnavailableReason = null;
             return true;
         }
 
@@ -330,6 +365,15 @@ public static class LiteModuleRuntime
         {
             return false;
         }
+
+        if (!IsWindowsVcRuntimeAvailable(binary))
+        {
+            LastMembridgeUnavailableReason =
+                "Optional DKG Edge Lite (membridged) requires Microsoft Visual C++ Redistributable (vcruntime140.dll).";
+            return false;
+        }
+
+        LastMembridgeUnavailableReason = null;
 
         s_lastMembridgeAutoStartAttempt = DateTimeOffset.UtcNow;
         s_membridgeAutoStartAttempts++;
