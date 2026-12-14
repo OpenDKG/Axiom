@@ -86,7 +86,7 @@ public sealed class ProtectionAuthorityTests
             Assert.Contains("unknown", shell.StatusFirewallText, StringComparison.OrdinalIgnoreCase);
             Assert.Equal("UNKNOWN", shell.StatusFirewallBadgeText);
             Assert.Equal(Color.Parse(ShellViewModel.UnknownLampColor), ((ISolidColorBrush)shell.StatusFirewallBadgeBrush).Color);
-            Assert.Equal("Shield: unknown", shell.MiniHome.ShieldButtonText);
+            Assert.Equal("Firewall: ...", shell.MiniHome.ShieldButtonText);
 
             // Recovery restores the service authority and the green claim together.
             client.Failure = null;
@@ -100,14 +100,14 @@ public sealed class ProtectionAuthorityTests
             Assert.Contains("Axiom rules", shell.Overview.StatusText, StringComparison.Ordinal);
             Assert.Equal("SHIELD ON", shell.StatusFirewallBadgeText);
             Assert.Equal(Color.Parse(shieldOnLamp), ((ISolidColorBrush)shell.StatusFirewallBadgeBrush).Color);
-            Assert.Equal("Shield: ON", shell.MiniHome.ShieldButtonText);
+            Assert.Equal("Firewall: ON", shell.MiniHome.ShieldButtonText);
 
             // Losing the service after a green state must not leave the lamp green.
             client.Failure = new ServiceUnavailableException(IpcErrorCodes.ServiceUnavailable, "service offline");
             await shell.ProbeProtectionAsync(force: true);
             Assert.Equal("UNKNOWN", shell.StatusFirewallBadgeText);
             Assert.Equal(Color.Parse(ShellViewModel.UnknownLampColor), ((ISolidColorBrush)shell.StatusFirewallBadgeBrush).Color);
-            Assert.Equal("Shield: unknown", shell.MiniHome.ShieldButtonText);
+            Assert.Equal("Firewall: ...", shell.MiniHome.ShieldButtonText);
         }
         finally
         {

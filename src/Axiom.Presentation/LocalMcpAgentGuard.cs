@@ -528,7 +528,8 @@ public sealed class LocalMcpAgentGuard
         try
         {
             var full = Path.GetFullPath(path);
-            var cwd = Path.GetFullPath(Directory.GetCurrentDirectory());
+            var cwd = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Directory.GetCurrentDirectory()))
+                      + Path.DirectorySeparatorChar;
             if (!full.StartsWith(cwd, StringComparison.OrdinalIgnoreCase))
             {
                 return false;

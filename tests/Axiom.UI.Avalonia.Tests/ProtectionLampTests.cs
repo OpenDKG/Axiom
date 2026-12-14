@@ -34,7 +34,7 @@ public sealed class ProtectionLampTests
         try
         {
             Assert.False(shell.Firewall.ProtectionKnown);
-            Assert.Equal("Shield: unknown", shell.MiniHome.ShieldButtonText);
+            Assert.Equal("Firewall: ...", shell.MiniHome.ShieldButtonText);
             Assert.Equal("STATUS UNKNOWN", shell.SimpleHome.HeroBadgeText);
 
             await shell.ProbeProtectionAsync(force: true);
@@ -43,7 +43,7 @@ public sealed class ProtectionLampTests
             Assert.Equal("SHIELD ON", shell.StatusFirewallBadgeText);
             Assert.Contains("blocks not verified", shell.StatusFirewallText, StringComparison.Ordinal);
             Assert.Equal(Color.Parse(ShellViewModel.UnverifiedLampColor), ((ISolidColorBrush)shell.StatusFirewallBadgeBrush).Color);
-            Assert.Equal("Shield: ON", shell.MiniHome.ShieldButtonText);
+            Assert.Equal("Firewall: ON", shell.MiniHome.ShieldButtonText);
             Assert.Equal("NOT VERIFIED", shell.SimpleHome.HeroBadgeText);
             Assert.Equal(EnforcementLevel.Degraded, shell.Firewall.ShieldLevel);
             Assert.False(shell.SimpleHome.IsFullyProtected);
@@ -56,7 +56,7 @@ public sealed class ProtectionLampTests
             Assert.Contains("unknown", shell.StatusFirewallText, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(Color.Parse(ShellViewModel.UnknownLampColor), ((ISolidColorBrush)shell.StatusFirewallBadgeBrush).Color);
             Assert.Null(shell.Firewall.ShieldLevel); // unknown is not green (and not red)
-            Assert.Equal("Shield: unknown", shell.MiniHome.ShieldButtonText);
+            Assert.Equal("Firewall: ...", shell.MiniHome.ShieldButtonText);
             Assert.False(shell.SimpleHome.IsShieldActive);
             Assert.Equal("STATUS UNKNOWN", shell.SimpleHome.HeroBadgeText);
 
@@ -64,7 +64,7 @@ public sealed class ProtectionLampTests
             client.Enabled = false;
             await shell.ProbeProtectionAsync(force: true);
             Assert.True(shell.Firewall.ProtectionKnown);
-            Assert.Equal("Shield: OFF", shell.MiniHome.ShieldButtonText);
+            Assert.Equal("Firewall: OFF", shell.MiniHome.ShieldButtonText);
             Assert.Equal("Protection: off", shell.StatusFirewallText);
             Assert.Equal(EnforcementLevel.Unprotected, shell.Firewall.ShieldLevel);
         }

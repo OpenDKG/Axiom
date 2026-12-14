@@ -484,6 +484,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
             // Verify TUF detached ECDSA P-256 trust manifest & anti-rollback sequence when available
             var trustVerifier = new ThreatBridgeTrustVerifier();
+            var trustRejected = false;
+            string? trustRejectReason = null;
             try
             {
                 using var trustResp = await _http.GetAsync($"{_relayBaseUrl}/v1/trust/manifest.json").ConfigureAwait(true);
@@ -491,7 +493,13 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 {
                     var trustRaw = await trustResp.Content.ReadAsStringAsync().ConfigureAwait(true);
                     var trustRes = trustVerifier.VerifyManifestJson(trustRaw);
-                    if (trustRes.IsValid && !string.IsNullOrWhiteSpace(trustRes.BloomSha256))
+                    if (!trustRes.IsValid)
+                    {
+                        // Fail-closed on tampered signature, expired manifest, or sequence rollback.
+                        trustRejected = true;
+                        trustRejectReason = trustRes.Reason;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(trustRes.BloomSha256))
                     {
                         expectedSha256 = trustRes.BloomSha256;
                     }
@@ -499,30 +507,33 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             }
             catch
             {
-                // Keep fail-open compatibility with custom relays without /v1/trust/manifest.json.
+                // Keep compatibility with custom relays without /v1/trust/manifest.json.
             }
 
             // Verify Bloom filter SHA-256 integrity against signed TUF manifest / index.json for Verified Sync
             var verified = false;
             string? shortSha = null;
-            using (var binResp = await _http.GetAsync($"{_relayBaseUrl}/v1/index/bloom.bin").ConfigureAwait(true))
+            if (!trustRejected)
             {
-                if (binResp.IsSuccessStatusCode)
+                using (var binResp = await _http.GetAsync($"{_relayBaseUrl}/v1/index/bloom.bin").ConfigureAwait(true))
                 {
-                    var raw = await binResp.Content.ReadAsByteArrayAsync().ConfigureAwait(true);
-                    var actualSha = Convert.ToHexStringLower(SHA256.HashData(raw));
-                    shortSha = actualSha.Length >= 12 ? actualSha[..12] : actualSha;
-                    verified = string.IsNullOrWhiteSpace(expectedSha256)
-                        || string.Equals(actualSha, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase);
-                    if (verified)
+                    if (binResp.IsSuccessStatusCode)
                     {
-                        try
+                        var raw = await binResp.Content.ReadAsByteArrayAsync().ConfigureAwait(true);
+                        var actualSha = Convert.ToHexStringLower(SHA256.HashData(raw));
+                        shortSha = actualSha.Length >= 12 ? actualSha[..12] : actualSha;
+                        verified = string.IsNullOrWhiteSpace(expectedSha256)
+                            || ThreatBridgeTrustVerifier.VerifyTargetSha256(raw, expectedSha256);
+                        if (verified)
                         {
-                            _bloom = ThreatBridgeBloomFilter.FromBytes(raw);
-                        }
-                        catch
-                        {
-                            verified = false;
+                            try
+                            {
+                                _bloom = ThreatBridgeBloomFilter.FromBytes(raw);
+                            }
+                            catch
+                            {
+                                verified = false;
+                            }
                         }
                     }
                 }
@@ -531,17 +542,23 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             await _runtimeShields.RefreshAsync(_http, _relayBaseUrl).ConfigureAwait(true);
             SyncRuntimeShieldsToWatchers();
 
-            IsVerifiedSync = ok && verified;
-            VerificationBadge = IsVerifiedSync ? "VERIFIED SYNC" : (ok ? "CONNECTED" : "DEGRADED");
+            IsVerifiedSync = ok && verified && !trustRejected;
+            VerificationBadge = trustRejected
+                ? "TRUST REJECTED"
+                : IsVerifiedSync ? "VERIFIED SYNC" : (ok ? "CONNECTED" : "DEGRADED");
             BloomFingerprintText = IsVerifiedSync
                 ? $"SHA-256 {shortSha}… verified at {DateTimeOffset.Now:HH:mm:ss}"
-                : "Bloom integrity check pending";
+                : trustRejected
+                    ? "Signed TUF manifest rejected — keeping last verified local snapshot"
+                    : "Bloom integrity check pending";
             var shieldsNote = _runtimeShields.ActiveCount > 0
                 ? $" · {_runtimeShields.ActiveCount} signed runtime shields active."
                 : string.Empty;
-            StatusSummary = IsVerifiedSync
-                ? $"Verified sync with {_relayBaseUrl} — 99.9% of clean checks resolve locally via Bloom filter{shieldsNote}"
-                : $"Connected to {_relayBaseUrl}{shieldsNote}";
+            StatusSummary = trustRejected
+                ? $"Trust manifest rejected ({trustRejectReason}) — keeping last verified local snapshot."
+                : IsVerifiedSync
+                    ? $"Verified sync with {_relayBaseUrl} — 99.9% of clean checks resolve locally via Bloom filter{shieldsNote}"
+                    : $"Connected to {_relayBaseUrl}{shieldsNote}";
 
             // Load category totals for the native mini threat graph
             using var ovResp = await _http.GetAsync($"{_relayBaseUrl}/v1/graph/overview").ConfigureAwait(true);

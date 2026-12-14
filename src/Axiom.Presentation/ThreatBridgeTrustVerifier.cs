@@ -80,9 +80,18 @@ public sealed class ThreatBridgeTrustVerifier
             }
 
             var now = nowUtc ?? DateTimeOffset.UtcNow;
-            if (payloadEl.TryGetProperty("expires_utc", out var expEl) &&
-                DateTimeOffset.TryParse(expEl.GetString(), out var expiresUtc) &&
-                expiresUtc < now)
+            if (!payloadEl.TryGetProperty("expires_utc", out var expEl) ||
+                expEl.ValueKind != JsonValueKind.String ||
+                !DateTimeOffset.TryParse(
+                    expEl.GetString(),
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AssumeUniversal | System.Globalization.DateTimeStyles.AdjustToUniversal,
+                    out var expiresUtc))
+            {
+                return new FeedTrustResult(false, seq, null, null, "Missing or invalid expires_utc timestamp (anti-freeze).");
+            }
+
+            if (expiresUtc < now)
             {
                 return new FeedTrustResult(false, seq, null, null, $"Trust manifest expired at {expiresUtc:O} (anti-freeze).");
             }
@@ -134,13 +143,28 @@ public sealed class ThreatBridgeTrustVerifier
         return 0;
     }
 
+    public static bool VerifyTargetSha256(byte[] payloadBytes, string? expectedHex)
+    {
+        if (payloadBytes is null || payloadBytes.Length == 0 || string.IsNullOrWhiteSpace(expectedHex))
+        {
+            return false;
+        }
+
+        var actual = Convert.ToHexString(SHA256.HashData(payloadBytes));
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(actual.ToLowerInvariant()),
+            Encoding.ASCII.GetBytes(expectedHex.Trim().ToLowerInvariant()));
+    }
+
     private void WriteLastSequence(long seq)
     {
         try
         {
             var dir = Path.GetDirectoryName(_sequenceStatePath);
             if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(_sequenceStatePath, seq.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var tmpPath = _sequenceStatePath + ".tmp";
+            File.WriteAllText(tmpPath, seq.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            File.Move(tmpPath, _sequenceStatePath, overwrite: true);
         }
         catch { }
     }
@@ -148,7 +172,11 @@ public sealed class ThreatBridgeTrustVerifier
     private static string CanonicalizeJson(JsonElement el)
     {
         using var ms = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(ms, new JsonWriterOptions { Indented = false }))
+        using (var writer = new Utf8JsonWriter(ms, new JsonWriterOptions
+        {
+            Indented = false,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        }))
         {
             WriteCanonical(writer, el);
         }

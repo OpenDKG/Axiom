@@ -69,6 +69,10 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         PrivacyShield.PropertyChanged += OnChildPropertyChanged;
         Agents.PropertyChanged += OnChildPropertyChanged;
         Agents.Security.PropertyChanged += OnChildPropertyChanged;
+        if (ThreatShield is not null)
+        {
+            ThreatShield.PropertyChanged += OnChildPropertyChanged;
+        }
         Firewall.Rules.CollectionChanged += OnFirewallCollectionChanged;
         Firewall.Decisions.CollectionChanged += OnFirewallCollectionChanged;
         Firewall.Pending.CollectionChanged += OnFirewallCollectionChanged;
@@ -117,8 +121,8 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
 
     // While the service has not answered the shield state is unknown, not OFF.
     public string ShieldButtonText => !Firewall.ProtectionKnown
-        ? "Shield: unknown"
-        : Firewall.ShieldEnabled ? "Shield: ON" : "Shield: OFF";
+        ? "Firewall: ..."
+        : Firewall.ShieldEnabled ? "Firewall: ON" : "Firewall: OFF";
 
     /// <summary>Shield entry of the module health row, same model as the header lamp.</summary>
     public string ShieldLevelText => ShieldProtection.ShieldText(Firewall.ShieldLevel, Firewall.VerifiedByOs);
@@ -131,9 +135,21 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
 
     public bool IsShieldToneIdle => ShieldProtection.Tone(Firewall.ShieldLevel) == "idle";
 
-    public string PrivacyButtonText => PrivacyShield.Enabled ? "Privacy: ON" : "Privacy: OFF";
+    public string PrivacyButtonText => PrivacyShield.Enabled ? "Privacy DNS: ON" : "Privacy DNS: OFF";
 
     public bool CanTogglePrivacy => PrivacyShield.IsSupported && !PrivacyShield.IsBusy;
+
+    public string ThreatShieldButtonText => ThreatShield is null
+        ? "ThreatShield: OFF"
+        : ThreatShield.IsBlockMode ? "ThreatShield: BLOCK" : "ThreatShield: AUDIT";
+
+    public bool IsThreatShieldBlock => ThreatShield?.IsBlockMode == true;
+
+    public string AgentGuardButtonText => Agents.Security.BlackboxModeIsBlock
+        ? "Agent Guard: BLOCK"
+        : "Agent Guard: AUDIT";
+
+    public bool IsAgentGuardBlock => Agents.Security.BlackboxModeIsBlock;
 
     public string NetworkBlockedCountText
     {
@@ -217,6 +233,39 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
     }
 
     [RelayCommand]
+    private void ToggleThreatShieldMode()
+    {
+        SetActionError(string.Empty);
+        if (ThreatShield is null)
+        {
+            return;
+        }
+
+        if (ThreatShield.IsBlockMode)
+        {
+            if (ThreatShield.SetAuditModeCommand.CanExecute(null))
+            {
+                ThreatShield.SetAuditModeCommand.Execute(null);
+            }
+        }
+        else if (ThreatShield.SetBlockModeCommand.CanExecute(null))
+        {
+            ThreatShield.SetBlockModeCommand.Execute(null);
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleAgentGuardMode()
+    {
+        SetActionError(string.Empty);
+        var nextMode = Agents.Security.BlackboxModeIsBlock ? "audit" : "block";
+        if (Agents.Security.SetBlackboxModeCommand.CanExecute(nextMode))
+        {
+            Agents.Security.SetBlackboxModeCommand.Execute(nextMode);
+        }
+    }
+
+    [RelayCommand]
     private void OpenNetworkOverview() => _openNetworkOverview();
 
     [RelayCommand]
@@ -243,6 +292,10 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         PrivacyShield.PropertyChanged -= OnChildPropertyChanged;
         Agents.PropertyChanged -= OnChildPropertyChanged;
         Agents.Security.PropertyChanged -= OnChildPropertyChanged;
+        if (ThreatShield is not null)
+        {
+            ThreatShield.PropertyChanged -= OnChildPropertyChanged;
+        }
         Firewall.Rules.CollectionChanged -= OnFirewallCollectionChanged;
         Firewall.Decisions.CollectionChanged -= OnFirewallCollectionChanged;
         Firewall.Pending.CollectionChanged -= OnFirewallCollectionChanged;
@@ -294,6 +347,10 @@ public sealed partial class MiniHomePageViewModel : PageViewModel, IActivatableP
         OnPropertyChanged(nameof(IsShieldToneIdle));
         OnPropertyChanged(nameof(PrivacyButtonText));
         OnPropertyChanged(nameof(CanTogglePrivacy));
+        OnPropertyChanged(nameof(ThreatShieldButtonText));
+        OnPropertyChanged(nameof(IsThreatShieldBlock));
+        OnPropertyChanged(nameof(AgentGuardButtonText));
+        OnPropertyChanged(nameof(IsAgentGuardBlock));
         OnPropertyChanged(nameof(NetworkBlockedCountText));
         OnPropertyChanged(nameof(AgentsBlockedCountText));
         OnPropertyChanged(nameof(PrivacyBlockedCountText));

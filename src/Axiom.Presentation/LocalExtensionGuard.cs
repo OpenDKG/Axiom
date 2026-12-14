@@ -317,7 +317,8 @@ public sealed class LocalExtensionGuard
             }
 
             var info = new FileInfo(manifestPath);
-            if (info.Length == 0 || info.Length > 64 * 1024)
+            if (info.Length == 0 || info.Length > 64 * 1024 ||
+                info.Attributes.HasFlag(FileAttributes.ReparsePoint))
             {
                 return null;
             }

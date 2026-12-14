@@ -635,7 +635,7 @@ internal sealed class SetupNativeWindow : IDisposable
                     : "Review the status and installation log below.")
             : _existing.Exists
                 ? $"Existing Axiom v{_existing.Version ?? "installed"} found. Updating in place preserves your settings and data."
-                : "Local-first Windows firewall, Privacy Shield DNS, and AI agent protection.";
+                : "Local-first Windows firewall, Privacy DNS, 267k+ TUF-signed ThreatBridge & AI agent protection.";
         SetupGdiPlus.DrawText(g, subtitle, _gpSubtitle, titleX, titleY + S(32), w - titleX - pad, S(22), _palette.TextSecondary, _fmtNearCenter);
 
         // Body content per mode
@@ -682,7 +682,7 @@ internal sealed class SetupNativeWindow : IDisposable
             g, completeBounds, HitId.CardComplete,
             selected: _installMode == SetupInstallMode.Complete,
             title: "Complete",
-            subtitle: "Full PC + AI agent security & hooks",
+            subtitle: "All 9 local protection layers + AI hooks",
             badgeText: "RECOMMENDED",
             badgeWidth: S(88),
             badgeFill: _palette.PillFill,
@@ -690,9 +690,9 @@ internal sealed class SetupNativeWindow : IDisposable
             badgeFg: _palette.PillText,
             bullets:
             [
-                "Firewall, Privacy DNS & ThreatShield",
-                "Anti-Ransomware, Quarantine & MCP Guard",
-                "AI agent hooks, autostart & live feed",
+                "OS Firewall, Privacy DNS & 267k+ ThreatShield",
+                "Local DLP, Anti-Ransomware & Quarantine",
+                "OWASP MCP 10/10, 12-Browser Guard & Hooks",
             ],
             footerMeta: "~30–60 sec setup",
             showWriteScopeLink: true);
@@ -701,7 +701,7 @@ internal sealed class SetupNativeWindow : IDisposable
             g, lightBounds, HitId.CardLight,
             selected: _installMode == SetupInstallMode.Light,
             title: "Light",
-            subtitle: "Core PC shield, no DKG or Blackbox",
+            subtitle: "Core PC shield, zero external nodes",
             badgeText: "SIMPLE CORE",
             badgeWidth: S(82),
             badgeFill: _palette.BtnBg,
@@ -709,9 +709,9 @@ internal sealed class SetupNativeWindow : IDisposable
             badgeFg: _palette.TextSecondary,
             bullets:
             [
-                "Firewall Shield & Privacy DNS + DoH",
-                "ThreatShield, Anti-Ransomware & Quarantine",
-                "Offline MCP Guard (no DKG / Blackbox)",
+                "OS Firewall & Privacy DNS + DoH Blocker",
+                "TUF-signed ThreatShield, DLP & Quarantine",
+                "Offline MCP & Browser Guard (zero nodes)",
             ],
             footerMeta: "~30–60 sec setup",
             showWriteScopeLink: false);
@@ -758,7 +758,7 @@ internal sealed class SetupNativeWindow : IDisposable
         DrawCheckRow(g, HitId.OptPrivacyCheck, cx, row2Y, colW, rowH, _optPrivacyShield, "Privacy Shield DNS & DoH Blocker (port 53)", _gpSmall);
 
         DrawCheckRow(g, HitId.OptHooksCheck, col2X, row1Y, colW, rowH, _optAgentHooks, "AI Coding Agent Hooks (11 harnesses)", _gpSmall);
-        DrawCheckRow(g, HitId.OptAutostartCheck, col2X, row2Y, colW, rowH, _optAutostartAndFeed, "Autostart, Tray & Community Threat Feed", _gpSmall);
+        DrawCheckRow(g, HitId.OptAutostartCheck, col2X, row2Y, colW, rowH, _optAutostartAndFeed, "Autostart, Tray & Collective Defense v2 Feed", _gpSmall);
 
         y += compH + S(8);
 

@@ -109,6 +109,12 @@ internal static class SetupDefaults
             ["agentHooksInstalled"] = hooksInstalled,
         };
 
+        // Ensure fresh installs open directly in Axiom Glass Dark.
+        if (!ThemeSettingsStore.HasSavedTheme)
+        {
+            ThemeSettingsStore.Save(UiTheme.GlassDark);
+        }
+
         // Enable core ThreatShield (Block mode: Malware, Ransomware, Phishing, Spyware, AI Supply Chain + Quarantine)
         // for both Complete and Light/Simple installs without requiring DKG or Blackbox.
         try

@@ -42,7 +42,7 @@ axiom gateway --upstream https://<your-resource>.openai.azure.com --listen http:
 
 Download the verified installer or portable archive directly from **[GitHub Releases](https://github.com/OpenDKG/Axiom/releases/latest)** and verify with `SHA256SUMS.txt`:
 
-- **Windows x64 (Primary):** `Axiom-Setup.exe` (installer) or portable `.zip` — native Windows Filtering Platform (WFP) firewall, local DNS/DoH, AI/MCP guard, DLP, and Anti-Ransomware.
+- **Windows x64 (Primary):** `Axiom-Setup.exe` (Axiom Glass Dark installer) or portable `.zip` — native Windows Filtering Platform (WFP) firewall, local DNS/DoH, 267k+ TUF ECDSA-signed ThreatBridge Bloom & Collective Defense v2, OWASP MCP 10/10 + Shadow MCP guard, 12-browser manifest risk audit, Local DLP, Anti-Ransomware, and 4-shield Mini Mode.
 - **Ubuntu 24.04 amd64:** `axiom-firewall_<version>_amd64.deb` (`nftables`/eBPF firewall + desktop UI).
 - **macOS (Apple Silicon & Intel):** `Axiom-macOS-*.zip` (ad hoc-signed app archive; Network Extension has separate activation requirements).
 
