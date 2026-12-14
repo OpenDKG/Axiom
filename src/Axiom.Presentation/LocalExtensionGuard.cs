@@ -218,6 +218,14 @@ public sealed class LocalExtensionGuard
                             $"Malicious {browser} browser extension detected ({extId}). Remove immediately in {browser} Extensions.",
                             extDir));
                     }
+                    else
+                    {
+                        var manifestRisk = InspectExtensionManifestRisk(browser, extId, extDir);
+                        if (manifestRisk is not null)
+                        {
+                            findings.Add(manifestRisk);
+                        }
+                    }
                 }
 
                 // Mozilla / Gecko packaged add-on files (<addon-id>.xpi)
@@ -284,5 +292,89 @@ public sealed class LocalExtensionGuard
         LastScannedProfilesCount = scannedProfiles;
         LastScannedExtensionsCount = scannedExtensions;
         return findings;
+    }
+
+    /// <summary>
+    /// Lightweight manifest.json risk audit (OWASP / C18): flags only extreme risk patterns
+    /// (unencrypted http:// update_url or combined all_urls + nativeMessaging + proxy/webRequest/scripting)
+    /// so legitimate everyday extensions never false-positive.
+    /// </summary>
+    private static ExtensionGuardFinding? InspectExtensionManifestRisk(string browser, string extId, string extDir)
+    {
+        try
+        {
+            string? manifestPath = Path.Combine(extDir, "manifest.json");
+            if (!File.Exists(manifestPath))
+            {
+                manifestPath = Directory.EnumerateDirectories(extDir)
+                    .Select(v => Path.Combine(v, "manifest.json"))
+                    .FirstOrDefault(File.Exists);
+            }
+
+            if (string.IsNullOrWhiteSpace(manifestPath) || !File.Exists(manifestPath))
+            {
+                return null;
+            }
+
+            var info = new FileInfo(manifestPath);
+            if (info.Length == 0 || info.Length > 64 * 1024)
+            {
+                return null;
+            }
+
+            var raw = File.ReadAllText(manifestPath);
+            using var doc = System.Text.Json.JsonDocument.Parse(raw);
+            var root = doc.RootElement;
+
+            // 1. Unencrypted HTTP update_url (MITM auto-update hijack vector)
+            if (root.TryGetProperty("update_url", out var updEl) && updEl.ValueKind == System.Text.Json.JsonValueKind.String)
+            {
+                var upd = (updEl.GetString() ?? string.Empty).Trim();
+                if (upd.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+                {
+                    return new ExtensionGuardFinding(
+                        $"ext:risk:insecure-update-url:{extId}",
+                        "security:browser_extension",
+                        "high",
+                        $"{browser} extension ({extId}) declares an unencrypted HTTP update_url ({upd}).",
+                        manifestPath);
+                }
+            }
+
+            // 2. Extreme high-privilege combination: <all_urls>/*://*/* + nativeMessaging + (proxy|webRequest|scripting)
+            var perms = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var propName in new[] { "permissions", "host_permissions" })
+            {
+                if (root.TryGetProperty(propName, out var arr) && arr.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    foreach (var p in arr.EnumerateArray())
+                    {
+                        if (p.ValueKind == System.Text.Json.JsonValueKind.String)
+                        {
+                            perms.Add(p.GetString() ?? string.Empty);
+                        }
+                    }
+                }
+            }
+
+            var hasAllUrls = perms.Contains("<all_urls>") || perms.Contains("*://*/*") || perms.Contains("http://*/*");
+            var hasNative = perms.Contains("nativeMessaging");
+            var hasIntercept = perms.Contains("proxy") || perms.Contains("webRequest") || perms.Contains("webRequestBlocking") || perms.Contains("scripting");
+            if (hasAllUrls && hasNative && hasIntercept)
+            {
+                return new ExtensionGuardFinding(
+                    $"ext:risk:high-privilege-manifest:{extId}",
+                    "security:browser_extension",
+                    "medium",
+                    $"{browser} extension ({extId}) requests high-risk permission combination (all_urls + nativeMessaging + proxy/webRequest/scripting).",
+                    manifestPath);
+            }
+        }
+        catch
+        {
+            // Ignore malformed or restricted manifest files.
+        }
+
+        return null;
     }
 }

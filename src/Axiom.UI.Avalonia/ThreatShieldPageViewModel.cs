@@ -482,7 +482,27 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                 }
             }
 
-            // Verify Bloom filter SHA-256 integrity against index.json for Verified Sync
+            // Verify TUF detached ECDSA P-256 trust manifest & anti-rollback sequence when available
+            var trustVerifier = new ThreatBridgeTrustVerifier();
+            try
+            {
+                using var trustResp = await _http.GetAsync($"{_relayBaseUrl}/v1/trust/manifest.json").ConfigureAwait(true);
+                if (trustResp.IsSuccessStatusCode)
+                {
+                    var trustRaw = await trustResp.Content.ReadAsStringAsync().ConfigureAwait(true);
+                    var trustRes = trustVerifier.VerifyManifestJson(trustRaw);
+                    if (trustRes.IsValid && !string.IsNullOrWhiteSpace(trustRes.BloomSha256))
+                    {
+                        expectedSha256 = trustRes.BloomSha256;
+                    }
+                }
+            }
+            catch
+            {
+                // Keep fail-open compatibility with custom relays without /v1/trust/manifest.json.
+            }
+
+            // Verify Bloom filter SHA-256 integrity against signed TUF manifest / index.json for Verified Sync
             var verified = false;
             string? shortSha = null;
             using (var binResp = await _http.GetAsync($"{_relayBaseUrl}/v1/index/bloom.bin").ConfigureAwait(true))

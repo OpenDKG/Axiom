@@ -267,11 +267,25 @@ public sealed class LocalMcpAgentGuard
                 }
             }
 
-            // Record initial baseline pin for previously unseen files, but NEVER auto-overwrite an existing pin on drift
+            // Record initial baseline pin for previously unseen files, but NEVER auto-overwrite an existing pin on drift.
+            // For workspace-local Shadow MCP configs (.vscode/mcp.json, .cursor/mcp.json, .mcp.json), flag until explicitly approved.
             if (!hasExistingPin)
             {
-                pins[path] = hash;
-                pinsChanged = true;
+                var isWorkspaceShadow = IsWorkspaceLocalMcpConfig(path);
+                if (isWorkspaceShadow && !approvePins)
+                {
+                    findings.Add(new McpGuardFinding(
+                        $"skill:mcp-shadow-server:{Path.GetFileName(path)}",
+                        "security:ai_supply_chain",
+                        "medium",
+                        $"Unapproved workspace Shadow MCP config detected ({Path.GetFileName(path)}) — review and approve with --approve-pins.",
+                        path));
+                }
+                else
+                {
+                    pins[path] = hash;
+                    pinsChanged = true;
+                }
             }
         }
 
@@ -507,6 +521,28 @@ public sealed class LocalMcpAgentGuard
         }
 
         return s.ToLowerInvariant();
+    }
+
+    private static bool IsWorkspaceLocalMcpConfig(string path)
+    {
+        try
+        {
+            var full = Path.GetFullPath(path);
+            var cwd = Path.GetFullPath(Directory.GetCurrentDirectory());
+            if (!full.StartsWith(cwd, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            var name = Path.GetFileName(full);
+            return name.Equals(".mcp.json", StringComparison.OrdinalIgnoreCase) ||
+                   full.EndsWith(Path.Combine(".vscode", "mcp.json"), StringComparison.OrdinalIgnoreCase) ||
+                   full.EndsWith(Path.Combine(".cursor", "mcp.json"), StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private Dictionary<string, string> LoadPins()

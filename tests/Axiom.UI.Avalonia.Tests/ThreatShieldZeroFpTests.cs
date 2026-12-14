@@ -319,4 +319,90 @@ public sealed class ThreatShieldZeroFpTests
             try { File.Delete(tempFile); } catch { }
         }
     }
+
+    [Fact]
+    public void ThreatBridgeTrustVerifier_verifies_live_ecdsa_manifest_and_blocks_tamper_and_rollback()
+    {
+        var liveManifest = @"F:\AI-Storage\ThreatBridge-DKG\data\relay-bundle\feed-trust.json";
+        if (!File.Exists(liveManifest))
+        {
+            return;
+        }
+
+        var seqFile = Path.Combine(Path.GetTempPath(), "axiom-tuf-seq-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            var raw = File.ReadAllText(liveManifest);
+            var verifier = new ThreatBridgeTrustVerifier(seqFile);
+
+            var ok = verifier.VerifyManifestJson(raw);
+            Assert.True(ok.IsValid, ok.Reason);
+            Assert.True(ok.Sequence >= 2026121401);
+            Assert.False(string.IsNullOrWhiteSpace(ok.BloomSha256));
+
+            // Tampered payload must fail ECDSA verification
+            var tampered = raw.Replace("\"sequence\":", "\"sequence\": ", StringComparison.Ordinal)
+                .Replace("threatbridge.tuf.v1", "threatbridge.tuf.v9", StringComparison.Ordinal);
+            var badSig = verifier.VerifyManifestJson(tampered);
+            Assert.False(badSig.IsValid);
+
+            // Rollback (pinned sequence higher than manifest) must fail
+            File.WriteAllText(seqFile, (ok.Sequence + 10).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            var rollback = verifier.VerifyManifestJson(raw);
+            Assert.False(rollback.IsValid);
+            Assert.Contains("Rollback", rollback.Reason, StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            try { File.Delete(seqFile); } catch { }
+        }
+    }
+
+    [Fact]
+    public void LocalExtensionGuard_flags_high_risk_manifest_and_http_update_url_without_fp_on_clean_ext()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "axiom-ext-c18-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var extRoot = Path.Combine(tempRoot, "Extensions");
+            var riskyId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+            var cleanId = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+            Directory.CreateDirectory(Path.Combine(extRoot, riskyId, "1.0"));
+            Directory.CreateDirectory(Path.Combine(extRoot, cleanId, "1.0"));
+
+            File.WriteAllText(Path.Combine(extRoot, riskyId, "1.0", "manifest.json"), """
+                {
+                  "manifest_version": 3,
+                  "name": "Risky Test Ext",
+                  "version": "1.0",
+                  "update_url": "http://evil-updates.example/update.xml",
+                  "permissions": ["scripting", "proxy", "nativeMessaging", "webRequest"],
+                  "host_permissions": ["<all_urls>"]
+                }
+                """);
+            File.WriteAllText(Path.Combine(extRoot, cleanId, "1.0", "manifest.json"), """
+                {
+                  "manifest_version": 3,
+                  "name": "Normal Dark Reader",
+                  "version": "1.0",
+                  "permissions": ["storage", "activeTab"]
+                }
+                """);
+
+            var guard = new LocalExtensionGuard();
+            var findings = guard.ScanInstalledExtensions(
+                Array.Empty<string>(),
+                Array.Empty<string>(),
+                explicitBrowserDirs: [("Edge", extRoot)],
+                explicitIdeDirs: Array.Empty<(string, string)>());
+
+            Assert.Equal(2, guard.LastScannedExtensionsCount);
+            Assert.Single(findings);
+            Assert.Contains(riskyId, findings[0].Indicator, StringComparison.Ordinal);
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { }
+        }
+    }
 }
