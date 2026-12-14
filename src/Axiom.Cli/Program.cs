@@ -501,17 +501,39 @@ internal static class Program
                 }
             }
 
+            // Verify TUF detached ECDSA P-256 trust manifest & anti-rollback sequence when served.
+            try
+            {
+                using var trustResp = await http.GetAsync($"{baseUrl}/v1/trust/manifest.json");
+                if (trustResp.IsSuccessStatusCode)
+                {
+                    var trustRaw = await trustResp.Content.ReadAsStringAsync();
+                    var trustVerifier = new ThreatBridgeTrustVerifier();
+                    var trustRes = trustVerifier.VerifyManifestJson(trustRaw);
+                    if (!trustRes.IsValid)
+                    {
+                        return null;
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(trustRes.BloomSha256))
+                    {
+                        expectedSha = trustRes.BloomSha256;
+                    }
+                }
+            }
+            catch
+            {
+                // Preserve compatibility with custom self-hosted relays without /v1/trust/manifest.json.
+            }
+
             using var binResp = await http.GetAsync($"{baseUrl}/v1/index/bloom.bin");
             if (!binResp.IsSuccessStatusCode) return null;
             var bytes = await binResp.Content.ReadAsByteArrayAsync();
 
-            if (!string.IsNullOrWhiteSpace(expectedSha))
+            if (!string.IsNullOrWhiteSpace(expectedSha) &&
+                !ThreatBridgeTrustVerifier.VerifyTargetSha256(bytes, expectedSha))
             {
-                var actualSha = Convert.ToHexStringLower(SHA256.HashData(bytes));
-                if (!string.Equals(actualSha, expectedSha.Trim(), StringComparison.OrdinalIgnoreCase))
-                {
-                    return null;
-                }
+                return null;
             }
 
             return ThreatBridgeBloomFilter.FromBytes(bytes);
@@ -525,7 +547,8 @@ internal static class Program
     private static HttpClient CreateHttpClient()
     {
         var http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd("Axiom-CLI/2.0.0");
+        var version = typeof(Program).Assembly.GetName().Version?.ToString(3) ?? "2.2.0";
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"Axiom-CLI/{version}");
         http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-App", "axiom-cli");
         return http;
     }

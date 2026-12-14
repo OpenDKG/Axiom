@@ -70,29 +70,29 @@ internal sealed record SetupThemePalette(
 
     private static SetupThemePalette CreateGlassDark() => new(
         IsDark: true,
-        BgTop: SetupGdiPlus.Rgb(11, 15, 23),
-        BgBottom: SetupGdiPlus.Rgb(7, 10, 16),
-        HeaderTop: SetupGdiPlus.Rgb(15, 20, 30),
-        HeaderBottom: SetupGdiPlus.Rgb(10, 14, 21),
-        FooterBg: SetupGdiPlus.Rgb(9, 13, 20),
-        Surface: SetupGdiPlus.Rgb(23, 29, 40),
-        SurfaceHover: SetupGdiPlus.Rgb(31, 39, 53),
-        CardActiveTop: SetupGdiPlus.Rgb(34, 42, 56),
-        CardActiveBottom: SetupGdiPlus.Rgb(23, 29, 40),
-        CardActiveHighlight: SetupGdiPlus.Argb(115, 255, 255, 255),
-        Border: SetupGdiPlus.Rgb(39, 49, 65),
-        BorderStrong: SetupGdiPlus.Rgb(78, 92, 114),
+        BgTop: SetupGdiPlus.Rgb(9, 13, 20),             // #090D14 stealth obsidian glass
+        BgBottom: SetupGdiPlus.Rgb(5, 8, 13),           // #05080D deep glass base
+        HeaderTop: SetupGdiPlus.Rgb(15, 21, 33),        // #0F1521 frosted obsidian header
+        HeaderBottom: SetupGdiPlus.Rgb(9, 13, 21),      // #090D15
+        FooterBg: SetupGdiPlus.Rgb(7, 11, 18),          // #070B12
+        Surface: SetupGdiPlus.Rgb(19, 25, 37),          // #131925 glass card surface
+        SurfaceHover: SetupGdiPlus.Rgb(27, 35, 50),     // #1B2332
+        CardActiveTop: SetupGdiPlus.Rgb(31, 41, 59),    // #1F293B illuminated glass blade
+        CardActiveBottom: SetupGdiPlus.Rgb(19, 26, 39), // #131A27
+        CardActiveHighlight: SetupGdiPlus.Argb(145, 226, 232, 240),
+        Border: SetupGdiPlus.Rgb(35, 45, 63),           // #232D3F subtle glass edge
+        BorderStrong: SetupGdiPlus.Rgb(79, 95, 122),    // #4F5F7A specular edge
         Accent: SetupGdiPlus.Rgb(226, 232, 240),        // #E2E8F0 brushed silver chrome
         AccentHover: SetupGdiPlus.Rgb(255, 255, 255),
         AccentPressed: SetupGdiPlus.Rgb(203, 213, 225),
-        AccentContrast: SetupGdiPlus.Rgb(15, 23, 42),   // #0F172A
-        PillFill: SetupGdiPlus.Rgb(28, 35, 48),
-        PillBorder: SetupGdiPlus.Rgb(72, 85, 106),
+        AccentContrast: SetupGdiPlus.Rgb(9, 13, 20),    // #090D14
+        PillFill: SetupGdiPlus.Rgb(24, 32, 46),
+        PillBorder: SetupGdiPlus.Rgb(74, 90, 116),
         PillText: SetupGdiPlus.Rgb(226, 232, 240),
-        BtnBg: SetupGdiPlus.Rgb(30, 38, 52),
-        BtnHover: SetupGdiPlus.Rgb(43, 54, 72),
-        BtnPressed: SetupGdiPlus.Rgb(22, 28, 39),
-        BtnDisabledBg: SetupGdiPlus.Rgb(21, 27, 38),
+        BtnBg: SetupGdiPlus.Rgb(26, 34, 48),
+        BtnHover: SetupGdiPlus.Rgb(39, 50, 70),
+        BtnPressed: SetupGdiPlus.Rgb(18, 24, 35),
+        BtnDisabledBg: SetupGdiPlus.Rgb(17, 22, 32),
         DangerBg: SetupGdiPlus.Rgb(127, 29, 29),
         DangerHover: SetupGdiPlus.Rgb(153, 27, 27),
         DangerBorder: SetupGdiPlus.Rgb(248, 113, 113),
