@@ -79,11 +79,12 @@ public sealed class RuntimeShieldsCatalogTests
             p256_sig_der_b64 = ValidP256SigDerB64,
         });
 
+        var baselineCount = catalog.ActiveCount;
         var ok = catalog.TryApplyVerifiedManifest(forgedJson, out var count);
 
         Assert.False(ok);
         Assert.Equal(0, count);
-        Assert.Equal(0, catalog.ActiveCount);
+        Assert.Equal(baselineCount, catalog.ActiveCount);
     }
 
     [Fact]

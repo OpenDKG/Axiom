@@ -638,6 +638,10 @@ public sealed partial class PrivacyShieldPageViewModel : PageViewModel, IActivat
                 {
                     threatBridgeNote = $"ThreatBridge: ALREADY TRACKED ({verdict.ToUpperInvariant()} · {cat}) — no duplicate submitted.";
                 }
+                else if (!ThreatSharingConsent.HasConsent())
+                {
+                    threatBridgeNote = "ThreatBridge: not listed yet (community sharing is opt-in and currently off — nothing submitted).";
+                }
                 else
                 {
                     var submitJson = System.Text.Json.JsonSerializer.Serialize(new

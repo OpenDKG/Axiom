@@ -46,8 +46,65 @@ public static class PrivacyDnsFailSafe
     /// loopback resolver while retaining its previous non-loopback servers as fallback.
     /// Intended strictly for the elevated service host; unit tests must not invoke this on live NICs.
     /// </summary>
+    private static readonly string[] VpnAdapterKeywords =
+    [
+        "protonvpn", "proton vpn", "wireguard", "wintun", "mullvad", "openvpn",
+        "tap-windows", "nordlynx", "tailscale", "zerotier", "expressvpn",
+        "surfshark", "anyconnect", "globalprotect", "fortinet", "ivpn", "windscribe",
+    ];
+
+    /// <summary>
+    /// Detects whether an active VPN tunnel interface is currently Up on this machine.
+    /// Used to avoid overriding DNS routing when a user runs Proton VPN, Mullvad, WireGuard,
+    /// OpenVPN, Tailscale, or similar VPN clients.
+    /// </summary>
+    public static bool TryDetectActiveVpnAdapter(out string vpnAdapterName)
+    {
+        vpnAdapterName = string.Empty;
+        try
+        {
+            foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (adapter.OperationalStatus != OperationalStatus.Up ||
+                    adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                {
+                    continue;
+                }
+
+                var combined = $"{adapter.Name} {adapter.Description}";
+                var isVpnByName = VpnAdapterKeywords.Any(k =>
+                    combined.Contains(k, StringComparison.OrdinalIgnoreCase));
+                var isTunnelWithIp = adapter.NetworkInterfaceType == NetworkInterfaceType.Tunnel &&
+                    adapter.GetIPProperties().UnicastAddresses.Any(u =>
+                        !IPAddress.IsLoopback(u.Address) &&
+                        !u.Address.IsIPv6LinkLocal);
+
+                if (isVpnByName || isTunnelWithIp)
+                {
+                    vpnAdapterName = string.IsNullOrWhiteSpace(adapter.Name) ? adapter.Description : adapter.Name;
+                    return true;
+                }
+            }
+        }
+        catch (NetworkInformationException)
+        {
+        }
+
+        return false;
+    }
+
     public static bool EnsureAdapterPointed(string? preferredAdapterAlias, string resolverAddress = "127.0.0.1")
     {
+        // Privacy guarantee: when no explicit adapter override is configured and an active VPN
+        // tunnel (e.g. Proton VPN, Mullvad, WireGuard, OpenVPN) is running, do not redirect the
+        // host DNS to 127.0.0.1/Cloudflare so the VPN's own DNS routing is preserved.
+        if (string.IsNullOrWhiteSpace(preferredAdapterAlias) &&
+            TryDetectActiveVpnAdapter(out var activeVpn))
+        {
+            LastError = $"Active VPN detected ({activeVpn}) — automatic 127.0.0.1 DNS setup skipped to preserve your VPN's DNS routing.";
+            return false;
+        }
+
         var adapter = SelectTargetAdapter(preferredAdapterAlias);
         if (adapter is null)
         {

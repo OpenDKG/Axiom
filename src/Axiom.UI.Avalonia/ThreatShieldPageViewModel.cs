@@ -256,15 +256,8 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         {
             Timeout = TimeSpan.FromSeconds(5),
         };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Axiom-ThreatBridge/0.1");
-        _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Client-App", "axiom");
-        var isCi = string.Equals(Environment.GetEnvironmentVariable("CI"), "true", StringComparison.OrdinalIgnoreCase)
-            || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
-        var anonNodeId = isCi ? null : LoadOrCreateAnonymousNodeId();
-        if (!string.IsNullOrWhiteSpace(anonNodeId))
-        {
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Axiom-Node", anonNodeId);
-        }
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Axiom-ThreatBridge/2.2");
+        // Privacy guarantee: never send a persistent machine/node ID or installed-tool fingerprint headers.
 
         _enableBackgroundGuards = enableDownloadsWatcher;
         if (enableDownloadsWatcher)
@@ -411,30 +404,22 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     private void ApplyEcosystemHeaders()
     {
-        if (_getEcosystemStatus is null) return;
-        bool bb;
-        bool dkg;
-        try
-        {
-            (bb, dkg) = _getEcosystemStatus();
-        }
-        catch
-        {
-            return;
-        }
-
-        lock (_ecosystemHeaderGate)
-        {
-            _http.DefaultRequestHeaders.Remove("X-Blackbox-Active");
-            _http.DefaultRequestHeaders.Remove("X-DKG-Active");
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-Blackbox-Active", bb ? "1" : "0");
-            _http.DefaultRequestHeaders.TryAddWithoutValidation("X-DKG-Active", dkg ? "1" : "0");
-        }
+        // Privacy guarantee: read-only feed syncs must not broadcast which optional local tools
+        // (Blackbox/DKG) are installed on this machine.
     }
 
     [RelayCommand]
     private async Task RefreshStatusAsync()
     {
+        if (_modeStore.GetOfflineMode())
+        {
+            StatusBadge = "OFFLINE (LOCAL ONLY)";
+            VerificationBadge = "LOCAL SHIELDS";
+            StatusSummary = $"Strict Offline Mode active — zero outbound relay requests. {_runtimeShields.ActiveCount} embedded ECDSA-signed Runtime Shields + local DLP/Firewall active.";
+            IsChecking = false;
+            return;
+        }
+
         ApplyEcosystemHeaders();
         IsChecking = true;
         StatusBadge = "CHECKING";
@@ -751,6 +736,13 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
     private async Task<bool> PushLocalFlagAsync(LocalHeuristicMatch match)
     {
+        // Strict opt-in privacy guarantee: nothing leaves this PC unless the user explicitly enabled
+        // threat sharing (ThreatSharingConsent.HasConsent() == true) and is not in Strict Offline Mode.
+        if (_modeStore.GetOfflineMode() || !ThreatSharingConsent.HasConsent())
+        {
+            return false;
+        }
+
         try
         {
             // Only submit canonical ThreatBridge prefixes (dep:, ioc:, skill:, ext:); local shield/heuristic IDs stay local.
@@ -1449,7 +1441,9 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
 
         var bloom = _bloom;
-        if (bloom is not null && !bloom.MightContain(indicator))
+        // Privacy guarantee: NEVER query /v1/check for a new Downloads file unless the local Bloom
+        // filter is loaded AND actually matches (eliminates sending hashes of clean Downloads files).
+        if (bloom is null || !bloom.MightContain(indicator))
         {
             _auditStore.RecordCleanCheck();
             return;
@@ -1465,7 +1459,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         string? appPath = null,
         string? remoteIp = null)
     {
-        if (_disposed)
+        if (_disposed || _modeStore.GetOfflineMode())
         {
             return;
         }
@@ -1639,6 +1633,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
 
         // FileSystemWatcher observes rename/drop events post-hoc; report honest DETECTED semantics
         // (never claim BLOCKED unless a process was terminated or file quarantined).
+        // Privacy guarantee: local ransom note filenames stay strictly local on this PC.
         var action = "DETECTED";
         _auditStore.RecordHit(
             alert.Indicator,
@@ -1647,15 +1642,6 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             alert.Reason,
             alert.Detail,
             alert.FilePath);
-
-        if (LocalThreatHeuristics.TryClaimPushSlot(alert.Indicator))
-        {
-            _ = PushLocalFlagAsync(new LocalHeuristicMatch(
-                alert.Indicator,
-                "security:ransomware",
-                alert.Reason,
-                0.92));
-        }
     }
 
     private void RunLocalMcpAudit()
@@ -1707,15 +1693,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                     "Local MCP Agent Guard",
                     f.Summary);
 
-                // Share canonical non-PII AI/MCP indicator with ThreatBridge for community defense
-                if (LocalThreatHeuristics.TryClaimPushSlot(f.Indicator))
-                {
-                    _ = PushLocalFlagAsync(new LocalHeuristicMatch(
-                        f.Indicator,
-                        f.Category,
-                        f.Summary,
-                        0.88));
-                }
+                // Privacy guarantee: local AI/MCP config findings (including local server URLs) stay strictly on this PC.
             }
         }
         catch
@@ -1773,6 +1751,11 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
             var ticks = 0;
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
+                if (_modeStore.GetOfflineMode())
+                {
+                    continue;
+                }
+
                 ticks++;
                 if (ticks % 6 == 0)
                 {
@@ -1929,10 +1912,6 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                         $"Command Guard ({name})",
                         match.Reason + killedNote);
 
-                    if (LocalThreatHeuristics.TryClaimPushSlot(match.Indicator))
-                    {
-                        _ = PushLocalFlagAsync(match);
-                    }
                 }
             }
         }
@@ -2165,15 +2144,7 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
                             f.Summary,
                             f.FilePath);
 
-                        // Bidirectional ThreatBridge sync: share canonical non-PII indicator
-                        if (LocalThreatHeuristics.TryClaimPushSlot(f.Indicator))
-                        {
-                            _ = PushLocalFlagAsync(new LocalHeuristicMatch(
-                                f.Indicator,
-                                f.Category,
-                                f.Summary,
-                                0.86));
-                        }
+                        // Privacy guarantee: local hosts file entries and Startup filenames stay strictly on this PC.
                     }
                 }
                 catch
@@ -2184,37 +2155,6 @@ public sealed partial class ThreatShieldPageViewModel : PageViewModel, IDisposab
         }
         catch (OperationCanceledException)
         {
-        }
-    }
-
-    private static string LoadOrCreateAnonymousNodeId()
-    {
-        try
-        {
-            var appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            if (string.IsNullOrWhiteSpace(appData))
-            {
-                appData = Path.GetTempPath();
-            }
-
-            var path = Path.Combine(appData, "Axiom", "anon-node-id.txt");
-            if (File.Exists(path))
-            {
-                var existing = File.ReadAllText(path).Trim().ToLowerInvariant();
-                if (existing.StartsWith("ax-", StringComparison.Ordinal) && existing.Length is >= 7 and <= 16)
-                {
-                    return existing;
-                }
-            }
-
-            var generated = "ax-" + Guid.NewGuid().ToString("N")[..6];
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, generated);
-            return generated;
-        }
-        catch
-        {
-            return "ax-" + Guid.NewGuid().ToString("N")[..6];
         }
     }
 

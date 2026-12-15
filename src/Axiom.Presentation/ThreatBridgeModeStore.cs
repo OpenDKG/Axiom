@@ -59,6 +59,42 @@ public sealed class ThreatBridgeModeStore
         }
     }
 
+    public bool GetOfflineMode()
+    {
+        var env = Environment.GetEnvironmentVariable("AXIOM_OFFLINE");
+        if (string.Equals(env, "1", StringComparison.Ordinal) ||
+            string.Equals(env, "true", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        try
+        {
+            if (!File.Exists(ConfigPath))
+            {
+                return false;
+            }
+
+            using var doc = JsonDocument.Parse(File.ReadAllText(ConfigPath));
+            if (doc.RootElement.TryGetProperty("offlineMode", out var prop) &&
+                prop.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            {
+                return prop.GetBoolean();
+            }
+
+            return false;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public bool SetOfflineMode(bool offline)
+    {
+        return SaveConfig(GetMode(), offline);
+    }
+
     public bool SetMode(string mode)
     {
         var normalized = (mode ?? string.Empty).Trim().ToLowerInvariant();
@@ -67,6 +103,11 @@ public sealed class ThreatBridgeModeStore
             return false;
         }
 
+        return SaveConfig(normalized, GetOfflineMode());
+    }
+
+    private bool SaveConfig(string mode, bool offlineMode)
+    {
         try
         {
             var dir = Path.GetDirectoryName(ConfigPath);
@@ -77,7 +118,8 @@ public sealed class ThreatBridgeModeStore
 
             var json = JsonSerializer.Serialize(new
             {
-                mode = normalized,
+                mode,
+                offlineMode,
                 updatedUtc = DateTimeOffset.UtcNow.ToString("O"),
             });
             File.WriteAllText(ConfigPath, json + "\n", new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
