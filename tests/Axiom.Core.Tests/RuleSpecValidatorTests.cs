@@ -349,6 +349,46 @@ public sealed class RuleSpecValidatorTests
         Assert.Contains(result.Errors, error => error.Code == "rule.ports.protocol_required");
     }
 
+    [Theory]
+    [InlineData("/usr/lib/systemd/systemd-resolved")]
+    [InlineData("/usr/sbin/NetworkManager")]
+    [InlineData("/sbin/launchd")]
+    [InlineData("/usr/sbin/mDNSResponder")]
+    public void Critical_system_process_block_rule_is_rejected_on_posix(string posixPath)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var spec = ValidSpec() with { AppPath = posixPath, Action = FirewallAction.Block };
+
+        var result = RuleSpecValidator.Validate(spec);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.Code == "rule.path.critical_system_process");
+    }
+
+    [Theory]
+    [InlineData(@"C:\Windows\System32\svchost.exe")]
+    [InlineData(@"C:\Windows\System32\lsass.exe")]
+    [InlineData(@"C:\Windows\System32\services.exe")]
+    public void Critical_system_process_block_rule_is_rejected_on_windows(string windowsPath)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.True(RuleSpecValidator.IsCriticalSystemProcessPath(windowsPath));
+            return;
+        }
+
+        var spec = ValidSpec() with { AppPath = windowsPath, Action = FirewallAction.Block };
+
+        var result = RuleSpecValidator.Validate(spec);
+
+        Assert.False(result.IsValid);
+        Assert.Contains(result.Errors, error => error.Code == "rule.path.critical_system_process");
+    }
+
     [Fact]
     public void Valid_udp_port_range_is_accepted()
     {
