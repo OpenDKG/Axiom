@@ -218,11 +218,20 @@ public sealed class WindowsDnsRecoveryAdapter : INetworkRecoveryDnsAdapter
         };
     }
 
+    /// <summary>
+    /// Matches a Windows <see cref="NetworkInterface.Id"/> (which Windows formats with curly braces,
+    /// e.g. <c>{59AE17CB-...}</c>) against a parsed <see cref="Guid"/> regardless of brace/case form.
+    /// </summary>
+    internal static bool MatchesAdapterId(string? networkId, Guid adapterId) =>
+        adapterId != Guid.Empty &&
+        Guid.TryParse(networkId, out var parsed) &&
+        parsed == adapterId;
+
     private static NetworkAdapterDnsState? CaptureOne(Guid adapterId)
     {
         foreach (var network in NetworkInterface.GetAllNetworkInterfaces())
         {
-            if (!string.Equals(network.Id, adapterId.ToString("D"), StringComparison.OrdinalIgnoreCase) ||
+            if (!MatchesAdapterId(network.Id, adapterId) ||
                 network.OperationalStatus != OperationalStatus.Up ||
                 network.NetworkInterfaceType == NetworkInterfaceType.Loopback)
             {
@@ -241,8 +250,7 @@ public sealed class WindowsDnsRecoveryAdapter : INetworkRecoveryDnsAdapter
         try
         {
             var network = NetworkInterface.GetAllNetworkInterfaces()
-                .FirstOrDefault(candidate =>
-                    string.Equals(candidate.Id, adapterId.ToString("D"), StringComparison.OrdinalIgnoreCase));
+                .FirstOrDefault(candidate => MatchesAdapterId(candidate.Id, adapterId));
             return string.IsNullOrWhiteSpace(network?.Name) ? fallback : network.Name;
         }
         catch (NetworkInformationException)
