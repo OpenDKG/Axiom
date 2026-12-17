@@ -1,7 +1,7 @@
-# Axiom development in OpenDKG
+# IronShroud development in OpenDKG
 
-[OpenDKG/Axiom](https://github.com/OpenDKG/Axiom) is the public repository for source, issues,
-team pull requests and [official downloads](https://github.com/OpenDKG/Axiom/releases).
+[OpenDKG/IronShroud](https://github.com/OpenDKG/IronShroud) is the public repository for source, issues,
+team pull requests and [official downloads](https://github.com/OpenDKG/IronShroud/releases).
 Keep implementation discussion and review on the originating pull request. Merge reviewed
 public changes into OpenDKG's `main`.
 

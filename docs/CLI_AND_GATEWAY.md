@@ -1,8 +1,8 @@
-# Axiom CLI & AI Security Gateway (`v2.0`)
+# IronShroud CLI & AI Security Gateway (`v2.0`)
 
 **Cross-platform headless security CLI and server-to-cloud AI Security Gateway reverse proxy for Windows, Linux, and macOS.**
 
-Axiom CLI ships the same core detection engine as Axiom Desktop — **Local Data Protection (DLP & Secret Guard)**, **14 cryptographically signed ThreatBridge Runtime Shields** (`ECDSA P-256` pinned), and the **267,000+ indicator local ThreatBridge Bloom filter** (`~0.01 ms` local lookup) — in a single self-contained native binary with zero GUI dependencies.
+IronShroud CLI ships the same core detection engine as IronShroud Desktop — **Local Data Protection (DLP & Secret Guard)**, **14 cryptographically signed ThreatBridge Runtime Shields** (`ECDSA P-256` pinned), and the **267,000+ indicator local ThreatBridge Bloom filter** (`~0.01 ms` local lookup) — in a single self-contained native binary with zero GUI dependencies.
 
 ---
 
@@ -11,16 +11,16 @@ Axiom CLI ships the same core detection engine as Axiom Desktop — **Local Data
 ### Linux (x64) & macOS (Apple Silicon + Intel)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-cli.sh | bash
+curl -fsSL https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.sh | bash
 ```
 
 ### Windows (x64 · PowerShell)
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/Axiom/main/scripts/install-cli.ps1')))
+& ([scriptblock]::Create((Invoke-RestMethod 'https://raw.githubusercontent.com/OpenDKG/IronShroud/main/scripts/install-cli.ps1')))
 ```
 
-Both installers download the matching release archive from [OpenDKG/Axiom Releases](https://github.com/OpenDKG/Axiom/releases/latest), verify its SHA-256 hash against `SHA256SUMS.txt`, and install `axiom` into your `PATH`.
+Both installers download the matching release archive from [OpenDKG/IronShroud Releases](https://github.com/OpenDKG/IronShroud/releases/latest), verify its SHA-256 hash against `SHA256SUMS.txt`, and install `axiom` into your `PATH`.
 
 Verify installation:
 
@@ -40,7 +40,7 @@ When your backend application server talks directly to cloud AI endpoints (**Mic
 [Your Application Server / Backend]
         │  http://127.0.0.1:8787  (or private VNet IP)
         ▼
-[Axiom AI Security Gateway (`axiom gateway`)]
+[IronShroud AI Security Gateway (`axiom gateway`)]
    ├─ Outbound Request: DLP & Secret Guard (blocks or auto-redacts leaked API keys, PEM keys, tokens)
    ├─ Outbound Request: 14 Signed Runtime Shields (prompt injection, hidden Unicode, tool poisoning)
    ├─ Inbound Response: 267k+ ThreatBridge Bloom + phishing heuristics on returned URLs/payloads
@@ -53,7 +53,7 @@ When your backend application server talks directly to cloud AI endpoints (**Mic
 ### 1. Start the Gateway
 
 **Block + Auto-Redact mode (recommended for production):**
-Automatically redacts leaked API keys/secrets into `[AXIOM-REDACTED:...]` before requests leave your server, while blocking prompt injections and malicious AI responses with `HTTP 403` / `502`:
+Automatically redacts leaked API keys/secrets into `[IRONSHROUD-REDACTED:...]` before requests leave your server, while blocking prompt injections and malicious AI responses with `HTTP 403` / `502`:
 
 ```bash
 axiom gateway \
@@ -81,9 +81,9 @@ axiom gateway \
   --mode audit
 ```
 
-### 2. Point Your Application to Axiom (1 Config Change)
+### 2. Point Your Application to IronShroud (1 Config Change)
 
-No business logic or auth changes required — Axiom transparently preserves `api-key`, `Authorization: Bearer ...`, Azure deployment paths (`/openai/deployments/...`), query strings (`?api-version=...`), and Server-Sent Events (`text/event-stream`) streaming.
+No business logic or auth changes required — IronShroud transparently preserves `api-key`, `Authorization: Bearer ...`, Azure deployment paths (`/openai/deployments/...`), query strings (`?api-version=...`), and Server-Sent Events (`text/event-stream`) streaming.
 
 ```env
 # Before
@@ -114,7 +114,7 @@ curl -i -X POST http://127.0.0.1:8787/v1/chat/completions \
 ```ini
 # /etc/systemd/system/axiom-gateway.service
 [Unit]
-Description=Axiom AI Security Gateway
+Description=IronShroud AI Security Gateway
 After=network-online.target
 
 [Service]
@@ -145,7 +145,7 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 | `axiom scan-mcp [--json]` | Audits local AI/MCP configs (Claude Desktop, Cursor, Windsurf, VS Code, Antigravity) using 14 signed Runtime Shields + Local DLP. |
 | `axiom scan-extensions [--json]` | Audits installed browser extensions (**Chrome, Edge, Brave, Vivaldi, Opera, Opera GX, Chromium, Arc, Firefox, LibreWolf, Waterfox, Zen**) and IDE extensions (**VS Code, Cursor, Windsurf**) against signed Runtime Shields + 267k+ Bloom index. |
 | `axiom gateway --upstream <url> [opts]` | Runs the headless AI Security Gateway reverse proxy (`--listen`, `--mode block\|audit`, `--redact`, `--relay`). |
-| `axiom version` | Prints the installed Axiom CLI version. |
+| `axiom version` | Prints the installed IronShroud CLI version. |
 
 ### Gateway Safety & Resource Bounds
 - **4 MiB body inspection cap** (`HTTP 413` on oversized text payloads) to keep gateway memory bounded and predictable.
@@ -157,7 +157,7 @@ All inspection commands use standard CI/CD exit codes: **`0`** = Clean / OK, **`
 
 ## Enterprise Add-Ons (`v2.1+` · Offline ECDSA License Key)
 
-For organizations deploying `axiom gateway` in production (Azure VNet, Kubernetes, Docker), an offline cryptographically signed `AXIOM_LICENSE_KEY` unlocks:
+For organizations deploying `axiom gateway` in production (Azure VNet, Kubernetes, Docker), an offline cryptographically signed `IRONSHROUD_LICENSE_KEY` unlocks:
 
 - **PII / GDPR / HIPAA DLP (`--pii-dlp`):** Luhn-validated payment card numbers, IBANs, US SSNs, and email redaction.
 - **Custom Organization DLP Rules (`--dlp-rules <rules.json>`):** Block or auto-redact internal project codes and custom regex patterns.
@@ -166,7 +166,7 @@ For organizations deploying `axiom gateway` in production (Azure VNet, Kubernete
 
 ```bash
 # Verify your offline Enterprise license key
-axiom license-info --license "$AXIOM_LICENSE_KEY"
+axiom license-info --license "$IRONSHROUD_LICENSE_KEY"
 
 # Run Enterprise AI Security Gateway
 axiom gateway \
@@ -179,4 +179,4 @@ axiom gateway \
   --siem-webhook https://<your-sentinel-or-splunk-webhook>
 ```
 
-Learn more or request an Enterprise Pilot at [opendkg.org/axiom/enterprise.html](https://opendkg.org/axiom/enterprise.html).
+Learn more or request an Enterprise Pilot at [opendkg.org/ironshroud/enterprise.html](https://opendkg.org/ironshroud/enterprise.html).

@@ -1,6 +1,6 @@
 # Accessibility and keyboard
 
-Axiom is a desktop WPF application. The interface uses a high-contrast dark/light palette,
+IronShroud is a desktop WPF application. The interface uses a high-contrast dark/light palette,
 visible keyboard focus and screen-reader names for the main controls.
 
 ## Keyboard shortcuts

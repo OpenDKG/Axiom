@@ -1,17 +1,17 @@
-# Appearance, navigation names and Axiom Glass
+# Appearance, navigation names and IronShroud Glass
 
-Axiom keeps the four original themes and adds two Axiom Glass palettes:
+IronShroud keeps the four original themes and adds two IronShroud Glass palettes:
 
-- Axiom Glass Dark (default for a fresh profile)
-- Axiom Glass Light
+- IronShroud Glass Dark (default for a fresh profile)
+- IronShroud Glass Light
 - Dark
 - Light
 - Dark Midnight
 - Light Warm
 
 The top-bar selector and **Settings > Appearance** switch themes live. The choice is stored in
-`%LOCALAPPDATA%\Axiom\theme.txt`; an existing saved choice is preserved. Unknown or unreadable
-values fall back to Axiom Glass Dark.
+`%LOCALAPPDATA%\IronShroud\theme.txt`; an existing saved choice is preserved. Unknown or unreadable
+values fall back to IronShroud Glass Dark.
 
 ## Navigation names and groups
 
@@ -69,18 +69,18 @@ layers and an opaque base, so the desktop never shows through unblurred.
 | Reduced | `Blur` only |
 | Off | `None`; glass themes keep layered surfaces over an opaque base |
 
-The preference is stored as one word in `%LOCALAPPDATA%\Axiom\visual-effects.txt`. The status line
+The preference is stored as one word in `%LOCALAPPDATA%\IronShroud\visual-effects.txt`. The status line
 under the buttons shows both the preference and the backdrop the window actually reported. All four
 buttons are wired to the same host service used by the window; there are no fake switches.
 
 ## Glass design
 
-- **Shared palette** in `Axiom.UI.Avalonia/Themes/AxiomPalette.axaml`: translucent window gradients,
+- **Shared palette** in `IronShroud.UI.Avalonia/Themes/IronShroudPalette.axaml`: translucent window gradients,
   glass sidebar, card gradients, gradient card borders, soft ambient glow and colour wash.
-- **Axiom Glass Dark:** smoked obsidian translucent base (`AcrylicBlur` / `Mica` composited underneath),
+- **IronShroud Glass Dark:** smoked obsidian translucent base (`AcrylicBlur` / `Mica` composited underneath),
   frosted charcoal-glass sidebar, header and cards, platinum-chrome accent lines (`#E2E8F0`),
   sky/indigo traffic indicators, and cool silver specular ambient light in the upper-left.
-- **Axiom Glass Light:** frosted ice-quartz translucent base, luminous white frosted glass cards with
+- **IronShroud Glass Light:** frosted ice-quartz translucent base, luminous white frosted glass cards with
   titanium edge bevels, gunmetal graphite accents (`#383E46` / `#1E2228`) matched to the monochrome
   shield mark, and crisp crystal sheen and soft shadows.
 - **Cards** take the gradient border and an inset top highlight in glass themes only, plus a soft
@@ -97,8 +97,8 @@ flat surfaces, while Glass adds depth, translucency and light. See `glass-vs-dar
 
 Full-window captures from the running application (not mockups, not cropped dashboards):
 
-- `docs/assets/screenshots/glass-dark-native.png` - Axiom Glass Dark, Dashboard
-- `docs/assets/screenshots/glass-light-native.png` - Axiom Glass Light, Dashboard
+- `docs/assets/screenshots/glass-dark-native.png` - IronShroud Glass Dark, Dashboard
+- `docs/assets/screenshots/glass-light-native.png` - IronShroud Glass Light, Dashboard
 - `docs/assets/screenshots/theme-dark.png` - standard Dark, Dashboard
 - `docs/assets/screenshots/theme-light.png` - standard Light, Dashboard
 - `docs/assets/screenshots/glass-settings-native.png` - Settings with the effects status line

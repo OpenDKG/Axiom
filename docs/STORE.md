@@ -1,6 +1,6 @@
 # Microsoft Store (MSIX) distribution
 
-Axiom has a **core-only** MSIX package for Microsoft Store distribution. The Store signs the
+IronShroud has a **core-only** MSIX package for Microsoft Store distribution. The Store signs the
 package, so this channel does not require a code-signing certificate, SmartScreen reputation or a
 separate installer. The portable GitHub release remains a separate, unsigned channel.
 
@@ -25,7 +25,7 @@ Explicitly excluded:
 - HKCU `Run` autostart registration.
 
 The app detects MSIX package identity at startup and hides or blocks the excluded features even when
-the package is sideloaded. The package does not contain `Axiom-Setup.exe`; the optional module
+the package is sideloaded. The package does not contain `IronShroud-Setup.exe`; the optional module
 installation flow and agent-hook flow are disabled at runtime and are not exposed in the Store UI.
 
 Firewall writes remain off unless both documented test-VM environment variables are set. The Store
@@ -47,8 +47,8 @@ Outputs:
 
 | File | Purpose |
 |---|---|
-| `artifacts\store\Axiom-<version>-x64.msix` | MSIX package |
-| `artifacts\store\Axiom-<version>-x64.msixupload` | ZIP container for Partner Center |
+| `artifacts\store\IronShroud-<version>-x64.msix` | MSIX package |
+| `artifacts\store\IronShroud-<version>-x64.msixupload` | ZIP container for Partner Center |
 | `artifacts\store\SHA256SUMS.txt` | Hashes |
 | `artifacts\store\package-info.json` | Identity and build scope |
 
@@ -57,16 +57,16 @@ from **Partner Center → your app → Package identity**:
 
 ```powershell
 .\scripts\build-msix.ps1 `
-  -IdentityName "12345Publisher.Axiom" `
+  -IdentityName "12345Publisher.IronShroud" `
   -Publisher "CN=01234567-89ab-cdef-0123-456789abcdef" `
-  -PublisherDisplayName "Axiom"
+  -PublisherDisplayName "IronShroud"
 ```
 
 The same values can be supplied through:
 
-- `AXIOM_STORE_IDENTITY_NAME`
-- `AXIOM_STORE_PUBLISHER`
-- `AXIOM_STORE_PUBLISHER_DISPLAY_NAME`
+- `IRONSHROUD_STORE_IDENTITY_NAME`
+- `IRONSHROUD_STORE_PUBLISHER`
+- `IRONSHROUD_STORE_PUBLISHER_DISPLAY_NAME`
 
 `Publisher` must be the complete Partner Center value, including `CN=`. The generated
 `.msixupload` is a ZIP containing the `.msix`; that is the format Partner Center accepts. The Store
@@ -78,7 +78,7 @@ Store upload.
 1. Register or sign in to Partner Center and reserve the app name.
 2. Copy `Identity Name`, `Publisher` and `Publisher Display Name` into the build command above.
 3. Build the `.msixupload` with a clean version.
-4. In the submission, upload `Axiom-<version>-x64.msixupload` on the **Packages** page.
+4. In the submission, upload `IronShroud-<version>-x64.msixupload` on the **Packages** page.
 5. Complete:
    - Properties (category: networking/security, privacy policy URL, support URL);
    - Age ratings;
@@ -88,7 +88,7 @@ Store upload.
      third-party installers and agent hooks are intentionally absent.
 6. Submit for certification.
 
-The package assets are generated from `src\Axiom.UI\Resources\axiom-icon.png` by
+The package assets are generated from `src\IronShroud.UI\Resources\axiom-icon.png` by
 `packaging\msix\generate-assets.ps1`. They are committed so a normal build does not require
 image tooling.
 
@@ -99,7 +99,7 @@ copy** with a self-signed certificate whose subject exactly matches the package 
 trust that certificate for the current user:
 
 ```powershell
-$subject = "CN=Axiom"
+$subject = "CN=IronShroud"
 $cert = New-SelfSignedCertificate `
   -Type CodeSigningCert `
   -Subject $subject `
@@ -120,9 +120,9 @@ Import-Certificate `
 
 & "C:\Program Files (x86)\Windows Kits\10\bin\10.0.19041.0\x64\signtool.exe" sign `
   /fd SHA256 /f .\artifacts\store\test.pfx /p "test-only" `
-  .\artifacts\store\Axiom-0.4.21-x64.msix
+  .\artifacts\store\IronShroud-0.4.21-x64.msix
 
-Add-AppxPackage .\artifacts\store\Axiom-0.4.21-x64.msix
+Add-AppxPackage .\artifacts\store\IronShroud-0.4.21-x64.msix
 ```
 
 Sideloading must be enabled on the test VM. Never use this test certificate for a public release.
@@ -133,7 +133,7 @@ The Store-signed package does not need it.
 On a clean Windows test VM:
 
 - install the signed test package or a Store flight;
-- launch Axiom from the Start menu;
+- launch IronShroud from the Start menu;
 - confirm monitoring, history, the firewall inventory and local file scanning;
 - confirm the Security page has no DKG/Blackbox install actions;
 - confirm there is no Agents page and no hook installation action;
