@@ -54,6 +54,35 @@ public static class PrivacyDnsFailSafe
     ];
 
     /// <summary>
+    /// Pure classifier for active VPN tunnel interfaces (Proton VPN, Mullvad, WireGuard, OpenVPN,
+    /// Tailscale, ZeroTier, AnyConnect, GlobalProtect, or generic Tunnel interfaces carrying a
+    /// non-loopback, non-link-local IP).
+    /// </summary>
+    internal static bool IsVpnAdapter(
+        string? name,
+        string? description,
+        NetworkInterfaceType interfaceType,
+        OperationalStatus status,
+        IEnumerable<IPAddress>? unicastAddresses)
+    {
+        if (status != OperationalStatus.Up ||
+            interfaceType == NetworkInterfaceType.Loopback)
+        {
+            return false;
+        }
+
+        var combined = $"{name} {description}";
+        var isVpnByName = VpnAdapterKeywords.Any(k =>
+            combined.Contains(k, StringComparison.OrdinalIgnoreCase));
+        var isTunnelWithIp = interfaceType == NetworkInterfaceType.Tunnel &&
+            (unicastAddresses ?? []).Any(address =>
+                !IPAddress.IsLoopback(address) &&
+                !address.IsIPv6LinkLocal);
+
+        return isVpnByName || isTunnelWithIp;
+    }
+
+    /// <summary>
     /// Detects whether an active VPN tunnel interface is currently Up on this machine.
     /// Used to avoid overriding DNS routing when a user runs Proton VPN, Mullvad, WireGuard,
     /// OpenVPN, Tailscale, or similar VPN clients.
@@ -65,21 +94,12 @@ public static class PrivacyDnsFailSafe
         {
             foreach (var adapter in NetworkInterface.GetAllNetworkInterfaces())
             {
-                if (adapter.OperationalStatus != OperationalStatus.Up ||
-                    adapter.NetworkInterfaceType == NetworkInterfaceType.Loopback)
-                {
-                    continue;
-                }
-
-                var combined = $"{adapter.Name} {adapter.Description}";
-                var isVpnByName = VpnAdapterKeywords.Any(k =>
-                    combined.Contains(k, StringComparison.OrdinalIgnoreCase));
-                var isTunnelWithIp = adapter.NetworkInterfaceType == NetworkInterfaceType.Tunnel &&
-                    adapter.GetIPProperties().UnicastAddresses.Any(u =>
-                        !IPAddress.IsLoopback(u.Address) &&
-                        !u.Address.IsIPv6LinkLocal);
-
-                if (isVpnByName || isTunnelWithIp)
+                if (IsVpnAdapter(
+                        adapter.Name,
+                        adapter.Description,
+                        adapter.NetworkInterfaceType,
+                        adapter.OperationalStatus,
+                        adapter.GetIPProperties().UnicastAddresses.Select(u => u.Address)))
                 {
                     vpnAdapterName = string.IsNullOrWhiteSpace(adapter.Name) ? adapter.Description : adapter.Name;
                     return true;

@@ -33,6 +33,39 @@ public static class RuleSpecValidator
 
     private static readonly char[] PathSeparators = ['\\', '/'];
 
+    private static readonly HashSet<string> CriticalSystemProcessNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "svchost",
+        "svchost.exe",
+        "system",
+        "registry",
+        "idle",
+        "memory compression",
+        "ntoskrnl",
+        "ntoskrnl.exe",
+        "smss",
+        "smss.exe",
+        "csrss",
+        "csrss.exe",
+        "wininit",
+        "wininit.exe",
+        "services",
+        "services.exe",
+        "lsass",
+        "lsass.exe",
+        "winlogon",
+        "winlogon.exe",
+        "spoolsv",
+        "spoolsv.exe",
+        "systemd-resolved",
+        "systemd-networkd",
+        "networkmanager",
+        "dhclient",
+        "mdnsresponder",
+        "launchd",
+        "configd",
+    };
+
     public static RuleSpecValidationResult Validate(RuleSpec? spec)
     {
         if (spec is null)
@@ -47,7 +80,7 @@ public static class RuleSpecValidator
             errors.Add(new RuleSpecValidationError("rule.id.empty", "Managed rule id must not be empty."));
         }
 
-        ValidatePath(spec.AppPath, errors);
+        ValidatePath(spec.AppPath, spec.Action, errors);
 
         if (!Enum.IsDefined(spec.Direction))
         {
@@ -284,7 +317,7 @@ public static class RuleSpecValidator
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out port) &&
         port is >= 1 and <= 65535;
 
-    private static void ValidatePath(string? appPath, List<RuleSpecValidationError> errors)
+    private static void ValidatePath(string? appPath, FirewallAction action, List<RuleSpecValidationError> errors)
     {
         if (string.IsNullOrWhiteSpace(appPath))
         {
@@ -333,7 +366,27 @@ public static class RuleSpecValidator
             .Any(segment => segment is ".." or "."))
         {
             errors.Add(new RuleSpecValidationError("rule.path.unstable_segment", "Application path must be fully normalised (no '.' or '..' segments)."));
+            return;
         }
+
+        if (action == FirewallAction.Block && IsCriticalSystemProcessPath(appPath))
+        {
+            errors.Add(new RuleSpecValidationError(
+                "rule.path.critical_system_process",
+                "Blocking a critical operating-system or core networking process is not permitted."));
+        }
+    }
+
+    /// <summary>
+    /// True when the executable name in <paramref name="appPath"/> is a critical OS/networking
+    /// process whose blocking would sever DNS/DHCP/system connectivity.
+    /// </summary>
+    public static bool IsCriticalSystemProcessPath(string appPath)
+    {
+        var trimmed = appPath.TrimEnd('\\', '/');
+        var lastSep = trimmed.LastIndexOfAny(PathSeparators);
+        var fileName = lastSep >= 0 ? trimmed[(lastSep + 1)..] : trimmed;
+        return fileName.Length > 0 && CriticalSystemProcessNames.Contains(fileName);
     }
 
     /// <summary>

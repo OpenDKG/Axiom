@@ -260,4 +260,35 @@ public sealed class PrivacyShieldPolicyTests
         var streamed = PrivacyShieldPolicy.ParseList(reader, 100);
         Assert.Equal(["stream-a.example", "stream-b.example"], streamed);
     }
+
+    [Fact]
+    public void Protected_security_domains_and_subdomains_bypass_catalog_blocks_but_allow_explicit_user_override()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var catalogRules = PrivacyShieldPolicy.ProtectedSecurityDomainsAll
+            .Select(domain => new PrivacyShieldStoredRule(domain, "hagezi-pro", PrivacyCategory.Malware, now))
+            .ToArray();
+
+        var policy = PrivacyShieldPolicy.Create(
+            new PrivacyShieldSettings { Categories = PrivacyShieldCategories.ForProfile(PrivacyShieldProfile.Strict) },
+            catalogRules);
+
+        foreach (var domain in PrivacyShieldPolicy.ProtectedSecurityDomainsAll)
+        {
+            Assert.False(policy.Evaluate(domain).Blocked, $"Protected security domain '{domain}' must not be blocked by catalog.");
+            Assert.False(policy.Evaluate($"sub.{domain}").Blocked, $"Protected security subdomain 'sub.{domain}' must not be blocked by catalog.");
+        }
+
+        var target = PrivacyShieldPolicy.ProtectedSecurityDomainsAll[0];
+        var overridden = PrivacyShieldPolicy.Create(
+            new PrivacyShieldSettings
+            {
+                Categories = PrivacyShieldCategories.ForProfile(PrivacyShieldProfile.Strict),
+                BlockedDomains = [target],
+            },
+            catalogRules);
+
+        Assert.True(overridden.Evaluate(target).Blocked);
+        Assert.True(overridden.Evaluate($"sub.{target}").Blocked);
+    }
 }

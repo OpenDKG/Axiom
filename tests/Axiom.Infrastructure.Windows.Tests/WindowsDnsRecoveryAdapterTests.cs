@@ -44,6 +44,19 @@ public sealed class WindowsDnsRecoveryAdapterTests
         // write would require the explicit ApplyDns path with a validated snapshot.
     }
 
+    [Fact]
+    public void MatchesAdapterId_handles_braced_windows_network_interface_ids()
+    {
+        var id = Guid.Parse("59ae17cb-4a76-42a3-b7d3-bd5d781eea7b");
+
+        Assert.True(WindowsDnsRecoveryAdapter.MatchesAdapterId(id.ToString("B").ToUpperInvariant(), id));
+        Assert.True(WindowsDnsRecoveryAdapter.MatchesAdapterId(id.ToString("B"), id));
+        Assert.True(WindowsDnsRecoveryAdapter.MatchesAdapterId(id.ToString("D"), id));
+        Assert.False(WindowsDnsRecoveryAdapter.MatchesAdapterId(Guid.NewGuid().ToString("B"), id));
+        Assert.False(WindowsDnsRecoveryAdapter.MatchesAdapterId(string.Empty, id));
+        Assert.False(WindowsDnsRecoveryAdapter.MatchesAdapterId(Guid.Empty.ToString("B"), Guid.Empty));
+    }
+
     private static void AssertAutomaticOrStatic(
         NetworkDnsMode mode,
         IReadOnlyList<string> servers,

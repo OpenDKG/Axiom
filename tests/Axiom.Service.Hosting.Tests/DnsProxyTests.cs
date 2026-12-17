@@ -459,6 +459,75 @@ public sealed class DnsProxyTests
         Assert.Equal(IPAddress.Parse("198.51.100.2"), server.Targets[0].BootstrapAddress);
     }
 
+    [Fact]
+    public async Task Blocked_query_returns_nxdomain_without_sending_any_packet_to_upstream()
+    {
+        using var upstreamSink = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        var upstreamPort = ((IPEndPoint)upstreamSink.Client.LocalEndPoint!).Port;
+        var settings = new PrivacyShieldSettings
+        {
+            Categories = PrivacyCategory.None,
+            BlockedDomains = ["blocked-zero-leak.example"],
+        };
+        var policy = PrivacyShieldPolicy.Create(settings);
+        await using var server = new DnsProxyServer(
+            policy,
+            [new IPEndPoint(IPAddress.Loopback, upstreamPort)],
+            port: 0);
+
+        using var client = new UdpClient(AddressFamily.InterNetwork);
+        client.Connect(IPAddress.Loopback, server.Port);
+        var query = BuildQuery("sub.blocked-zero-leak.example");
+        await client.SendAsync(query, query.Length);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var reply = await client.ReceiveAsync(timeout.Token);
+
+        Assert.Equal(query[0], reply.Buffer[0]);
+        Assert.Equal(query[1], reply.Buffer[1]);
+        Assert.Equal(3, reply.Buffer[3] & 0x0F); // NXDOMAIN
+        Assert.Equal(0, upstreamSink.Available);
+    }
+
+    [Fact]
+    public async Task Malformed_and_truncated_udp_packets_do_not_crash_proxy()
+    {
+        var settings = new PrivacyShieldSettings
+        {
+            Categories = PrivacyCategory.None,
+            BlockedDomains = ["still-alive.example"],
+        };
+        var policy = PrivacyShieldPolicy.Create(settings);
+        await using var server = new DnsProxyServer(
+            policy,
+            [new IPEndPoint(IPAddress.Loopback, 9)],
+            port: 0);
+
+        using var udp = new UdpClient(AddressFamily.InterNetwork);
+        udp.Connect(IPAddress.Loopback, server.Port);
+
+        byte[][] malformed =
+        [
+            [0x01, 0x02, 0x03, 0x04],
+            [0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x0C, 0x00, 0x01, 0x00, 0x01],
+            Enumerable.Repeat((byte)0xFF, 1500).ToArray(),
+        ];
+
+        foreach (var packet in malformed)
+        {
+            await udp.SendAsync(packet, packet.Length);
+        }
+
+        using var verifyUdp = new UdpClient(AddressFamily.InterNetwork);
+        verifyUdp.Connect(IPAddress.Loopback, server.Port);
+        var valid = BuildQuery("still-alive.example");
+        await verifyUdp.SendAsync(valid, valid.Length);
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var reply = await verifyUdp.ReceiveAsync(timeout.Token);
+        Assert.Equal(3, reply.Buffer[3] & 0x0F);
+    }
+
     private sealed class FakeDohHandler(Func<HttpRequestMessage, HttpResponseMessage> responder)
         : HttpMessageHandler
     {
